@@ -4,7 +4,8 @@
 (원본 SQLite의 BEGIN IMMEDIATE와 같은 효과), 연산마다 권한을 검사한 뒤(guard.TxGuard) 끝에 한꺼번에 저장한다.
 하나라도 거절되면 롤백해 아무것도 남지 않는다.
 
-옮기지 않은 것: 검색 색인·스냅샷·활동 기록, 저장 직전 훅(onBeforePersist), 서버가 만드는 쓰기(client=False).
+저장 직전 단계(원본 onBeforePersist): 팀 사이드바 맞추기 → 복제 표시가 붙은 데이터 소스의 행 복사 → 행 기본값.
+옮기지 않은 것: 검색 색인·스냅샷·활동 기록, 서버가 만드는 쓰기(client=False).
 """
 import logging
 from collections.abc import Awaitable, Callable
@@ -15,6 +16,7 @@ from sqlalchemy import delete, select, text
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.databases.copy import copy_marked_sources
 from app.databases.rowdefaults import apply_row_defaults
 from app.records.guard import TxGuard, bad_string, record_shape_problem, strip_server_owned, validate_op
 from app.records.ops import apply_operation
@@ -137,7 +139,9 @@ async def _apply_locked(db: AsyncSession, user_id: str, transactions: list[dict]
     # 다른 사람을 팀에 더하거나 뺀 호출이면 그 사람들의 사이드바도 맞춘다(이미 바뀐 space_view가 있으면 그 값을 기준으로)
     for ch in await team_sidebar_changes(lookup, user_id, changed, guard.stored):
         changed[f"space_view:{ch.record['id']}"] = ch
-    # 서버가 정하는 행 값(고유 ID 번호·만든 사람 기본값·지운 제한 속성 값 정리). Task 9의 행 복사 단계는 이 앞에 들어간다
+    # 화면이 복제한 데이터 소스(nc_copy)에 원본의 행·템플릿을 더한다. 번호 매기기 전이라 복사된 행도 새 고유 ID를 받는다
+    await copy_marked_sources(lookup, user_id, changed)
+    # 서버가 정하는 행 값(고유 ID 번호·만든 사람 기본값·지운 제한 속성 값 정리)
     await apply_row_defaults(db, user_id, changed)
     for key, ch in changed.items():
         problem = record_shape_problem(ch.table, ch.record)

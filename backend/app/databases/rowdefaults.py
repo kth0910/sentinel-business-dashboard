@@ -144,7 +144,7 @@ async def apply_row_defaults(db: AsyncSession, user_id: str, changed: "dict[str,
                 await _raise_counter(db, b["parent_id"], pid, used, changed)
 
     # 새 행은 만든 시각 순서로 번호를 매긴다(템플릿은 번호를 받지 않는다)
-    # (Task 9: 행 복사 단계는 여기, 번호 매기기 전에 들어간다)
+    # (화면 복제로 복사된 행은 apply.py가 이 함수보다 먼저 copy_marked_sources로 changed에 넣어 두므로 여기서 함께 번호를 받는다)
     fresh.sort(key=lambda x: x[0].get("created_time") or 0)
     for b, id_props in fresh:
         for pid in id_props:

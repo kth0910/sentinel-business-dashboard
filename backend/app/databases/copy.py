@@ -1,0 +1,287 @@
+"""블록 트리 깊은 복사: 원본 litpage-ref/apps/server/src/dbcopy.ts를 옮긴 것.
+
+`TreeCopier`는 복제할 블록 트리의 모든 블록에 새 ID를 주고, 데이터베이스 블록에는 새 데이터 소스(스키마·이름·템플릿,
+`rows`일 때 행과 그 본문)와 그것을 가리키는 새 보기를 만든다(링크된 보기는 원래 데이터 소스를 그대로 가리킨다).
+`finish`가 복사본끼리의 참조(복사된 행 사이 관계, 페이지 멘션, 직접 정렬 순서, 보기·데이터 소스 포인터)를 새 ID로 바꾼다.
+댓글·공유·보관·검증 상태는 원본에 남는다. 한 번에 `MAX_COPY_BLOCKS`개까지.
+
+화면은 데이터베이스 블록을 복제할 때(⋮⋮ › 복제) 자기 트랜잭션 안에서 새 블록, `{copied_from, nc_copy}`가 붙은 새 데이터
+소스, 새 보기를 만든다. `copy_marked_sources`(원본 onBeforePersist)가 같은 쓰기에 원본의 행·템플릿을 더한다.
+
+원본과 다른 점: 복사는 재귀 대신 차례 대기열로 해서 부모 레코드가 자식보다 먼저 나온다(연산 순서 = 부모 먼저).
+요청 횟수 제한(assertCopyBudget)은 옮기지 않는다.
+"""
+import json
+import re
+from collections import deque
+from copy import deepcopy
+from typing import TYPE_CHECKING, Any
+
+from app.databases.propaccess import redact_database_record, writable_copy_values
+from app.records.pages import child_blocks
+from app.records.permissions import Lookup, effective_role
+from app.records.store import children_of, get_record, new_id, now_ms
+
+if TYPE_CHECKING:
+    from app.records.apply import Change
+
+MAX_COPY_BLOCKS = 20_000
+TOO_LARGE_MESSAGE = "This page is too large to duplicate"
+DATABASE_BLOCK_TYPES = ("collection_view", "collection_view_page")
+_UUID_RE = re.compile(r'"([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})"')
+# 복사본에 가져가지 않는 필드: 서버 관리 값, 댓글, 공유, 보관 상태
+_SERVER_OWNED = ("version", "applied_tx_ids")
+_LEFT_BEHIND = ("discussions", "permissions", "permissions_unlinked", "archived_time", "archived_by")
+
+
+class CopyTooLarge(Exception):
+    """복사할 블록이 상한을 넘었다."""
+
+
+def _dict(value: Any) -> dict:
+    return value if isinstance(value, dict) else {}
+
+
+def _strip(rec: dict) -> dict:
+    return {k: deepcopy(v) for k, v in rec.items() if k not in _SERVER_OWNED}
+
+
+def one_way_outside(schema: dict | None, copied: set[str]) -> dict | None:
+    """복사본 밖 데이터 소스와의 양방향 관계는 복사본에서 한 방향이 된다(상대 데이터베이스의 역방향 속성은 계속 원본을
+    가리킨다). 복사된 데이터 소스끼리의 관계는 양방향 그대로."""
+    if not isinstance(schema, dict) or not schema:
+        return schema
+    out: dict | None = None
+    for pid, p in schema.items():
+        if not isinstance(p, dict) or p.get("type") != "relation" or not p.get("property") or p.get("collection_id") in copied:
+            continue
+        if out is None:
+            out = dict(schema)
+        out[pid] = {k: v for k, v in p.items() if k != "property"}
+    return out if out is not None else schema
+
+
+class TreeCopier:
+    def __init__(self, lookup: Lookup, user_id: str, space_id: str, *, rows: bool = True, max_blocks: int | None = None):
+        self.lookup = lookup
+        self.user_id = user_id
+        self.space_id = space_id
+        self.rows = rows
+        self.max_blocks = max_blocks
+        self.now = now_ms()
+        # 복사본 레코드("table:id" → (table, 레코드)), 원본 ID → 복사본 ID(블록·데이터 소스·보기), 복사한 블록 수
+        self.out: dict[str, tuple[str, dict]] = {}
+        self.id_map: dict[str, str] = {}
+        self.count = 0
+        self._stored: dict[str, bool] = {}
+        # (원본 블록, 복사본 ID, 부모 ID, 부모 테이블, 덧붙일 필드)
+        self._queue: deque[tuple[dict, str, str, str, dict]] = deque()
+
+    async def _stored_collection(self, cid: str) -> bool:
+        """이미 저장된 데이터 소스인가(이 복사가 만든 것은 아직 저장되지 않았다)."""
+        if cid not in self._stored:
+            self._stored[cid] = await get_record(self.lookup.db, "collection", cid) is not None
+        return self._stored[cid]
+
+    async def _role(self, block_id: Any) -> str:
+        if not isinstance(block_id, str) or not block_id:
+            return "none"
+        return await effective_role(self.lookup, block_id, self.user_id)
+
+    def _put(self, table: str, record: dict) -> None:
+        self.out[f"{table}:{record['id']}"] = (table, record)
+
+    def _enqueue(self, b: dict, parent_id: str, parent_table: str, extra: dict | None = None) -> str:
+        nid = new_id()
+        self.id_map[b["id"]] = nid
+        self._queue.append((b, nid, parent_id, parent_table, extra or {}))
+        return nid
+
+    async def block(self, b: dict, parent_id: str, parent_table: str, extra: dict | None = None) -> str:
+        """블록 `b`의 하위 트리를 `parent_id` 아래로 복사하고 복사본 ID를 돌려준다. 상한을 넘으면 CopyTooLarge."""
+        nid = self._enqueue(b, parent_id, parent_table, extra)
+        await self._drain()
+        return nid
+
+    async def _drain(self) -> None:
+        while self._queue:
+            b, nid, parent_id, parent_table, extra = self._queue.popleft()
+            await self._copy_one(b, nid, parent_id, parent_table, extra)
+
+    async def _copy_one(self, b: dict, nid: str, parent_id: str, parent_table: str, extra: dict) -> None:
+        self.count += 1
+        if self.count > (self.max_blocks or MAX_COPY_BLOCKS):
+            raise CopyTooLarge
+        v = _strip(b)
+        for k in _LEFT_BEHIND:
+            v.pop(k, None)
+        fmt = v.get("format")
+        if isinstance(fmt, dict) and fmt.get("page_verification"):
+            v["format"] = {k: val for k, val in fmt.items() if k != "page_verification"}
+        if b.get("parent_table") == "collection":
+            if parent_table == "collection" and await self._stored_collection(parent_id):
+                # 기존 데이터 소스로 복사하는 행(템플릿 복제 등): 원본에서 볼 수 없었거나 새 페이지에서 편집할 수 없는 값은 남긴다
+                props = await writable_copy_values(self.lookup, b, v.get("properties"), self.user_id)
+                if props is not None:
+                    v["properties"] = props
+            else:
+                # 새 데이터 소스나 데이터베이스 밖(페이지·팀·공간 아래)으로 복사하는 행: 볼 수 없는 속성의 값은 남긴다.
+                # 데이터베이스 밖에서는 가리기가 더는 적용되지 않으므로 어느 복제 경로든 여기서 뺀다(원본에는 없는 검사)
+                shown = await redact_database_record(self.lookup, "block", b, self.user_id)
+                if shown is not b and "properties" in shown:
+                    v["properties"] = deepcopy(shown["properties"])
+        v.update(deepcopy(extra))
+        v.update({
+            "id": nid, "parent_id": parent_id, "parent_table": parent_table, "space_id": self.space_id, "alive": True,
+            "copied_from": b["id"], "created_time": self.now, "created_by_id": self.user_id, "created_by_table": "lit_user",
+            "last_edited_time": self.now, "last_edited_by_id": self.user_id, "last_edited_by_table": "lit_user",
+        })
+        # 부모가 자식보다 먼저 나오게 내용을 채우기 전에 넣어 둔다
+        self._put("block", v)
+        content: list[str] = []
+        for c in await child_blocks(self.lookup, b):
+            # 이 사람에게서 공유를 끊은 하위 페이지는 남긴다(접근을 좁힐 수 있는 것은 그 페이지뿐)
+            if c.get("permissions_unlinked") and await self._role(c["id"]) == "none":
+                continue
+            content.append(self._enqueue(c, nid, "block"))
+        if content:
+            v["content"] = content
+        else:
+            v.pop("content", None)
+        if b.get("type") in DATABASE_BLOCK_TYPES:
+            await self._database(b, v)
+
+    async def _database(self, b: dict, v: dict) -> None:
+        """데이터베이스 블록 `b`의 복사본 `v`에 새 데이터 소스와 보기를 만든다."""
+        from app.databases.common import owned_collections_of
+
+        readable = await self._role(b["id"]) != "none"
+        owned = await owned_collections_of(self.lookup, b) if readable else []
+        for c in owned:
+            self.id_map[c["id"]] = new_id()
+        for c in owned:
+            # 이 사람이 볼 수 없는 속성("접근 없음")은 복사하지 않는다
+            cv = _strip(await redact_database_record(self.lookup, "collection", c, self.user_id))
+            cv.update({
+                "id": self.id_map[c["id"]], "parent_id": v["id"], "parent_table": "block", "space_id": self.space_id,
+                "alive": True, "template_pages": [], "copied_from": c["id"],
+            })
+            self._put("collection", cv)
+            await self._collection_rows(c, cv)
+        # 탭 보기와 대시보드 위젯(format.dashboard_view_id가 있는 보기도 블록 아래에 산다)
+        views = [x for x in await children_of(self.lookup.db, "collection_view", b["id"])
+                 if x.get("alive") is not False and x.get("parent_table") == "block"]
+        for x in views:
+            self.id_map[x["id"]] = new_id()
+        for x in views:
+            xv = _strip(x)
+            xv.update({"id": self.id_map[x["id"]], "parent_id": v["id"], "parent_table": "block",
+                       "space_id": self.space_id, "alive": True})
+            self._put("collection_view", xv)
+        view_ids = b.get("view_ids")
+        v["view_ids"] = [i for i in view_ids if isinstance(i, str) and i in self.id_map] if isinstance(view_ids, list) else []
+        # 이 사람이 읽을 수 없는 데이터 소스를 가리키던 링크 데이터베이스는 포인터를 잃는다
+        cid = b.get("collection_id")
+        if isinstance(cid, str) and cid and cid not in self.id_map:
+            c = await self.lookup.collection(cid)
+            if not c or await self._role(c.get("parent_id")) == "none":
+                v.pop("collection_id", None)
+
+    async def _collection_rows(self, src: dict, dst: dict) -> None:
+        """데이터 소스 `src`의 템플릿(항상)과 행(`rows`일 때)을 `dst` 아래 복사 대기열에 넣는다."""
+        raw = src.get("template_pages")
+        template_ids = [i for i in raw if isinstance(i, str)] if isinstance(raw, list) else []
+        templates = set(template_ids)
+        for row in await children_of(self.lookup.db, "block", src["id"]):
+            if row.get("alive") is False or row.get("parent_table") != "collection":
+                continue
+            is_template = bool(row.get("is_template")) or row["id"] in templates
+            if not is_template and not self.rows:
+                continue
+            # 행 단위 규칙이 이 사람에게서 숨긴 행은 남기고, 볼 수 없는 속성의 값도 남긴다
+            if await self._role(row["id"]) == "none":
+                continue
+            self._enqueue(row, dst["id"], "collection")  # 볼 수 없는 속성의 값은 _copy_one이 뺀다
+        dst["template_pages"] = [i for i in template_ids if i in self.id_map]
+
+    async def collection_content(self, src: dict, dst: dict) -> None:
+        """데이터 소스 `src`의 템플릿(항상)과 행(`rows`일 때)을 데이터 소스 레코드 `dst` 아래로 복사한다."""
+        await self._collection_rows(src, dst)
+        await self._drain()
+
+    def finish(self) -> dict[str, tuple[str, dict]]:
+        """복사본끼리의 참조를 새 ID로 바꾸고 저장할 복사본 레코드들을 돌려준다."""
+        copied = set(self.id_map.values())
+
+        def swap(m: re.Match) -> str:
+            n = self.id_map.get(m.group(1))
+            return f'"{n}"' if n else m.group(0)
+
+        for key, (table, record) in list(self.out.items()):
+            rec = json.loads(_UUID_RE.sub(swap, json.dumps(record, ensure_ascii=False)))
+            if "copied_from" in record:
+                rec["copied_from"] = record["copied_from"]
+            if table == "collection" and "schema" in rec:
+                rec["schema"] = one_way_outside(rec["schema"], copied)
+            if table == "collection_view" and isinstance(rec.get("page_sort"), list):
+                rec["page_sort"] = [i for i in rec["page_sort"] if i in copied]
+            self.out[key] = (table, rec)
+        return self.out
+
+
+async def copy_marked_sources(lookup: Lookup, user_id: str, changed: "dict[str, Change]") -> None:
+    """화면이 복제한 데이터 소스(`nc_copy` 표시)에 원본의 행·템플릿을 같은 쓰기로 더한다(원본 onBeforePersist).
+    `changed`를 제자리에서 고친다. 한 호출에서 복사하는 블록은 모든 데이터 소스를 합쳐 `MAX_COPY_BLOCKS`개까지,
+    넘으면 TransactionError(413)(원본은 데이터 소스마다 따로 셌다)."""
+    from app.records.apply import Change, TransactionError
+
+    db = lookup.db
+    marked = [ch for ch in changed.values() if ch.table == "collection" and "nc_copy" in ch.record]
+    if not marked:
+        return
+    # 이번 쓰기가 처음 만드는 데이터 소스와 보기(저장소 조회는 레코드마다 한 번)
+    fresh: set[str] = set()
+    for x in changed.values():
+        if x.table == "collection" and await get_record(db, "collection", x.record["id"]) is None:
+            fresh.add(x.record["id"])
+    new_views = [x.record for x in changed.values()
+                 if x.table == "collection_view" and await get_record(db, "collection_view", x.record["id"]) is None]
+    copied_blocks = 0
+    for ch in marked:
+        c = ch.record
+        mode = c.pop("nc_copy")  # 저장하지 않는다
+        if not mode or c["id"] not in fresh:
+            continue  # 이번 쓰기가 처음 만든 데이터 소스만
+        src_id = c.get("copied_from")
+        src = await get_record(db, "collection", src_id) if isinstance(src_id, str) and src_id else None
+        host_id = src.get("parent_id") if src else None
+        if (not src or src.get("alive") is False or not isinstance(host_id, str) or not host_id
+                or await effective_role(lookup, host_id, user_id) == "none"):
+            continue
+        space_id = c.get("space_id") or ch.space_id
+        copier = TreeCopier(lookup, user_id, space_id or "", rows=mode == "with_content")
+        copier.count = copied_blocks  # 상한은 이번 호출 전체에 걸린다
+        copier.id_map[src["id"]] = c["id"]
+        try:
+            await copier.collection_content(src, c)
+        except CopyTooLarge:
+            raise TransactionError(TOO_LARGE_MESSAGE, 413) from None
+        copied_blocks = copier.count
+        for key, (table, rec) in copier.finish().items():
+            changed[key] = Change(table, rec, space_id)
+            if table == "collection":
+                fresh.add(rec["id"])
+        id_map = copier.id_map
+        # 데이터 소스 자체는 화면이 썼다: 템플릿 목록을 복사된 템플릿으로
+        c["template_pages"] = [id_map[i] for i in c.get("template_pages") or [] if i in id_map]
+        # 화면이 쓴 복사본 보기: 직접 정렬 순서는 복사된 행을 따른다
+        for v in new_views:
+            host = changed.get(f"block:{v.get('parent_id')}")
+            pointer = _dict(_dict(v.get("format")).get("collection_pointer")).get("id")
+            source_id = pointer if pointer is not None else (host.record.get("collection_id") if host else None)
+            if source_id != c["id"] or not isinstance(v.get("page_sort"), list):
+                continue
+            v["page_sort"] = [id_map[i] for i in v["page_sort"] if isinstance(i, str) and i in id_map]
+        # 이번 쓰기가 만든 데이터 소스 밖과의 양방향 관계는 복사본에서 한 방향
+        if "schema" in c:
+            c["schema"] = one_way_outside(c["schema"], fresh)

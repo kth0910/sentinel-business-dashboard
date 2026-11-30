@@ -225,6 +225,9 @@ async def apply_changes(ctx: RpcContext, body: dict[str, Any]) -> dict[str, Any]
         logger.info("applyChanges 거절 (user=%s, status=%s): %s", uid, e.status, e.message)
         if e.status == 403:
             raise PermissionDenied(FORBIDDEN_MESSAGE) from None
+        if e.status == 413:
+            # 화면 복제에 원본 행을 더하다 상한을 넘었다(databases.copy)
+            raise PayloadTooLargeError("너무 커서 복제할 수 없습니다.") from None
         raise ValidationError(BAD_REQUEST_MESSAGE) from None
     # 서버가 확정한 값을 돌려줘 클라이언트가 대기 중인 연산을 바로 다시 얹게 한다
     rm = RecordMapBuilder(Lookup(ctx.db), uid)

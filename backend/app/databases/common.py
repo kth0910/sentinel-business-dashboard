@@ -10,7 +10,7 @@ from app.records.apply import Change, TransactionError, apply_transactions
 from app.records.permissions import Lookup
 from app.records.recordmap import RecordMapBuilder
 from app.records.store import children_of, new_id
-from app.rpc.errors import PermissionDenied, UnauthorizedError, ValidationError
+from app.rpc.errors import PayloadTooLargeError, PermissionDenied, UnauthorizedError, ValidationError
 from app.rpc.registry import RpcContext
 
 logger = logging.getLogger(__name__)
@@ -67,6 +67,8 @@ async def apply_as_user(ctx: RpcContext, user_id: str, space_id: str | None, ops
         logger.info("서버 쓰기 거절 (user=%s, status=%s): %s", user_id, e.status, e.message)
         if e.status == 403:
             raise PermissionDenied("이 작업을 할 권한이 없습니다.") from None
+        if e.status == 413:
+            raise PayloadTooLargeError("너무 커서 복제할 수 없습니다.") from None
         raise ValidationError("잘못된 요청입니다.") from None
 
 
