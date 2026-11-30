@@ -245,6 +245,8 @@ STUB_KEYS = {
     "getMembershipRequestState": {"guest"},
     "getMyAccessRequests": {"teamIds", "pageIds"},
     "getJoinableWorkspaces": {"spaces"},
+    "getAutomations": {"automationIds", "canEdit", "editProblem", "role", "webhooksAllowed", "recordMap"},
+    "getFeedViews": {"views", "recordMap"},
 }
 
 
