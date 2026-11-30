@@ -37,7 +37,7 @@ async def db(test_engine) -> AsyncIterator[AsyncSession]:
 
 
 @pytest.fixture
-def test_database_url_env(test_engine) -> Iterator[dict[str, str]]:
+def test_database_url_env() -> Iterator[dict[str, str]]:
     """테이블을 모두 지우고 DATABASE_URL을 테스트 DB로 바꾼 환경 변수를 돌려준다. 끝나면 create_all로 복구."""
     url = get_settings().test_database_url
     sync_engine = create_engine(url)

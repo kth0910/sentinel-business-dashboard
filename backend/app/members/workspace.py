@@ -14,6 +14,15 @@ from app.rpc.errors import NotFoundError, PermissionDenied, ValidationError
 from app.rpc.registry import RpcContext, rpc
 
 
+async def clear_removed(w: ServerWrite, space_id: str, user_id: str) -> None:
+    """관리자가 다시 추가한 사람은 "내보낸 계정" 목록에서 뺀다."""
+    current = await w.get("space", space_id)
+    settings = current.get("settings") if isinstance(current.get("settings"), dict) else {}
+    removed = settings.get("removed_user_ids")
+    if isinstance(removed, list) and user_id in removed:
+        await w.save("space", {**current, "settings": {**settings, "removed_user_ids": [i for i in removed if i != user_id]}})
+
+
 async def invite_existing(w: ServerWrite, space: dict, actor_id: str, emails: list[str], role: str) -> list[str]:
     check_role(role)
     if role == "owner" and actor_id not in owners(space):
@@ -25,6 +34,7 @@ async def invite_existing(w: ServerWrite, space: dict, actor_id: str, emails: li
         # 이미 멤버면 역할을 바꾸지 않는다
         if not is_space_member(current, user.id):
             await add_member(w, space["id"], user.id, role)
+        await clear_removed(w, space["id"], user.id)
     return [u.id for u in users]
 
 
@@ -49,10 +59,15 @@ async def lookup_invitees(ctx: RpcContext, body: dict[str, Any]) -> dict[str, An
     require_member(space, uid)
     raw = body.get("emails")
     seen: list[str] = []
-    for item in raw if isinstance(raw, list) else []:
+    seen_set: set[str] = set()
+    # 본문 한도가 커서 입력을 먼저 자르고, 유효한 이메일 20개가 모이면 멈춘다
+    for item in raw[:1000] if isinstance(raw, list) else []:
         email = str(item).strip().lower()
-        if EMAIL_RE.match(email) and email not in seen:
+        if EMAIL_RE.match(email) and email not in seen_set:
+            seen_set.add(email)
             seen.append(email)
+            if len(seen) >= 20:
+                break
     invitees: list[dict[str, Any]] = []
     for email in seen[:20]:
         user = await find_user_by_email(ctx.db, email)
@@ -115,6 +130,10 @@ async def remove_member(ctx: RpcContext, body: dict[str, Any]) -> dict[str, Any]
         if owners(space) == [target]:
             raise ValidationError(LAST_OWNER)
         await detach_member(w, space, target)
+        current = await w.get("space", space["id"])
+        settings = current.get("settings") if isinstance(current.get("settings"), dict) else {}
+        removed = [i for i in settings.get("removed_user_ids") or [] if i != target]
+        await w.save("space", {**current, "settings": {**settings, "removed_user_ids": [*removed, target]}})
     return {"recordMap": await w.record_map(uid)}
 
 

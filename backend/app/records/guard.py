@@ -62,7 +62,7 @@ _SPACE_FORBIDDEN = (
 )
 # space.settings 중 서버 전용 API만 쓰는 키(원본 policy.ts SERVER_SPACE_SETTINGS): 클라이언트 연산으로는 누구도 못 바꾼다
 SERVER_SPACE_SETTINGS = frozenset({
-    "allowed_email_domains", "member_requests", "upgrade_requests", "plan_changed_time", "groups", "custom_emojis",
+    "allowed_email_domains", "member_requests", "removed_user_ids", "upgrade_requests", "plan_changed_time", "groups", "custom_emojis",
     "invite_link_enabled", "mcp_clients_restricted", "mcp_clients_approved", "mcp_client_names", "template_gallery",
 })
 # 멤버 관리자도 바꿀 수 있는 설정 키와 최상위 필드

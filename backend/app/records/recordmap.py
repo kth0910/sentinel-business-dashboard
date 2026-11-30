@@ -12,8 +12,8 @@ def redact_space(space: dict, viewer_id: str | None) -> dict:
         return space
     out = {k: v for k, v in space.items() if k != "invite_link_code"}
     settings = out.get("settings")
-    if isinstance(settings, dict) and "member_requests" in settings:
-        out["settings"] = {k: v for k, v in settings.items() if k != "member_requests"}
+    if isinstance(settings, dict) and ("member_requests" in settings or "removed_user_ids" in settings):
+        out["settings"] = {k: v for k, v in settings.items() if k not in ("member_requests", "removed_user_ids")}
     return out
 
 

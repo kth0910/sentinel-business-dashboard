@@ -63,6 +63,8 @@ async def join_space_by_invite_link(ctx: RpcContext, body: dict[str, Any]) -> di
         if (space.get("settings") or {}).get("invite_link_enabled") is False:
             raise PermissionDenied("초대 링크가 꺼져 있습니다. 워크스페이스 관리자에게 직접 추가를 요청하세요.")
         if not is_space_member(space, uid):
+            if uid in ((space.get("settings") or {}).get("removed_user_ids") or []):
+                raise PermissionDenied("워크스페이스에서 내보낸 계정은 초대 링크로 다시 참여할 수 없습니다. 워크스페이스 관리자에게 다시 추가를 요청하세요.")
             user = await w.db.get(User, uid)
             await ensure_user_records(w.db, user)
             await add_member(w, space["id"], uid, "editor")
