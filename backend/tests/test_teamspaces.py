@@ -70,13 +70,18 @@ async def test_limit_team_creation_owner_only(client, db, tws):
 
 
 async def test_open_team_member_can_add_member(client, db, tws):
-    team = await get_record(db, "team", tws["team"])
+    t = await create_team(client, db, tws, tws["u1"], members=[owner(tws["u1"]), member(tws["u2"])])
     await as_user(client, "kim@example.com")
-    res = await apply(client, tx(op("team", tws["team"], ["membership"], "set", [
-        *team["membership"], {"user_id": tws["u3"], "role": "member"},
+    res = await apply(client, tx(op("team", t, ["membership"], "set", [
+        owner(tws["u1"]), member(tws["u2"]), {"user_id": tws["u3"], "role": "member"},
     ])))
     assert res.status_code == 200, res.text
-
+    # 기본 팀(열린 팀)에서도 멤버가 소유자를 건드리지 않는 변경은 허용된다
+    team = await get_record(db, "team", tws["team"])
+    res = await apply(client, tx(op("team", tws["team"], ["membership"], "set", [
+        m for m in team["membership"] if m["user_id"] != tws["u3"]
+    ])))
+    assert res.status_code == 200, res.text
 
 async def test_member_cannot_promote_or_remove_owner(client, db, tws):
     # u2가 열린 팀에서 u3을 owner로 올림 → 거절 (u3은 이미 member)
@@ -86,12 +91,6 @@ async def test_member_cannot_promote_or_remove_owner(client, db, tws):
     assert any(m["user_id"] == tws["u3"] for m in team["membership"])
     res = await apply(client, tx(op("team", tws["team"], ["membership"], "set", promoted)))
     assert res.status_code == 403
-    # 새로 들어오는 사람을 owner로 → 거절
-    t2 = await create_team(client, db, tws, tws["u2"])
-    res = await apply(client, tx(op("team", t2, ["membership"], "set", [
-        owner(tws["u2"]), {"user_id": tws["u3"], "role": "owner"},
-    ])))
-    assert res.status_code == 200  # u2는 t2의 소유자라 가능
     # 소유자 u1 제거 → 거절
     res = await apply(client, tx(op("team", tws["team"], ["membership"], "set", [
         m for m in team["membership"] if m["user_id"] != tws["u1"]
@@ -190,3 +189,45 @@ async def test_self_join_and_leave_unchanged(client, db, tws):
     ))
     assert res.status_code == 200, res.text
     assert t not in (await sv_of(db, tws, tws["u3"]))["joined_teams"]
+
+
+async def test_owner_of_new_team_can_add_owner(client, db, tws):
+    await as_user(client, "kim@example.com")
+    t2 = await create_team(client, db, tws, tws["u2"], members=[owner(tws["u2"])])
+    res = await apply(client, tx(op("team", t2, ["membership"], "set", [
+        owner(tws["u2"]), {"user_id": tws["u3"], "role": "owner"},
+    ])))
+    assert res.status_code == 200, res.text
+
+
+async def test_duplicate_membership_entries_rejected(client, db, tws):
+    t = await create_team(client, db, tws, tws["u1"], members=[owner(tws["u1"]), member(tws["u2"])])
+    await as_user(client, "kim@example.com")
+    # 비소유자가 자기 항목을 owner+member로 중복
+    res = await apply(client, tx(op("team", t, ["membership"], "set", [
+        owner(tws["u1"]), {"user_id": tws["u2"], "role": "owner"}, member(tws["u2"]),
+    ])))
+    assert res.status_code == 403
+    # 새 사람을 owner+member 중복으로 추가
+    res = await apply(client, tx(op("team", t, ["membership"], "set", [
+        owner(tws["u1"]), member(tws["u2"]), {"user_id": tws["u3"], "role": "owner"}, member(tws["u3"]),
+    ])))
+    assert res.status_code == 403
+    # user_id가 목록이면 500이 아니라 403
+    res = await apply(client, tx(op("team", t, ["membership"], "set", [
+        owner(tws["u1"]), member(tws["u2"]), {"user_id": [tws["u3"]], "role": "member"},
+    ])))
+    assert res.status_code == 403
+    # 소유자가 중복 user_id로 만들거나 고쳐도 거절
+    await as_user(client, "hong@example.com")
+    tid, rec = new_team(tws, tws["u1"], members=[owner(tws["u1"]), member(tws["u2"]), member(tws["u2"])])
+    assert (await apply(client, tx(op("team", tid, [], "set", rec)))).status_code == 403
+    res = await apply(client, tx(op("team", t, ["membership"], "set", [
+        owner(tws["u1"]), member(tws["u2"]), member(tws["u2"]),
+    ])))
+    assert res.status_code == 403
+    res = await apply(client, tx(op("team", t, ["membership"], "set", [
+        owner(tws["u1"]), {"user_id": {"x": 1}, "role": "member"},
+    ])))
+    assert res.status_code == 403
+    assert len((await get_record(db, "team", t))["membership"]) == 2

@@ -313,6 +313,21 @@ def _space_settings_problem(before: dict, after: dict, keys: set[str], user_id: 
     return None
 
 
+def _membership_shape_bad(membership: Any) -> bool:
+    """멤버 목록이 목록이 아니거나, 항목이 객체가 아니거나 user_id·role이 문자열이 아니거나, 같은 사람이 두 번 있으면 True
+    (중복 항목으로 역할 검사를 피하는 것을 막는다)."""
+    if not isinstance(membership, list):
+        return True
+    seen: set[str] = set()
+    for m in membership:
+        if not isinstance(m, dict) or not isinstance(m.get("user_id"), str) or not isinstance(m.get("role"), str):
+            return True
+        if m["user_id"] in seen:
+            return True
+        seen.add(m["user_id"])
+    return False
+
+
 def _member_invite_allowed(before: dict, after: dict, space: dict | None, user_id: str) -> bool:
     """원본 policy.ts memberInviteAllowed: 소유자가 아닌 팀 멤버가 다른 멤버를 더하거나 빼도 되는가(소유자는 못 건드리고
     역할은 못 바꾼다). 바꾸기 전 팀 멤버여야 하고, 닫힌 팀의 invite_access가 owners면 안 된다."""
@@ -321,6 +336,8 @@ def _member_invite_allowed(before: dict, after: dict, space: dict | None, user_i
         return False
     s = _d(before.get("settings"))
     if s.get("invite_access") == "owners" and (s.get("type") or "open") != "open":
+        return False
+    if _membership_shape_bad(after.get("membership")):
         return False
     prev = {m.get("user_id"): m.get("role") for m in before_members}
     workspace_members = _members(space)
@@ -539,9 +556,9 @@ class TxGuard:
                     return "Only workspace owners can create teamspaces"
                 members = _members(space)
                 membership = a.get("membership")
-                if membership is not None and not isinstance(membership, list):
+                if membership is not None and _membership_shape_bad(membership):
                     return "Invalid membership"
-                if any(not isinstance(m, dict) or m.get("user_id") not in members for m in membership or []):
+                if any(m["user_id"] not in members for m in membership or []):
                     return "Teamspace members must be workspace members"
                 return None
             case "lit_user" | "user_root" | "user_settings":
@@ -569,10 +586,11 @@ class TxGuard:
         is_owner = any(m.get("user_id") == uid and m.get("role") == "owner" for m in before_members)
         if is_owner or is_space_admin(space, uid):
             members = _members(space)
-            if "membership" in keys and any(
-                not isinstance(m, dict) or m.get("user_id") not in members for m in _l(a.get("membership"))
-            ):
-                return "Teamspace members must be workspace members"
+            if "membership" in keys:
+                if _membership_shape_bad(a.get("membership")):
+                    return "Invalid membership"
+                if any(m["user_id"] not in members for m in a["membership"]):
+                    return "Teamspace members must be workspace members"
             return None
         in_team = any(m.get("user_id") == uid for m in before_members)
         is_open = (_d(b.get("settings")).get("type") or "open") == "open"
