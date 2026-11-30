@@ -18,6 +18,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.records.guard import TxGuard, bad_string, record_shape_problem, strip_server_owned, validate_op
 from app.records.ops import apply_operation
 from app.records.permissions import Lookup
+from app.records.teamsync import team_sidebar_changes
 from app.records.store import applied_tx, get_record, now_ms, put_record
 
 logger = logging.getLogger(__name__)
@@ -132,6 +133,9 @@ async def _apply_locked(db: AsyncSession, user_id: str, transactions: list[dict]
     denied = await guard.finalize()
     if denied:
         raise TransactionError(f"Permission denied: {denied}", 403)
+    # 다른 사람을 팀에 더하거나 뺀 호출이면 그 사람들의 사이드바도 맞춘다(이미 바뀐 space_view가 있으면 그 값을 기준으로)
+    for ch in await team_sidebar_changes(lookup, user_id, changed, guard.stored):
+        changed[f"space_view:{ch.record['id']}"] = ch
     for key, ch in changed.items():
         problem = record_shape_problem(ch.table, ch.record)
         if problem:

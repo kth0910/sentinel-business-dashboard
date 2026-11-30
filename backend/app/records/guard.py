@@ -313,6 +313,30 @@ def _space_settings_problem(before: dict, after: dict, keys: set[str], user_id: 
     return None
 
 
+def _member_invite_allowed(before: dict, after: dict, space: dict | None, user_id: str) -> bool:
+    """원본 policy.ts memberInviteAllowed: 소유자가 아닌 팀 멤버가 다른 멤버를 더하거나 빼도 되는가(소유자는 못 건드리고
+    역할은 못 바꾼다). 바꾸기 전 팀 멤버여야 하고, 닫힌 팀의 invite_access가 owners면 안 된다."""
+    before_members = _membership(before)
+    if not any(m.get("user_id") == user_id for m in before_members):
+        return False
+    s = _d(before.get("settings"))
+    if s.get("invite_access") == "owners" and (s.get("type") or "open") != "open":
+        return False
+    prev = {m.get("user_id"): m.get("role") for m in before_members}
+    workspace_members = _members(space)
+    nxt: dict[Any, Any] = {}
+    for m in _l(after.get("membership")):
+        if not isinstance(m, dict) or m.get("user_id") not in workspace_members:
+            return False
+        nxt[m["user_id"]] = m.get("role")
+    for uid, role in nxt.items():
+        if uid not in prev and role != "member":
+            return False
+        if uid in prev and prev[uid] != role:
+            return False
+    return not any(uid not in nxt and role == "owner" for uid, role in prev.items())
+
+
 def _team_sidebar_problem(team: dict, user_id: str) -> str | None:
     """원본 policy.ts teamSidebarProblem: 팀 사이드바(team_pages)를 누가 고칠 수 있는지."""
     if any(m.get("user_id") == user_id and m.get("role") == "owner" for m in _membership(team)):
@@ -511,6 +535,8 @@ class TxGuard:
                     return "Not a member of this workspace"
                 if a.get("parent_table") != "space" or a.get("parent_id") != a.get("space_id"):
                     return "Teamspaces live in their workspace"
+                if _d((space or {}).get("settings")).get("limit_team_creation") and not _is_space_owner(space, uid):
+                    return "Only workspace owners can create teamspaces"
                 members = _members(space)
                 membership = a.get("membership")
                 if membership is not None and not isinstance(membership, list):
@@ -569,8 +595,7 @@ class TxGuard:
                     not removed and len(added) == 1 and isinstance(added[0], dict)
                     and added[0].get("user_id") == uid and added[0].get("role") == "member" and not in_team and is_open
                 )
-                # 팀 설정의 "멤버 초대 권한"(policy.ts memberInviteAllowed)은 아직 없다: 소유자만 멤버를 관리한다
-                if not self_leave and not self_join:
+                if not self_leave and not self_join and not _member_invite_allowed(b, a, space, uid):
                     return "Only team owners can manage members"
                 continue
             return "Only team owners can change team settings"
