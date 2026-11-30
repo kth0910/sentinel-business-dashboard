@@ -2,6 +2,7 @@ import pytest
 
 from app.dev.join_workspace import join_workspace
 from app.records.seed import add_member
+from app.records.serverwrite import ServerWrite
 from app.records.store import get_record
 from tests.test_workspace import _values, call, sign_in, u1, u2  # noqa: F401
 
@@ -31,7 +32,7 @@ async def test_add_member_creates_sidebar(client, db, u1, u2):
 
 async def test_add_member_is_idempotent_and_updates_role(client, db, u1, u2):
     space_id = await _make_space(client)
-    await join_workspace(db, "kim@example.com", space_id, "reader", "development")
+    await join_workspace(db, "kim@example.com", space_id, "membership_admin", "development")
     await join_workspace(db, "kim@example.com", space_id, "editor", "development")
     space = await get_record(db, "space", space_id)
     perms = [p for p in space["permissions"] if p["user_id"] == u2.id]
@@ -44,7 +45,15 @@ async def test_add_member_is_idempotent_and_updates_role(client, db, u1, u2):
 
 async def test_add_member_unknown_space_raises(db, u1):
     with pytest.raises(ValueError):
-        await add_member(db, "no-such-space", u1.id, "editor")
+        async with ServerWrite(db) as w:
+            await add_member(w, "no-such-space", u1.id, "editor")
+
+
+async def test_join_workspace_rejects_unknown_role(client, db, u1, u2):
+    space_id = await _make_space(client)
+    with pytest.raises(ValueError, match="알 수 없는 역할"):
+        await join_workspace(db, "kim@example.com", space_id, "reader", "development")
+    assert await get_record(db, "user_root", u2.id) is None
 
 
 async def test_join_workspace_unknown_email_and_space(client, db, u1):

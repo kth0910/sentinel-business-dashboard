@@ -56,6 +56,15 @@ def on_commit(fn: CommitHook) -> None:
     _commit_hooks.append(fn)
 
 
+async def run_commit_hooks(changes: list[Change], origin_client_id: str | None) -> None:
+    """등록된 커밋 뒤 훅을 차례로 부른다. 훅이 실패해도 기록만 한다."""
+    for fn in _commit_hooks:
+        try:
+            await fn(changes, origin_client_id)
+        except Exception:
+            logger.exception("applyChanges 커밋 뒤 훅이 실패했습니다")
+
+
 def _validate(transactions: Any) -> None:
     """레코드를 건드리기 전에 모양부터 검사한다(위험한 경로, 모르는 테이블·명령 …)."""
     if not isinstance(transactions, list):
@@ -157,9 +166,5 @@ async def apply_transactions(
     except Exception:
         await db.rollback()
         raise
-    for fn in _commit_hooks:
-        try:
-            await fn(out, origin_client_id)
-        except Exception:
-            logger.exception("applyChanges 커밋 뒤 훅이 실패했습니다")
+    await run_commit_hooks(out, origin_client_id)
     return [*out, *replayed]

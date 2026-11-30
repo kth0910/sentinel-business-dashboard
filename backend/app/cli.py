@@ -8,6 +8,7 @@ from app.config import get_settings
 from app.db import SessionLocal, engine
 from app.dev.join_workspace import join_workspace
 from app.dev.sample_users import seed_sample_users
+from app.records.permissions import WORKSPACE_ROLES
 
 
 async def _create_user(email: str, name: str, admin: bool, password: str) -> None:
@@ -46,7 +47,7 @@ def main(argv: list[str] | None = None) -> int:
     jw = sub.add_parser("join-workspace", help="개발용: 기존 사용자를 워크스페이스에 넣는다")
     jw.add_argument("email")
     jw.add_argument("space_id")
-    jw.add_argument("--role", default="editor", choices=["editor", "comment_only", "reader"])
+    jw.add_argument("--role", default="editor", choices=list(WORKSPACE_ROLES))
     args = parser.parse_args(argv)
     settings = get_settings()
 

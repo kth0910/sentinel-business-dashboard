@@ -16,6 +16,9 @@ RANK: dict[str, float] = {
     "read_and_write": 3, "editor": 4, "membership_admin": 5, "owner": 6,
 }
 
+# 워크스페이스 멤버에게 줄 수 있는 역할(원본 MEMBER_ROLES)
+WORKSPACE_ROLES: tuple[str, ...] = ("owner", "membership_admin", "editor")
+
 # 팀 설정으로 고를 수 있는 페이지 역할
 PAGE_ROLES = frozenset({"editor", "read_and_write", "comment_only", "reader", "none"})
 

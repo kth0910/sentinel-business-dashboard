@@ -4,12 +4,15 @@
 import random
 import re
 import unicodedata
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.auth.models import User
 from app.records.store import get_record, new_id, now_ms, put_record
+
+if TYPE_CHECKING:
+    from app.records.serverwrite import ServerWrite
 
 RichText = list[list[Any]]
 
@@ -154,36 +157,45 @@ async def create_workspace(db: AsyncSession, user_id: str, name: str, icon: str 
     return space
 
 
-async def add_member(db: AsyncSession, space_id: str, user_id: str, role: str) -> None:
-    """기존 사용자를 워크스페이스에 넣는다(원본 addMember): space 권한 추가, space_view 생성, user_root 갱신,
-    기본 팀 멤버 추가. 커밋하지 않는다."""
-    space = await get_record(db, "space", space_id)
+async def space_view_of(db: AsyncSession, user_id: str, space_id: str) -> dict | None:
+    """그 사람의 살아 있는 space_view(원본 notify.ts spaceViewOf): user_root.space_views 중 space_id가 같고
+    parent_id가 본인이며 alive가 False가 아닌 것."""
+    root = await get_record(db, "user_root", user_id)
+    for sv_id in (root or {}).get("space_views") or []:
+        sv = await get_record(db, "space_view", sv_id)
+        if sv and sv.get("space_id") == space_id and sv.get("parent_id") == user_id and sv.get("alive") is not False:
+            return sv
+    return None
+
+
+async def add_member(w: "ServerWrite", space_id: str, user_id: str, role: str) -> None:
+    """기존 사용자를 워크스페이스에 넣는다(원본 addMember): space 권한 추가·교체, 살아 있는 space_view가 없을 때만
+    새로 만들어 user_root에 붙이고, 기본 팀 멤버 추가. 저장은 모두 w.save, 커밋은 ServerWrite가 한다."""
+    space = await w.get("space", space_id)
     if space is None:
         raise ValueError("워크스페이스 레코드가 없습니다.")
     perms = [p for p in (space.get("permissions") or []) if p.get("user_id") != user_id]
     perms.append({"type": "user_permission", "role": role, "user_id": user_id, "added_timestamp": now_ms()})
-    await save(db, "space", {**space, "permissions": perms})
-    root = await get_record(db, "user_root", user_id)
-    existing = None
-    for sv_id in (root or {}).get("space_views") or []:
-        sv = await get_record(db, "space_view", sv_id)
-        if sv and sv.get("space_id") == space_id:
-            existing = sv
-            break
-    if existing:
+    await w.save("space", {**space, "permissions": perms})
+    # 다른 멤버 화면에 이름이 바로 보이게 그 사람의 lit_user를 방송한다
+    lit_user = await w.get("lit_user", user_id)
+    if lit_user:
+        w.publish("lit_user", lit_user)
+    if await space_view_of(w.db, user_id, space_id):
         return
+    root = await w.get("user_root", user_id)
     sv_id = new_id()
     defaults = space.get("default_team_ids") or []
-    await save(db, "space_view", {
+    await w.save("space_view", {
         "id": sv_id, "space_id": space_id, "parent_id": user_id, "parent_table": "user_root", "alive": True,
         "private_pages": [], "bookmarked_pages": [], "joined_teams": defaults,
         "first_joined_space_time": now_ms(), "settings": {},
     })
     if root:
-        await save(db, "user_root", {**root, "space_views": [*(root.get("space_views") or []), sv_id]})
+        await w.save("user_root", {**root, "space_views": [*(root.get("space_views") or []), sv_id]})
     for team_id in defaults:
-        team = await get_record(db, "team", team_id)
+        team = await w.get("team", team_id)
         if team and not any(m.get("user_id") == user_id for m in team.get("membership") or []):
-            await save(db, "team", {
+            await w.save("team", {
                 **team, "membership": [*team["membership"], {"user_id": user_id, "role": "member", "added_time": now_ms()}],
             })
