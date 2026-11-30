@@ -4,13 +4,13 @@ from typing import Any
 
 from app.auth.users import find_user_by_email
 from app.members.common import (
-    EMAIL_RE, check_role, load_space, owners, parse_emails, require_admin, require_member, require_user, users_by_email,
+    EMAIL_RE, check_role, detach_member, load_space, member_ids, role_of, owners, parse_emails, require_admin, require_member, require_user, users_by_email,
 )
 from app.records.permissions import is_space_member
 from app.records.seed import add_member, ensure_user_records
 from app.records.serverwrite import ServerWrite
 from app.records.store import get_record
-from app.rpc.errors import PermissionDenied
+from app.rpc.errors import NotFoundError, PermissionDenied, ValidationError
 from app.rpc.registry import RpcContext, rpc
 
 
@@ -74,3 +74,57 @@ async def lookup_invitees(ctx: RpcContext, body: dict[str, Any]) -> dict[str, An
             item["profilePhoto"] = lit_user["profile_photo"]
         invitees.append(item)
     return {"invitees": invitees}
+
+
+LAST_OWNER = "워크스페이스에는 소유자가 한 명 이상 있어야 합니다."
+
+
+@rpc("setMemberRole")
+async def set_member_role(ctx: RpcContext, body: dict[str, Any]) -> dict[str, Any]:
+    uid = require_user(ctx)
+    async with ServerWrite(ctx.db, ctx.client_id) as w:
+        space = await load_space(w.db, body.get("spaceId"))
+        require_admin(space, uid)
+        role = check_role(body.get("role"))
+        target = str(body.get("userId"))
+        if role_of(space, uid) != "owner" and (role == "owner" or role_of(space, target) == "owner"):
+            raise PermissionDenied("워크스페이스 소유자만 소유자 역할을 바꿀 수 있습니다.")
+        if target not in member_ids(space):
+            raise NotFoundError("워크스페이스 멤버가 아닙니다.")
+        if owners(space) == [target] and role != "owner":
+            raise ValidationError(LAST_OWNER)
+        perms = [
+            {**p, "role": role} if p.get("type") == "user_permission" and p.get("user_id") == target else p
+            for p in space.get("permissions") or []
+        ]
+        await w.save("space", {**space, "permissions": perms})
+    return {"recordMap": await w.record_map(uid)}
+
+
+@rpc("removeMember")
+async def remove_member(ctx: RpcContext, body: dict[str, Any]) -> dict[str, Any]:
+    uid = require_user(ctx)
+    async with ServerWrite(ctx.db, ctx.client_id) as w:
+        space = await load_space(w.db, body.get("spaceId"))
+        require_admin(space, uid)
+        target = str(body.get("userId"))
+        if role_of(space, uid) != "owner" and role_of(space, target) == "owner":
+            raise PermissionDenied("워크스페이스 소유자만 소유자를 내보낼 수 있습니다.")
+        if target not in member_ids(space):
+            raise NotFoundError("워크스페이스 멤버가 아닙니다.")
+        if owners(space) == [target]:
+            raise ValidationError(LAST_OWNER)
+        await detach_member(w, space, target)
+    return {"recordMap": await w.record_map(uid)}
+
+
+@rpc("leaveSpace")
+async def leave_space(ctx: RpcContext, body: dict[str, Any]) -> dict[str, Any]:
+    uid = require_user(ctx)
+    async with ServerWrite(ctx.db, ctx.client_id) as w:
+        space = await load_space(w.db, body.get("spaceId"))
+        require_member(space, uid)
+        if owners(space) == [uid] and len(member_ids(space)) > 1:
+            raise ValidationError("나가기 전에 다른 사람을 워크스페이스 소유자로 지정하세요.")
+        await detach_member(w, space, uid)
+    return {}
