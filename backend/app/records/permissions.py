@@ -81,6 +81,15 @@ def _team_membership(team: dict | None, user_id: str | None) -> dict | None:
     return None
 
 
+def team_visible_to(team: dict | None, space: dict | None, user_id: str | None) -> bool:
+    """사람이 이 팀을 볼 수 있는가(원본 teamVisibleTo, 제한 멤버 줄은 뺀다). private 팀은 팀 멤버와 관리자만."""
+    if not team or not user_id or team.get("alive") is False or not is_space_member(space, user_id):
+        return False
+    if _team_membership(team, user_id):
+        return True
+    return _team_access_type(team) != "private" or is_space_admin(space, user_id)
+
+
 def team_page_role(team: dict | None, user_id: str | None, space_member: bool) -> str:
     """팀 자체로 얻는 팀 직속 페이지 역할(페이지를 따로 공유한 것은 빼고).
 
