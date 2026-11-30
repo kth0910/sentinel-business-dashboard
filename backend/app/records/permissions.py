@@ -228,6 +228,17 @@ async def _block_role(lookup: Lookup, block_id: Any, user_id: str | None) -> str
     return await effective_role(lookup, block_id, user_id) if isinstance(block_id, str) and block_id else "none"
 
 
+async def _discussion_role(lookup: Lookup, d: dict, user_id: str | None) -> str:
+    """토론의 역할: 붙은 블록의 역할. 데이터베이스 속성 값에 달린 토론은 그 값을 볼 수 없는 사람에게 none."""
+    role = await _block_role(lookup, d.get("parent_id"), user_id)
+    if role != "none" and d.get("property_id"):
+        from app.databases.propaccess import property_thread_visible
+
+        if not await property_thread_visible(lookup, d, user_id):
+            return "none"
+    return role
+
+
 async def record_role(lookup: Lookup, table: str, rec: dict | None, user_id: str | None) -> str:
     """아무 레코드에 대한 사용자의 역할(레코드 맵에 넣을지, 쓰기를 허락할지 정할 때 쓴다)."""
     if not rec:
@@ -240,11 +251,13 @@ async def record_role(lookup: Lookup, table: str, rec: dict | None, user_id: str
             from app.databases.access import collection_role
 
             return await collection_role(lookup, rec, user_id)
-        case "collection_view" | "discussion":
+        case "collection_view":
             return await _block_role(lookup, rec.get("parent_id"), user_id)
+        case "discussion":
+            return await _discussion_role(lookup, rec, user_id)
         case "comment":
             d = await lookup.get("discussion", rec.get("parent_id"))
-            return await _block_role(lookup, d.get("parent_id"), user_id) if d else "none"
+            return await _discussion_role(lookup, d, user_id) if d else "none"
         case "space":
             if not user_id:
                 return "none"

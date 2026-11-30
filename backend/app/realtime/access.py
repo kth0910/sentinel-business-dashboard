@@ -20,7 +20,15 @@ class DbAccess:
     async def view(self, table: str, rec: dict, user_id: str) -> dict:
         if table == "space":
             return redact_space(rec, user_id)  # DB를 열지 않는다
+        if table in ("block", "collection"):
+            # 데이터베이스 속성 접근 규칙: 행이나 collection이 아니면 DB를 열지 않는다
+            if table == "block" and (rec.get("parent_table") != "collection" or not isinstance(rec.get("properties"), dict)):
+                return rec
+            from app.databases.propaccess import redact_database_record
+
+            async with SessionLocal() as db:
+                return await redact_database_record(Lookup(db), table, rec, user_id)
         if table != "lit_user":
-            return rec  # 데이터베이스 속성 접근 규칙(redactDatabaseRecord)은 아직 옮기지 않았다
+            return rec
         async with SessionLocal() as db:
             return await UserVisibility(Lookup(db), user_id).user(rec)

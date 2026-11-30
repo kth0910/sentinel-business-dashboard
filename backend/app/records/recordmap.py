@@ -1,7 +1,7 @@
 """레코드 맵 만들기: 원본 litpage-ref/apps/server/src/records.ts의 RecordMapBuilder·UserVisibility를 옮긴 것.
 
 모양: {"__version__": 3, <table>: {<id>: {"spaceId": ..., "value": {"value": <record>, "role": <role>}}}}
-데이터베이스 속성 접근 규칙(redactDatabaseRecord)과 데모 모드는 아직 옮기지 않았다.
+데이터베이스 속성 접근 규칙(redactDatabaseRecord)은 add가 적용한다. 데모 모드는 아직 옮기지 않았다.
 """
 from app.records.permissions import Lookup, is_space_admin, is_space_member, record_role
 
@@ -91,6 +91,11 @@ class RecordMapBuilder:
             value = await self.users.user(rec)
         elif table == "space":
             value = redact_space(rec, self.user_id)
+        elif table in ("block", "collection"):
+            # 볼 수 없는 속성의 값과 "접근 없음" 속성을 뺀다(lit_user·space 처리와 별개로, 그 뒤에 더해진다)
+            from app.databases.propaccess import redact_database_record
+
+            value = await redact_database_record(self.lookup, table, rec, self.user_id, r)
         else:
             value = rec
         self.map.setdefault(table, {})[rec["id"]] = {"spaceId": rec.get("space_id"), "value": {"value": value, "role": r}}
