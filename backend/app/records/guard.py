@@ -473,8 +473,12 @@ class TxGuard:
             case "collection" | "collection_view":
                 if "space_id" in keys:
                     return "Records cannot change workspace"
-                if not role_at_least(await self.role(b.get("parent_id")), "read_and_write"):
+                db_role = await self.role(b.get("parent_id"))
+                if not role_at_least(db_role, "read_and_write"):
                     return "Not allowed"
+                # 페이지 단위 접근 규칙은 행의 역할을 정하므로 전체 접근 권한자만 바꾼다
+                if table == "collection" and "permission_rules" in keys and not role_at_least(db_role, "editor"):
+                    return "Only people with full access can change page-level access"
                 if "parent_id" in keys or "parent_table" in keys:
                     self.moved[key] = None
                 return None

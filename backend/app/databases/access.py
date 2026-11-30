@@ -14,8 +14,12 @@ from app.databases.rules import (
     page_access_rules_of,
     row_rule_role,
 )
-from app.records.permissions import Lookup, effective_role, is_space_member, max_role, role_at_least
+from app.records.permissions import RANK, Lookup, effective_role, is_space_member, max_role, role_at_least
 from app.records.store import records
+
+def rank_of(role: str) -> float:
+    return RANK.get(role, 0) if isinstance(role, str) else 0
+
 
 MAX_CHAIN = 500       # 데이터베이스 행에서 위로 따라가는 최대 단계(원본과 같음)
 MAX_REACH_ROWS = 200  # 접근할 수 있는 행이 있는지 볼 때 확인하는 후보 행 수
@@ -55,7 +59,9 @@ async def database_role_extension(lookup: Lookup, block_id: str, user_id: str | 
             in_row = True
             rules = col.get("permission_rules")
             if isinstance(rules, list) and rules:
-                out = max_role(out, row_rule_role(cur, col, user_id))
+                # 규칙으로는 editor보다 높은 역할(owner 등)을 얻지 못한다
+                rule = row_rule_role(cur, col, user_id)
+                out = max_role(out, "editor" if rank_of(rule) > rank_of("editor") else rule)
             cur = await lookup.block(col.get("parent_id"))
             continue
         if cur.get("parent_table") != "block":

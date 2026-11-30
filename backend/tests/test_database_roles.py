@@ -1,5 +1,6 @@
 from app.records.permissions import Lookup, effective_role, record_role
 from app.records.seed import save
+from app.records.store import get_record
 from tests.db_fixtures import add_permissions, create_database, dbws, person, set_fields, text  # noqa: F401
 from tests.members_fixtures import as_user, call, hooks, mws  # noqa: F401
 
@@ -95,3 +96,33 @@ async def test_load_page_of_rule_row(client, db, dbws):
     assert rm["collection"][d["collection"]]["value"]["role"] == "reader"
     rm = (await call(client, "loadPage", {"pageId": dbws["private"]})).json()["recordMap"]
     assert not rm.get("block")
+
+
+async def test_page_rules_need_full_access(client, db, dbws):
+    from tests.test_apply_changes import apply, op, tx
+
+    d = await _db(client, dbws)
+    await add_permissions(db, d["block"], {"type": "user_permission", "user_id": dbws["u2"], "role": "read_and_write"})
+    rules = [{"id": "x", "property": "own", "role": "editor"}]
+    await as_user(client, "kim@example.com")
+    for o in (
+        op("collection", d["collection"], ["permission_rules"], "set", rules, space_id=dbws["space"]),
+        op("collection", d["collection"], [], "update", {"permission_rules": rules}, space_id=dbws["space"]),
+    ):
+        res = await apply(client, tx(o))
+        assert res.status_code == 403, res.text
+        assert not (await get_record(db, "collection", d["collection"])).get("permission_rules")
+    # 다른 필드는 read_and_write도 바꿀 수 있다
+    res = await apply(client, tx(op("collection", d["collection"], ["name"], "set", [["새 이름"]], space_id=dbws["space"])))
+    assert res.status_code == 200, res.text
+    await add_permissions(db, d["block"], {"type": "user_permission", "user_id": dbws["u2"], "role": "editor"})
+    res = await apply(client, tx(op("collection", d["collection"], ["permission_rules"], "set", rules, space_id=dbws["space"])))
+    assert res.status_code == 200, res.text
+    assert (await get_record(db, "collection", d["collection"]))["permission_rules"] == rules
+
+
+async def test_page_rule_role_capped_at_editor(client, db, dbws):
+    d = await _db(client, dbws)
+    await set_fields(db, "collection", d["collection"],
+                     permission_rules=[{"id": "x", "property": "own", "role": "owner"}])
+    assert await _role(db, d["r1"], dbws["u3"]) == "editor"
