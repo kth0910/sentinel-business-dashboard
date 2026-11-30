@@ -282,3 +282,35 @@ async def test_duplicate_rows_too_big(client, db, dbws, monkeypatch):
     assert res.status_code == 413 and "너무 커서 복제할 수 없습니다." in res.text
     loaded = (await call(client, "loadCollectionRows", {"collectionId": d["collection"]})).json()
     assert loaded["total"] == 1
+
+
+async def test_duplicate_rows_body_follows_tree_copy_rules(client, db, dbws):
+    """행 본문 복사는 블록 복제(TreeCopier)와 같은 규칙: 이 사람에게서 공유를 끊은 하위 페이지는 남기고, 볼 수 있는
+    하위 페이지는 공유 끊김 표시 없이(새 행에서 상속) 빈 페이지로 복사한다. 보관·검증 상태는 따라가지 않는다."""
+    w = dbws
+    d = await create_database(client, w["space"], w["private"], rows=[{"title": "A"}])
+    r1 = d["rows"][0]
+    hidden = await _with_text_block(client, w, r1)
+    shared = await _with_text_block(client, w, r1)
+    plain = await _with_text_block(client, w, r1)
+    owner = {"type": "user_permission", "user_id": w["u1"], "role": "editor"}
+    await set_fields(db, "block", hidden, type="page", permissions_unlinked=True, permissions=[owner])
+    await set_fields(db, "block", shared, type="page", permissions_unlinked=True, permissions=[
+        owner, {"type": "user_permission", "user_id": w["u2"], "role": "read_and_write"}])
+    await _with_text_block(client, w, shared)  # 하위 페이지의 본문은 복사하지 않는다
+    await set_fields(db, "block", plain, archived_time=1, archived_by="x", format={"page_verification": {"state": "verified"}, "k": 1})
+    await _share(db, d["block"], w["u2"])
+    await as_user(client, "kim@example.com")
+    res = await call(client, "duplicateDatabaseRows", {"rowIds": [r1]})
+    assert res.status_code == 200, res.text
+    new = await get_record(db, "block", res.json()["rowIds"][0])
+    copies = [await get_record(db, "block", i) for i in new["content"]]
+    assert [c["copied_from"] for c in copies] == [shared, plain]
+    page_copy, text_copy = copies
+    assert "permissions_unlinked" not in page_copy and "permissions" not in page_copy
+    assert "content" not in page_copy  # 하위 페이지는 빈 페이지로
+    assert "archived_time" not in text_copy and "archived_by" not in text_copy
+    assert text_copy["format"] == {"k": 1}
+    # 복제한 사람이 복사본 하위 페이지를 볼 수 있다
+    loaded = (await call(client, "loadPage", {"pageId": page_copy["id"]})).json()
+    assert page_copy["id"] in loaded["recordMap"]["block"]

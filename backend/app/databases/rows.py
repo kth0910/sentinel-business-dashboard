@@ -7,10 +7,10 @@ import string
 from typing import Any
 
 from app.databases.common import apply_as_user, record_map_of, require_user, rows_of
+from app.databases.copy import CopyTooLarge, TreeCopier, copy_fields
 from app.databases.propaccess import writable_copy_values
 from app.databases.rules import can_edit_database_content
 from app.databases.subitems import child_ids_of, descendant_ids, encode_relation, parent_map, subitem_config_of
-from app.records.pages import child_blocks
 from app.records.permissions import Lookup, effective_role, role_at_least
 from app.records.richtext import to_plain_text
 from app.records.store import new_id, now_ms
@@ -22,9 +22,6 @@ MAX_DUPLICATE_ROWS = 100
 MAX_COPY_BLOCKS = 20_000
 MAX_CSV_LINES = 10_001  # 머리글 포함
 MAX_CSV_COLUMNS = 200
-DATABASE_BLOCK_TYPES = ("collection_view", "collection_view_page")
-# 복사할 때 가져가지 않는 서버 관리·공유 필드
-_NOT_COPIED = ("version", "applied_tx_ids", "permissions", "discussions")
 _CHECKED = re.compile(r"(yes|true|1|checked)", re.IGNORECASE)
 _ID_CHARS = string.ascii_lowercase + string.digits
 
@@ -99,37 +96,6 @@ def _pointer(table: str, rec_id: str, space_id: str | None) -> dict:
 
 # ---------- duplicateDatabaseRows ----------
 
-async def _copy_content_ops(lookup: Lookup, src: dict, args: dict, space_id: str | None, uid: str, now: int,
-                            budget: list[int], ops: list[dict]) -> None:
-    """행 본문(중첩 블록)을 새 ID로 복사하는 연산을 부모가 먼저 오는 순서로 `ops`에 더하고, 복사한 블록들의 ID를
-    `args["content"]`에 넣는다. 하위 페이지는 빈 페이지로 복사하고 하위 데이터베이스 블록은 복사하지 않는다."""
-    queue: list[tuple[dict, dict]] = [(src, args)]
-    while queue:
-        parent_src, parent_args = queue.pop(0)
-        content: list[str] = []
-        for b in await child_blocks(lookup, parent_src):
-            budget[0] += 1
-            if budget[0] > MAX_COPY_BLOCKS:
-                raise PayloadTooLargeError("너무 커서 복제할 수 없습니다.")
-            if b.get("type") in DATABASE_BLOCK_TYPES:
-                continue
-            nid = new_id()
-            rest = {k: copy.deepcopy(v) for k, v in b.items() if k not in _NOT_COPIED and k != "content"}
-            child_args = {
-                **rest, "id": nid, "parent_id": parent_args["id"], "parent_table": "block", "space_id": space_id,
-                "created_time": now, "created_by_id": uid, "last_edited_time": now, "last_edited_by_id": uid,
-                "copied_from": b["id"],
-            }
-            ops.append({"pointer": _pointer("block", nid, space_id), "path": [], "command": "set", "args": child_args})
-            content.append(nid)
-            if b.get("type") != "page":
-                queue.append((b, child_args))
-        if content:
-            parent_args["content"] = content
-        else:
-            parent_args.pop("content", None)
-
-
 @rpc("duplicateDatabaseRows")
 async def duplicate_database_rows(ctx: RpcContext, body: dict[str, Any]) -> dict[str, Any]:
     """행을 복제한다. 하위 항목이 켜져 있으면 그 아래 하위 항목도 함께 복제해 복사본끼리 연결한다.
@@ -180,9 +146,13 @@ async def duplicate_database_rows(ctx: RpcContext, body: dict[str, Any]) -> dict
                 to_copy.append(did)
     id_map = {old: new_id() for old in to_copy}
     ops: list[dict] = []
-    content_ops: list[dict] = []
-    budget = [0]
     now = now_ms()
+    # 행 본문은 블록 복제와 같은 TreeCopier 규칙으로(공유를 끊어 볼 수 없는 하위 페이지는 남기고, 공유·보관·검증 상태는
+    # 원본에 두고, 복사본끼리의 참조는 새 ID로). 하위 페이지는 빈 페이지로, 하위 데이터베이스 블록은 복사하지 않는다.
+    # 복사 상한은 모든 행을 합쳐 MAX_COPY_BLOCKS개
+    copier = TreeCopier(lookup, uid, space_id or "", max_blocks=MAX_COPY_BLOCKS, shallow=True)
+    copier.now = now
+    copier.id_map.update(id_map)  # 본문이 가리키는 복제한 행은 그 복사본을 가리킨다
     for old_id in to_copy:
         row = await lookup.block(old_id)
         if not row:
@@ -202,13 +172,20 @@ async def duplicate_database_rows(ctx: RpcContext, body: dict[str, Any]) -> dict
             if p and p in id_map:
                 props[cfg.inverse] = encode_relation([id_map[p]], space_id)
         args = {
-            **{k: copy.deepcopy(v) for k, v in row.items() if k not in _NOT_COPIED and k != "content"},
+            **{k: v for k, v in copy_fields(row).items() if k != "content"},
             "id": nid, "properties": props, "created_time": now, "created_by_id": uid, "last_edited_time": now,
             "last_edited_by_id": uid, "copied_from": old_id,
         }
-        await _copy_content_ops(lookup, row, args, space_id, uid, now, budget, content_ops)
+        try:
+            content = await copier.children(row, nid)
+        except CopyTooLarge:
+            raise PayloadTooLargeError("너무 커서 복제할 수 없습니다.") from None
+        if content:
+            args["content"] = content
         ops.append({"pointer": _pointer("block", nid, space_id), "path": [], "command": "set", "args": args})
-    ops.extend(content_ops)
+    # 본문 블록(부모가 먼저 나온다). 행 연산 뒤라 부모 행이 먼저 만들어진다
+    ops.extend({"pointer": _pointer(t, r["id"], space_id), "path": [], "command": "set", "args": r}
+               for t, r in copier.finish().values())
     # 하위 항목인 맨 위 행의 복사본은 원래 부모의 하위 항목 목록 안, 원본 바로 뒤로 들어간다
     if cfg:
         parent_kids: dict[str, list[str]] = {}

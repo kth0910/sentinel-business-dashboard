@@ -12,6 +12,8 @@ guard를 import하지 않는다(순환 방지): 형 표시는 TYPE_CHECKING, 값
   - 속성 접근 규칙(schema[p].property_permissions)은 전체 권한(editor)만 바꾼다. 규칙 있는 속성의 값·설정은 규칙을 따른다
     (행 수정, 새로 만들거나 옮겨 들어온 행, 삭제된 속성).
   - 스키마 검사: ID 속성은 하나, 속성 500개, 검증 속성 하나, ID 접두어. 하위 항목은 순환·자기 부모·깊이 제한, 관계는 10,000개.
+  - 옮기기(원본에 없는 검사): 데이터 소스의 부모 변경은 전체 권한만. 데이터베이스를 떠나는 행은 들어올 때 검사의 거울
+    (규칙 있는 속성의 값, 행 단위 규칙으로 얻은 역할). 규칙·제한 속성이 있는 데이터베이스 블록은 전체 권한만 옮긴다.
 옮기지 않은 것(다음 계획): 스프린트 자동화(format.sprint_settings.automated_by). 클라이언트 쓰기만 있어 원본의 enforced는 항상 참이다.
 """
 import json
@@ -30,8 +32,10 @@ from app.databases.rules import (
     is_database_block,
     is_database_locked,
     is_empty_property_value,
+    page_access_rules_of,
     property_role_for,
     restricted_property_ids,
+    row_rule_role,
     schema_with_deleted,
 )
 from app.databases.subitems import (
@@ -43,6 +47,7 @@ from app.databases.subitems import (
     subitem_link_problem,
 )
 from app.records.permissions import role_at_least
+from app.records.store import children_of
 
 if TYPE_CHECKING:
     from app.records.guard import TxGuard
@@ -55,6 +60,9 @@ SCHEMA_SIZE_LIMIT = 1_572_864
 FULL_ACCESS_PROPERTY_MESSAGE = "Only people with full access to this database can change property access."
 
 LOCKED_MESSAGE = "This database is locked. Unlock it to change its views and properties."
+FULL_ACCESS_MOVE_MESSAGE = "Only people with full access to this database can move it"
+LEAVE_RULE_MESSAGE = "Only people with full access to this database can move this page out of it"
+LEAVE_VALUES_MESSAGE = "This page has properties you can’t edit, so it can’t be moved out of its database"
 
 # "의견 없음"(원본의 undefined)
 UNDECIDED: Any = object()
@@ -118,6 +126,11 @@ async def database_update_decision(g: "TxGuard", table: str, before: dict, after
         # 페이지 단위 접근 규칙은 공유와 같다: 전체 권한만, 잠겨 있어도 된다
         if "permission_rules" in keys and not role_at_least(await g.role(before.get("parent_id")), "editor"):
             return "Only people with full access can change page-level access"
+        # 데이터 소스를 다른 블록 아래로 옮기면 행 역할이 새 자리에서 상속된다(숨긴 값·규칙 변경 권한): 지금 데이터베이스의
+        # 전체 권한만. 잠금 검사는 아래에서 그대로 한다
+        moving = "parent_id" in keys or "parent_table" in keys
+        if moving and not role_at_least(await g.role(before.get("parent_id")), "editor"):
+            return FULL_ACCESS_MOVE_MESSAGE
         if "schema" in keys:
             problem = unique_id_schema_problem(before, after) or await property_schema_problem(g, before, after)
             if problem:
@@ -146,6 +159,16 @@ async def database_update_decision(g: "TxGuard", table: str, before: dict, after
         if is_database_locked(host):
             return LOCKED_MESSAGE
         return UNDECIDED
+    moving = "parent_id" in keys or "parent_table" in keys
+    if table == "block" and before.get("parent_table") == "collection" and moving:
+        # 부모가 바뀌면 이 데이터 소스를 떠난다(다른 블록·데이터 소스·공간 어디로든)
+        problem = await leaving_row_problem(g, before)
+        if problem:
+            return problem
+    if table == "block" and is_database_block(before) and moving:
+        problem = await database_block_move_problem(g, before)
+        if problem:
+            return problem
     if table == "block" and before.get("parent_table") == "collection" and "properties" in keys:
         problem = (
             await subitem_problem(g, before, after)
@@ -406,6 +429,72 @@ async def deleted_schema_problem(g: "TxGuard", before: dict, after: dict) -> str
             return "This property can’t be restored"
         if not _same(_d(origin).get("property_permissions"), _d(a).get("property_permissions")) and not full:
             return FULL_ACCESS_PROPERTY_MESSAGE
+    return None
+
+
+# ------------------------------------------------------------------ 데이터베이스를 떠나는 행, 데이터베이스 블록 옮기기
+
+async def leaving_row_problem(g: "TxGuard", row: dict) -> str | None:
+    """데이터 소스를 떠나는 행(`row`는 옮기기 전 모습): 들어올 때 검사(entering)의 거울. 데이터베이스 밖에서는 가리기와
+    행 단위 규칙이 더는 적용되지 않으므로, 전체 권한이 아닌 사람은
+      - 행 단위 규칙이 데이터베이스 역할보다 큰 역할을 주는 행을 꺼내지 못한다(규칙 대신 새 자리의 상속으로 더 큰 권한을
+        얻는다. 규칙으로만 들어온 사람 포함, 원본보다 엄격)
+      - 규칙 있는 속성(삭제된 속성 포함)에 편집할 수 없는 값이 있는 행을 꺼내지 못한다(편집할 수 있으면 볼 수도 있다).
+    이번 호출에서 만든 데이터 소스는 만든 사람의 것이다."""
+    col = await g.get("collection", row.get("parent_id"))
+    if not col or f"collection:{col.get('id')}" in g.created:
+        return None
+    db_role = await g.role(col.get("parent_id"))
+    if role_at_least(db_role, "editor"):
+        return None
+    if page_access_rules_of(col):
+        rule = row_rule_role(row, col, g.user_id)
+        if rule != "none" and not role_at_least(db_role, rule):
+            return LEAVE_RULE_MESSAGE
+    allp = schema_with_deleted(_d(col.get("schema")), _d(col.get("deleted_schema")))
+    props = _d(row.get("properties"))
+    filled = [pid for pid in restricted_property_ids(allp) if not is_empty_property_value(props.get(pid))]
+    if not filled:
+        return None
+    row_role = await g.role(row.get("id"))
+    groups = await _groups_of(g, col.get("space_id"))
+    for pid in filled:
+        role = property_role_for(
+            allp[pid], user_id=g.user_id, database_role=db_role, row_role=row_role, group_ids=groups,
+            row=row, schema=allp,
+        )
+        if not can_edit_property_values(role):
+            return LEAVE_VALUES_MESSAGE
+    return None
+
+
+async def _hosted_collections(g: "TxGuard", block_id: str) -> list[dict]:
+    """호출 안의 상태로 부모가 이 블록인 데이터 소스(저장된 것과 이번 호출에서 바뀐 것, 이번 호출에서 만든 것은 뺀다)."""
+    ids = {c.get("id") for c in await children_of(g.lookup.db, "collection", block_id)}
+    ids.update(ch.record.get("id") for ch in g.changed.values() if ch.table == "collection")
+    out: list[dict] = []
+    for cid in ids:
+        if not isinstance(cid, str) or f"collection:{cid}" in g.created:
+            continue
+        c = await g.get("collection", cid)
+        if c and c.get("parent_id") == block_id:
+            out.append(c)
+    return out
+
+
+async def database_block_move_problem(g: "TxGuard", block: dict) -> str | None:
+    """데이터베이스 블록 옮기기: 호스트하는 데이터 소스에 행 단위 규칙이나 접근이 제한된 속성이 있으면 전체 권한만
+    (새 자리에서 상속으로 전체 권한을 얻어 숨긴 값·규칙 변경 권한을 얻지 못하게). 규칙 없는 데이터베이스는 지금처럼.
+    조상 페이지를 옮기는 경우는 공유 계획에서 다룬다."""
+    guarded = False
+    for c in await _hosted_collections(g, block.get("id")):
+        rules = c.get("permission_rules")
+        allp = schema_with_deleted(_d(c.get("schema")), _d(c.get("deleted_schema")))
+        if (isinstance(rules, list) and rules) or restricted_property_ids(allp):
+            guarded = True
+            break
+    if guarded and not role_at_least(await g.role(block.get("id")), "editor"):
+        return FULL_ACCESS_MOVE_MESSAGE
     return None
 
 

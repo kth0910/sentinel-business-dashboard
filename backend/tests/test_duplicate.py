@@ -412,3 +412,24 @@ async def test_copy_keeps_missing_schema_missing(client, db, dbws):
     ))
     assert res.status_code == 200, res.text
     assert "schema" not in await get_record(db, "collection", nc)
+
+
+async def test_duplicated_database_numbers_rows_in_original_order(client, db, dbws):
+    """복제한 데이터베이스의 고유 ID는 원본 행의 만든 순서(만든 시각, ID)대로 매긴다(저장 순서와 상관없이)."""
+    w = dbws
+    schema = {"title": {"name": "이름", "type": "title"}, "num": {"name": "번호", "type": "auto_increment_id"}}
+    src = await create_database(client, w["space"], w["private"], schema=schema,
+                                rows=[{"title": "A"}, {"title": "B"}, {"title": "C"}, {"title": "D"}])
+    a, b, c, d_ = src["rows"]
+    # 저장 순서(A, B, C, D)와 다른 만든 순서: B, D, C, A
+    for rid, t in ((a, 4000), (b, 1000), (c, 3000), (d_, 2000)):
+        await set_fields(db, "block", rid, created_time=t)
+    res = await call(client, "duplicateDatabase", {"blockId": src["block"]})
+    assert res.status_code == 200, res.text
+    nc = next(r["id"] for r in await children_of(db, "collection", res.json()["blockId"]))
+    rows = await _rows_under(db, nc)
+    numbers = {r["copied_from"]: r["properties"]["num"][0][0] for r in rows}
+    assert numbers == {b: "1", d_: "2", c: "3", a: "4"}
+    # 복사본의 만든 시각도 원본 순서를 따른다
+    by_time = sorted(rows, key=lambda r: r["created_time"])
+    assert [r["copied_from"] for r in by_time] == [b, d_, c, a]

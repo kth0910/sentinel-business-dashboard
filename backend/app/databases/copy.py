@@ -46,6 +46,23 @@ def _strip(rec: dict) -> dict:
     return {k: deepcopy(v) for k, v in rec.items() if k not in _SERVER_OWNED}
 
 
+def copy_fields(b: dict) -> dict:
+    """블록 복사본에 가져갈 필드(깊은 사본): 서버 관리 값, 댓글, 공유, 보관 상태, 페이지 검증은 원본에 남긴다."""
+    v = _strip(b)
+    for k in _LEFT_BEHIND:
+        v.pop(k, None)
+    fmt = v.get("format")
+    if isinstance(fmt, dict) and fmt.get("page_verification"):
+        v["format"] = {k: val for k, val in fmt.items() if k != "page_verification"}
+    return v
+
+
+def _created_order(b: dict) -> tuple[float, str]:
+    """만든 순서 정렬 키: (만든 시각, ID). 숫자가 아닌 만든 시각은 0으로 본다."""
+    t = b.get("created_time")
+    return (t if isinstance(t, (int, float)) and not isinstance(t, bool) else 0, str(b.get("id")))
+
+
 def one_way_outside(schema: dict | None, copied: set[str]) -> dict | None:
     """복사본 밖 데이터 소스와의 양방향 관계는 복사본에서 한 방향이 된다(상대 데이터베이스의 역방향 속성은 계속 원본을
     가리킨다). 복사된 데이터 소스끼리의 관계는 양방향 그대로."""
@@ -62,17 +79,22 @@ def one_way_outside(schema: dict | None, copied: set[str]) -> dict | None:
 
 
 class TreeCopier:
-    def __init__(self, lookup: Lookup, user_id: str, space_id: str, *, rows: bool = True, max_blocks: int | None = None):
+    def __init__(self, lookup: Lookup, user_id: str, space_id: str, *, rows: bool = True, max_blocks: int | None = None,
+                 shallow: bool = False):
         self.lookup = lookup
         self.user_id = user_id
         self.space_id = space_id
         self.rows = rows
         self.max_blocks = max_blocks
+        # 행 복제의 본문(원본 duplicateDatabaseRows): 하위 페이지는 빈 페이지로, 데이터베이스 블록은 복사하지 않는다
+        self.shallow = shallow
         self.now = now_ms()
         # 복사본 레코드("table:id" → (table, 레코드)), 원본 ID → 복사본 ID(블록·데이터 소스·보기), 복사한 블록 수
         self.out: dict[str, tuple[str, dict]] = {}
         self.id_map: dict[str, str] = {}
         self.count = 0
+        # 복사한 행 수: 행의 만든 시각은 now + 순번(고유 ID 번호가 원본 순서를 따른다)
+        self._row_seq = 0
         self._stored: dict[str, bool] = {}
         # (원본 블록, 복사본 ID, 부모 ID, 부모 테이블, 덧붙일 필드)
         self._queue: deque[tuple[dict, str, str, str, dict]] = deque()
@@ -112,12 +134,7 @@ class TreeCopier:
         self.count += 1
         if self.count > (self.max_blocks or MAX_COPY_BLOCKS):
             raise CopyTooLarge
-        v = _strip(b)
-        for k in _LEFT_BEHIND:
-            v.pop(k, None)
-        fmt = v.get("format")
-        if isinstance(fmt, dict) and fmt.get("page_verification"):
-            v["format"] = {k: val for k, val in fmt.items() if k != "page_verification"}
+        v = copy_fields(b)
         if b.get("parent_table") == "collection":
             if parent_table == "collection" and await self._stored_collection(parent_id):
                 # 기존 데이터 소스로 복사하는 행(템플릿 복제 등): 원본에서 볼 수 없었거나 새 페이지에서 편집할 수 없는 값은 남긴다
@@ -131,25 +148,45 @@ class TreeCopier:
                 if shown is not b and "properties" in shown:
                     v["properties"] = deepcopy(shown["properties"])
         v.update(deepcopy(extra))
+        created = self.now
+        if parent_table == "collection":
+            created += self._row_seq
+            self._row_seq += 1
         v.update({
             "id": nid, "parent_id": parent_id, "parent_table": parent_table, "space_id": self.space_id, "alive": True,
-            "copied_from": b["id"], "created_time": self.now, "created_by_id": self.user_id, "created_by_table": "lit_user",
-            "last_edited_time": self.now, "last_edited_by_id": self.user_id, "last_edited_by_table": "lit_user",
+            "copied_from": b["id"], "created_time": created, "created_by_id": self.user_id, "created_by_table": "lit_user",
+            "last_edited_time": created, "last_edited_by_id": self.user_id, "last_edited_by_table": "lit_user",
         })
         # 부모가 자식보다 먼저 나오게 내용을 채우기 전에 넣어 둔다
         self._put("block", v)
-        content: list[str] = []
-        for c in await child_blocks(self.lookup, b):
-            # 이 사람에게서 공유를 끊은 하위 페이지는 남긴다(접근을 좁힐 수 있는 것은 그 페이지뿐)
-            if c.get("permissions_unlinked") and await self._role(c["id"]) == "none":
-                continue
-            content.append(self._enqueue(c, nid, "block"))
+        content = [self._enqueue(c, nid, "block") for c in await self._copied_children(b)]
         if content:
             v["content"] = content
         else:
             v.pop("content", None)
         if b.get("type") in DATABASE_BLOCK_TYPES:
             await self._database(b, v)
+
+    async def _copied_children(self, b: dict) -> list[dict]:
+        """복사할 `b`의 자식들. 얕은 복사(`shallow`)에서는 하위 페이지의 본문과 데이터베이스 블록을 복사하지 않는다."""
+        if self.shallow and b.get("type") == "page" and b.get("parent_table") != "collection":
+            return []
+        out: list[dict] = []
+        for c in await child_blocks(self.lookup, b):
+            # 이 사람에게서 공유를 끊은 하위 페이지는 남긴다(접근을 좁힐 수 있는 것은 그 페이지뿐)
+            if c.get("permissions_unlinked") and await self._role(c["id"]) == "none":
+                continue
+            if self.shallow and c.get("type") in DATABASE_BLOCK_TYPES:
+                continue
+            out.append(c)
+        return out
+
+    async def children(self, src: dict, parent_id: str) -> list[str]:
+        """`src` 자신은 빼고 자식들의 하위 트리를 `parent_id` 블록 아래로 복사하고 복사본 ID들을 돌려준다(행 복제의 본문).
+        상한을 넘으면 CopyTooLarge."""
+        ids = [self._enqueue(c, parent_id, "block") for c in await self._copied_children(src)]
+        await self._drain()
+        return ids
 
     async def _database(self, b: dict, v: dict) -> None:
         """데이터베이스 블록 `b`의 복사본 `v`에 새 데이터 소스와 보기를 만든다."""
@@ -192,7 +229,9 @@ class TreeCopier:
         raw = src.get("template_pages")
         template_ids = [i for i in raw if isinstance(i, str)] if isinstance(raw, list) else []
         templates = set(template_ids)
-        for row in await children_of(self.lookup.db, "block", src["id"]):
+        # 원본의 만든 순서(만든 시각, 같으면 ID)대로: 복사본의 만든 시각과 고유 ID 번호가 이 순서를 따른다
+        stored = await children_of(self.lookup.db, "block", src["id"])
+        for row in sorted(stored, key=_created_order):
             if row.get("alive") is False or row.get("parent_table") != "collection":
                 continue
             is_template = bool(row.get("is_template")) or row["id"] in templates

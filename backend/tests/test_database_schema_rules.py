@@ -406,3 +406,131 @@ async def test_parent_change_cycle_with_packed_kids(client, db, dbws):
         "par": encode_relation([r1]), "kids": _packed([f"x{i}" for i in range(50)]),
     }}, space_id=sp))
     assert res.status_code == 403, res.text
+
+
+# ------------------------------------------------------------------ 최종 검토 보완: 행·데이터 소스·데이터베이스 블록 옮기기
+
+_HIDDEN = {
+    "title": {"name": "이름", "type": "title"},
+    "pay": {"name": "급여", "type": "number", "property_permissions": {"default_access": "none"}},
+    "own": {"name": "담당", "type": "person"},
+}
+
+
+async def _own_page(client, w, title="내 페이지"):
+    """지금 로그인한 사람이 공간 직속으로 만든 페이지(그 사람이 전체 권한)."""
+    sp, pid = w["space"], new_id()
+    res = await _apply(
+        client,
+        op("block", pid, [], "set", {"id": pid, "type": "page", "properties": {"title": text(title)}, "parent_id": sp,
+                                     "parent_table": "space", "alive": True, "space_id": sp}, space_id=sp),
+        op("space", sp, ["pages"], "listAfter", {"id": pid}, space_id=sp),
+    )
+    assert res.status_code == 200, res.text
+    return pid
+
+
+def _move_under(w, bid, page):
+    sp = w["space"]
+    return [
+        op("block", bid, [], "update", {"parent_id": page, "parent_table": "block"}, space_id=sp),
+        op("block", page, ["content"], "listAfter", {"id": bid}, space_id=sp),
+    ]
+
+
+async def test_row_cannot_leave_database_with_values_user_cannot_edit(client, db, dbws):
+    """편집 가능(전체 권한 아님)인 사람이 숨긴 값이 있는 행을 데이터베이스 밖으로 꺼내 값을 보는 것을 막는다."""
+    w, sp = dbws, dbws["space"]
+    d = await _db(client, db, w, schema=_HIDDEN)
+    r1, r2 = d["rows"]
+    await set_fields(db, "block", r2, properties={"title": text("r2")})  # 제한 속성 값이 빈 행
+    await as_user(client, "kim@example.com")
+    mine = await _own_page(client, w)
+    res = await _apply(client, *_move_under(w, r1, mine))
+    assert res.status_code == 403, res.text
+    stored = await get_record(db, "block", r1)
+    assert stored["parent_table"] == "collection" and stored["parent_id"] == d["collection"]
+    # 공간 직속으로 꺼내도 같다
+    res = await _apply(client, op("block", r1, [], "update", {"parent_id": sp, "parent_table": "space"}, space_id=sp))
+    assert res.status_code == 403, res.text
+    # 제한 속성 값이 비어 있는 행은 지금처럼 옮긴다
+    res = await _apply(client, *_move_under(w, r2, mine))
+    assert res.status_code == 200, res.text
+    # 전체 권한자는 옮길 수 있다
+    await as_user(client, "hong@example.com")
+    res = await _apply(client, *_move_under(w, r1, w["private"]))
+    assert res.status_code == 200, res.text
+    assert (await get_record(db, "block", r1))["parent_id"] == w["private"]
+
+
+async def test_row_cannot_move_to_another_database_with_hidden_values(client, db, dbws):
+    """자기가 만든 다른 데이터베이스(같은 속성 ID, 규칙 없음)로, 또는 같은 호출에서 새로 만든 데이터 소스로 옮겨도 막는다."""
+    w, sp = dbws, dbws["space"]
+    d = await _db(client, db, w, schema=_HIDDEN, rows=1)
+    r1 = d["rows"][0]
+    await as_user(client, "kim@example.com")
+    mine = await _own_page(client, w)
+    loose = {k: {kk: vv for kk, vv in v.items() if kk != "property_permissions"} for k, v in _HIDDEN.items()}
+    other = await create_database(client, sp, mine, schema=loose)
+    res = await _apply(client, op("block", r1, [], "update", {"parent_id": other["collection"]}, space_id=sp))
+    assert res.status_code == 403, res.text
+    # 같은 호출에서 만든 데이터 소스로 옮기기
+    blk, col = new_id(), new_id()
+    res = await _apply(
+        client,
+        op("block", blk, [], "set", {"id": blk, "type": "collection_view", "properties": {}, "collection_id": col,
+                                     "parent_id": mine, "parent_table": "block", "alive": True, "space_id": sp}, space_id=sp),
+        op("block", mine, ["content"], "listAfter", {"id": blk}, space_id=sp),
+        op("collection", col, [], "set", {"id": col, "name": [], "schema": loose, "parent_id": blk,
+                                          "parent_table": "block", "alive": True, "space_id": sp}, space_id=sp),
+        op("block", r1, [], "update", {"parent_id": col}, space_id=sp),
+    )
+    assert res.status_code == 403, res.text
+    assert (await get_record(db, "block", r1))["parent_id"] == d["collection"]
+
+
+async def test_row_reached_only_through_page_rule_cannot_leave(client, db, dbws):
+    """행 단위 규칙으로만 들어온 사람은 행을 꺼내 상속으로 전체 권한을 얻지 못한다(숨긴 속성이 없어도)."""
+    w, sp = dbws, dbws["space"]
+    schema = {"title": {"name": "이름", "type": "title"}, "own": {"name": "담당", "type": "person"}}
+    d = await create_database(client, sp, w["private"], schema=schema, rows=[{"title": "r1", "props": {"own": person(w["u2"])}}])
+    await set_fields(db, "collection", d["collection"], permission_rules=[{"id": "x", "property": "own", "role": "read_and_write"}])
+    r1 = d["rows"][0]
+    await as_user(client, "kim@example.com")
+    mine = await _own_page(client, w)
+    res = await _apply(client, op("block", r1, ["properties", "title"], "set", text("바꿈"), space_id=sp))
+    assert res.status_code == 200, res.text  # 규칙으로 편집할 수 있는 행이다
+    res = await _apply(client, *_move_under(w, r1, mine))
+    assert res.status_code == 403, res.text
+    assert (await get_record(db, "block", r1))["parent_id"] == d["collection"]
+
+
+async def test_collection_parent_change_needs_full_access(client, db, dbws):
+    """데이터 소스를 다른 블록으로 옮기는 것은 지금 데이터베이스의 전체 권한자만."""
+    w, sp = dbws, dbws["space"]
+    d = await _db(client, db, w, schema=_HIDDEN, rows=1)
+    await as_user(client, "kim@example.com")
+    mine = await _own_page(client, w)
+    res = await _apply(client, op("collection", d["collection"], [], "update", {"parent_id": mine}, space_id=sp))
+    assert res.status_code == 403, res.text
+    assert (await get_record(db, "collection", d["collection"]))["parent_id"] == d["block"]
+    await as_user(client, "hong@example.com")
+    res = await _apply(client, op("collection", d["collection"], [], "update", {"parent_id": w["private"]}, space_id=sp))
+    assert res.status_code == 200, res.text
+
+
+async def test_restricted_database_block_move_needs_full_access(client, db, dbws):
+    """규칙·제한 속성이 있는 데이터베이스 블록은 전체 권한자만 옮긴다. 규칙 없는 데이터베이스 블록은 지금처럼."""
+    w = dbws
+    d = await _db(client, db, w, schema=_HIDDEN, rows=1)
+    plain = await _db(client, db, w, schema={"title": {"name": "이름", "type": "title"}}, rows=1)
+    await as_user(client, "kim@example.com")
+    mine = await _own_page(client, w)
+    res = await _apply(client, *_move_under(w, d["block"], mine))
+    assert res.status_code == 403, res.text
+    assert (await get_record(db, "block", d["block"]))["parent_id"] == w["private"]
+    res = await _apply(client, *_move_under(w, plain["block"], mine))
+    assert res.status_code == 200, res.text
+    await as_user(client, "hong@example.com")
+    res = await _apply(client, *_move_under(w, d["block"], w["team_home"]))
+    assert res.status_code == 200, res.text
