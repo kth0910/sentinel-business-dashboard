@@ -14,6 +14,7 @@ import app.members.team_invite  # noqa: F401  (팀스페이스 초대 링크 RPC
 import app.members.groups  # noqa: F401  (권한 그룹 RPC 등록)
 import app.members.people  # noqa: F401  (사람 디렉터리·프로필·검색 RPC 등록)
 import app.databases.reads  # noqa: F401  (데이터베이스 읽기 RPC 등록)
+import app.databases.rows  # noqa: F401  (데이터베이스 행 복제·CSV 가져오기 RPC 등록)
 from app.auth.providers import get_auth_provider
 from app.config import get_settings
 from app.db import get_db

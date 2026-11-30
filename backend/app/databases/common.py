@@ -2,12 +2,18 @@
 
 (Task 8이 `apply_as_user`·`record_map_of`를, Task 9가 `owned_collections_of`를 이 모듈에서 가져다 쓴다.)
 """
+import logging
+
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.records.apply import Change, TransactionError, apply_transactions
 from app.records.permissions import Lookup
-from app.records.store import children_of
-from app.rpc.errors import UnauthorizedError
+from app.records.recordmap import RecordMapBuilder
+from app.records.store import children_of, new_id
+from app.rpc.errors import PermissionDenied, UnauthorizedError, ValidationError
 from app.rpc.registry import RpcContext
+
+logger = logging.getLogger(__name__)
 
 
 def require_user(ctx: RpcContext) -> str:
@@ -49,3 +55,24 @@ async def owned_collections_of(lookup: Lookup, b: dict) -> list[dict]:
         if c and c.get("alive") is not False and c.get("parent_id") == b["id"]:
             out.append(c)
     return out
+
+
+async def apply_as_user(ctx: RpcContext, user_id: str, space_id: str | None, ops: list[dict]) -> list[Change]:
+    """사용자를 대신하는 서버 쓰기: 연산들을 트랜잭션 하나로 `apply_transactions`(guard 전체 검사)에 넘긴다.
+    출처 없이 방송한다. 거절 사유는 서버 기록에만 남기고 화면에는 정해진 문구만 보낸다."""
+    transaction = {"id": new_id(), "spaceId": space_id or "", "operations": ops}
+    try:
+        return await apply_transactions(ctx.db, user_id, [transaction], None)
+    except TransactionError as e:
+        logger.info("서버 쓰기 거절 (user=%s, status=%s): %s", user_id, e.status, e.message)
+        if e.status == 403:
+            raise PermissionDenied("이 작업을 할 권한이 없습니다.") from None
+        raise ValidationError("잘못된 요청입니다.") from None
+
+
+async def record_map_of(db: AsyncSession, user_id: str, changes: list[Change]) -> dict:
+    """바뀐 레코드들을 이 사람이 볼 수 있는 모양의 레코드 맵으로."""
+    rm = RecordMapBuilder(Lookup(db), user_id)
+    for ch in changes:
+        await rm.add(ch.table, ch.record)
+    return rm.map
