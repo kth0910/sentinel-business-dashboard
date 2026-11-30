@@ -9,17 +9,50 @@
 
 guard를 import하지 않는다(순환 방지): 형 표시는 TYPE_CHECKING, 값 비교는 자체 `_same`.
 결정값: 사유 문자열은 거절, None은 허락, UNDECIDED는 의견 없음(guard가 기존 표 규칙을 계속 본다).
-옮기지 않은 것(다음 Task): 행 속성 값 검사, 스키마·속성 접근 규칙, 하위 항목, 스프린트 자동화, 생성 레코드 검사.
+  - 속성 접근 규칙(schema[p].property_permissions)은 전체 권한(editor)만 바꾼다. 규칙 있는 속성의 값·설정은 규칙을 따른다
+    (행 수정, 새로 만들거나 옮겨 들어온 행, 삭제된 속성).
+  - 스키마 검사: ID 속성은 하나, 속성 500개, 검증 속성 하나, ID 접두어. 하위 항목은 순환·자기 부모·깊이 제한, 관계는 10,000개.
+옮기지 않은 것(다음 계획): 스프린트 자동화(format.sprint_settings.automated_by). 클라이언트 쓰기만 있어 원본의 enforced는 항상 참이다.
 """
 import json
+import re
 from typing import TYPE_CHECKING, Any
 
 from app.databases.access import has_create_permission
-from app.databases.rules import can_edit_database_content, is_database_block, is_database_locked
+from app.databases.rules import (
+    MAX_RESTRICTED_PROPERTIES,
+    can_edit_database_content,
+    can_edit_property_settings,
+    can_edit_property_values,
+    can_restrict_property,
+    group_ids_of,
+    has_property_rule,
+    is_database_block,
+    is_database_locked,
+    is_empty_property_value,
+    property_role_for,
+    restricted_property_ids,
+    schema_with_deleted,
+)
+from app.databases.subitems import (
+    SUBITEM_MAX_DEPTH,
+    child_ids_of,
+    parent_id_of,
+    relation_ids,
+    subitem_config_of,
+    subitem_link_problem,
+)
 from app.records.permissions import role_at_least
 
 if TYPE_CHECKING:
     from app.records.guard import TxGuard
+
+MAX_PROPERTIES = 500
+MAX_RELATED_PAGES = 10_000
+ID_PREFIX = re.compile(r"^[A-Za-z][A-Za-z0-9-]{1,9}$")
+NO_PROPERTY_ACCESS = "You don’t have access to edit this property"
+SCHEMA_SIZE_LIMIT = 1_572_864
+FULL_ACCESS_PROPERTY_MESSAGE = "Only people with full access to this database can change property access."
 
 LOCKED_MESSAGE = "This database is locked. Unlock it to change its views and properties."
 
@@ -37,6 +70,23 @@ _FREE_BLOCK_KEYS = frozenset({
 
 def _same(a: Any, b: Any) -> bool:
     return json.dumps(a, sort_keys=True, separators=(",", ":")) == json.dumps(b, sort_keys=True, separators=(",", ":"))
+
+
+def schema_size(schema: dict | None) -> int:
+    """스키마를 압축 JSON으로 적었을 때의 UTF-8 바이트 수(원본 schemaSize)."""
+    return len(json.dumps(schema or {}, ensure_ascii=False, separators=(",", ":")).encode("utf-8", "surrogatepass"))
+
+
+def _d(v: Any) -> dict:
+    return v if isinstance(v, dict) else {}
+
+
+def _l(v: Any) -> list:
+    return v if isinstance(v, list) else []
+
+
+def _type_of(p: Any) -> Any:
+    return p.get("type") if isinstance(p, dict) else None
 
 
 def _format_changed_beyond_lock(before: Any, after: Any) -> bool:
@@ -68,6 +118,15 @@ async def database_update_decision(g: "TxGuard", table: str, before: dict, after
         # 페이지 단위 접근 규칙은 공유와 같다: 전체 권한만, 잠겨 있어도 된다
         if "permission_rules" in keys and not role_at_least(await g.role(before.get("parent_id")), "editor"):
             return "Only people with full access can change page-level access"
+        if "schema" in keys:
+            problem = unique_id_schema_problem(before, after) or await property_schema_problem(g, before, after)
+            if problem:
+                return problem
+        # 삭제된 속성도 접근 규칙을 지닌다: 규칙 변경은 전체 권한만
+        if "deleted_schema" in keys:
+            problem = await deleted_schema_problem(g, before, after)
+            if problem:
+                return problem
         sharing_only = all(k == "permission_rules" for k in keys)
         if not sharing_only and is_database_locked(host) and f"block:{(host or {}).get('id')}" not in g.created:
             return LOCKED_MESSAGE
@@ -87,6 +146,14 @@ async def database_update_decision(g: "TxGuard", table: str, before: dict, after
         if is_database_locked(host):
             return LOCKED_MESSAGE
         return UNDECIDED
+    if table == "block" and before.get("parent_table") == "collection" and "properties" in keys:
+        problem = (
+            await subitem_problem(g, before, after)
+            or await relation_limit_problem(g, before, after)
+            or await property_value_problem(g, before, after)
+        )
+        if problem:
+            return problem
     if table == "block" and is_database_block(before) and is_database_locked(before):
         for k in keys:
             if k in _FREE_BLOCK_KEYS:
@@ -99,3 +166,228 @@ async def database_update_decision(g: "TxGuard", table: str, before: dict, after
                 return "Unlock this database before moving it to Trash."
             return LOCKED_MESSAGE
     return UNDECIDED
+
+
+# ------------------------------------------------------------------ 관계 상한
+
+async def relation_limit_problem(g: "TxGuard", before: dict, after: dict) -> str | None:
+    """페이지·관계마다 연결 페이지는 10,000개까지."""
+    col = await g.get("collection", before.get("parent_id"))
+    props_a, props_b = _d(after.get("properties")), _d(before.get("properties"))
+    for pid, p in _d(_d(col).get("schema")).items():
+        if _type_of(p) != "relation":
+            continue
+        v = props_a.get(pid)
+        if not isinstance(v, list) or len(v) <= MAX_RELATED_PAGES or _same(v, props_b.get(pid)):
+            continue
+        n = sum(
+            1 for d in v
+            if isinstance(d, list) and len(d) > 1 and isinstance(d[1], list)
+            and any(isinstance(a, list) and a and a[0] == "p" for a in d[1])
+        )
+        if n > MAX_RELATED_PAGES:
+            title = "".join(
+                str(x[0]) if isinstance(x, list) and x else "" for x in _l(props_a.get("title"))
+            ) or "Untitled"
+            return f"{title} has reached the 10,000 related-page limit"
+    return None
+
+
+# ------------------------------------------------------------------ 하위 항목
+
+async def subitem_problem(g: "TxGuard", before: dict, after: dict) -> str | None:
+    """하위 항목 무결성: 자기 자신을 부모·자식으로 삼기, 순환, 깊이 제한."""
+    col = await g.get("collection", before.get("parent_id"))
+    cfg = subitem_config_of(col)
+    if not cfg:
+        return None
+    rid = after.get("id")
+    # 자기 자신을 부모나 자식에 넣는 것은 곧바로 거절한다(원래 들어 있던 것은 그대로 둔다)
+    if rid in relation_ids(after, cfg.inverse) or rid in relation_ids(after, cfg.property):
+        if rid not in relation_ids(before, cfg.inverse) and rid not in relation_ids(before, cfg.property):
+            return "An item cannot be its own parent or child."
+    prev_parent = parent_id_of(before, cfg)
+    next_parent = parent_id_of(after, cfg)
+    prev_kids = set(child_ids_of(before, cfg))
+    new_kids = [k for k in child_ids_of(after, cfg) if k not in prev_kids]
+    if len(new_kids) > MAX_RELATED_PAGES:
+        return None  # 관계 상한 검사가 거절한다(여기서 행을 만 개씩 읽지 않는다)
+
+    # 행은 한 번만 읽는다: 지나가는 부모 사슬과, 높이를 재는 하위 트리(깊이 제한까지만)
+    rows: dict[str, dict | None] = {rid: after}
+    seen_up: set[str] = set()
+    seen_down: set[str] = set()
+
+    async def load(i: str) -> dict | None:
+        if i not in rows:
+            rows[i] = await g.get("block", i)
+        return rows[i]
+
+    async def load_ancestors(start: str) -> None:
+        cur: str | None = start
+        for _ in range(SUBITEM_MAX_DEPTH + 3):
+            if not cur or cur in seen_up:
+                return
+            seen_up.add(cur)
+            cur = parent_id_of(await load(cur), cfg)
+
+    async def load_subtree(start: str) -> None:
+        level = [start]
+        for _ in range(SUBITEM_MAX_DEPTH + 3):
+            nxt: list[str] = []
+            for i in level:
+                if i in seen_down:
+                    continue
+                seen_down.add(i)
+                nxt.extend(child_ids_of(await load(i), cfg))
+            if not nxt:
+                return
+            level = nxt
+
+    def height_of(i: str, depth: int = 0, seen: set[str] | None = None) -> int:
+        seen = set() if seen is None else seen
+        if depth > SUBITEM_MAX_DEPTH + 1 or i in seen:
+            return 0
+        seen.add(i)
+        h = 0
+        for c in child_ids_of(rows.get(i), cfg):
+            h = max(h, 1 + height_of(c, depth + 1, seen))
+        return h
+
+    def parent_of(i: str) -> str | None:
+        return parent_id_of(rows.get(i), cfg)
+
+    if next_parent and next_parent != prev_parent:
+        await load_ancestors(next_parent)
+        await load_subtree(rid)
+        problem = subitem_link_problem(rid, next_parent, lambda i: next_parent if i == rid else parent_of(i), height_of)
+        if problem:
+            return problem
+    for k in new_kids:
+        await load_ancestors(rid)
+        await load_subtree(k)
+        problem = subitem_link_problem(k, rid, lambda i, k=k: rid if i == k else parent_of(i), height_of)
+        if problem:
+            return problem
+    return None
+
+
+# ------------------------------------------------------------------ 데이터베이스 ID 속성
+
+def unique_id_schema_problem(before: dict, after: dict) -> str | None:
+    """ID 속성(auto_increment_id)·검증 속성 개수, 속성 개수 상한, ID 접두어."""
+    bs, a_s = _d(before.get("schema")), _d(after.get("schema"))
+
+    def count(s: dict, kind: str) -> int:
+        return sum(1 for p in s.values() if _type_of(p) == kind)
+
+    if count(a_s, "auto_increment_id") > 1 and count(a_s, "auto_increment_id") > count(bs, "auto_increment_id"):
+        return "A database can have only one ID property"
+    if len(a_s) > MAX_PROPERTIES and len(a_s) > len(bs):
+        return "This database has reached its property limit. Delete one before adding another."
+    if count(a_s, "verification") > 1 and count(a_s, "verification") > count(bs, "verification"):
+        return "A database can have only one verification property."
+    for pid, a in a_s.items():
+        b = bs.get(pid)
+        if not a or not b or _type_of(a) == _type_of(b):
+            if (
+                _type_of(a) == "auto_increment_id" and a.get("prefix")
+                and a.get("prefix") != _d(b).get("prefix")
+                and not ID_PREFIX.fullmatch(str(a["prefix"]))
+            ):
+                return "The prefix must begin with a letter, followed by up to 9 letters, numbers, or hyphens."
+            continue
+        if _type_of(b) == "auto_increment_id":
+            return "The ID property cannot be changed to another property type"
+        if _type_of(a) == "auto_increment_id":
+            return "Other properties cannot be changed into an ID property"
+    return None
+
+
+# ------------------------------------------------------------------ 속성 접근 규칙
+
+async def _groups_of(g: "TxGuard", space_id: Any) -> list[str]:
+    return group_ids_of(await g.get("space", space_id) if space_id else None, g.user_id)
+
+
+async def property_schema_problem(g: "TxGuard", before: dict, after: dict) -> str | None:
+    """스키마 변경: 접근 규칙은 전체 권한(규칙을 걸 수 있는 속성, 20개 이내), 규칙 있는 속성의 설정은 "값·설정 편집 가능"."""
+    bs, a_s = _d(before.get("schema")), _d(after.get("schema"))
+    db_role = await g.role(before.get("parent_id"))
+    full = role_at_least(db_role, "editor")
+    cfg = subitem_config_of(after)
+    subitem_ids = [cfg.property, cfg.inverse] if cfg else []
+    groups: list[str] | None = None
+    for pid in {**bs, **a_s}:
+        b, a = bs.get(pid), a_s.get(pid)
+        if _same(b, a):
+            continue
+        if not _same(_d(b).get("property_permissions"), _d(a).get("property_permissions")):
+            if not full:
+                return FULL_ACCESS_PROPERTY_MESSAGE
+            if a and has_property_rule(a) and not can_restrict_property(a, pid, subitem_ids):
+                return "This property can’t have an access rule"
+        if not full and b and has_property_rule(b):
+            if groups is None:
+                groups = await _groups_of(g, before.get("space_id"))
+            role = property_role_for(b, user_id=g.user_id, database_role=db_role, group_ids=groups)
+            if not can_edit_property_settings(role):
+                return NO_PROPERTY_ACCESS
+    count_a = sum(1 for p in a_s.values() if has_property_rule(p))
+    if count_a > MAX_RESTRICTED_PROPERTIES and count_a > sum(1 for p in bs.values() if has_property_rule(p)):
+        return "The property access rule limit has been reached"
+    return None
+
+
+async def property_value_problem(g: "TxGuard", before: dict, after: dict, entering: bool = False) -> str | None:
+    """규칙 있는 속성의 행 값은 "값 편집 가능" 이상인 사람만 바꾼다(전체 권한자는 항상). 삭제된 속성도 규칙대로.
+    before는 바뀌기 전 행(새로 만들거나 옮겨 들어온 행은 빈 행, entering)."""
+    col = await g.get("collection", after.get("parent_id"))
+    allp = schema_with_deleted(_d(col).get("schema"), _d(col).get("deleted_schema"))
+    ids = restricted_property_ids(allp)
+    if not col or not ids:
+        return None
+    # 이번 호출에서 만든 collection(복사본, 템플릿의 인라인 데이터베이스)은 만든 사람의 것이다
+    if f"collection:{col.get('id')}" in g.created:
+        return None
+    db_role = await g.role(col.get("parent_id"))
+    if role_at_least(db_role, "editor"):
+        return None
+    row_role = await g.role(after.get("id"))
+    groups = await _groups_of(g, col.get("space_id"))
+    props_a, props_b = _d(after.get("properties")), _d(before.get("properties"))
+    for pid in ids:
+        unchanged = is_empty_property_value(props_a.get(pid)) if entering else _same(props_b.get(pid), props_a.get(pid))
+        if unchanged:
+            continue
+        # 바뀌기 전 행이 기준이다(새 페이지는 만들어지는 모양: "페이지 만든 사람" 예외는 만든 사람에게)
+        role = property_role_for(
+            allp[pid], user_id=g.user_id, database_role=db_role, row_role=row_role, group_ids=groups,
+            row=after if entering else before, schema=allp,
+        )
+        if not can_edit_property_values(role):
+            return NO_PROPERTY_ACCESS
+    return None
+
+
+async def deleted_schema_problem(g: "TxGuard", before: dict, after: dict) -> str | None:
+    """deleted_schema 변경: 삭제된 속성의 규칙은 전체 권한만 바꾸고, 항목은 살아 있던 스키마에서만 온다(지우기는 허락)."""
+    bd, ad, bs = _d(before.get("deleted_schema")), _d(after.get("deleted_schema")), _d(before.get("schema"))
+    full = role_at_least(await g.role(before.get("parent_id")), "editor")
+    for pid, a in ad.items():
+        if not a or _same(a, bd.get(pid)):
+            continue
+        origin = bd.get(pid) if bd.get(pid) is not None else bs.get(pid)
+        if not origin:
+            return "This property can’t be restored"
+        if not _same(_d(origin).get("property_permissions"), _d(a).get("property_permissions")) and not full:
+            return FULL_ACCESS_PROPERTY_MESSAGE
+    return None
+
+
+async def check_created_record(g: "TxGuard", table: str, rec: dict, moved: bool) -> str | None:
+    """이번 호출에서 만들거나 옮겨 들어온 행: 규칙 있는 속성에는 쓸 수 있는 값만 담는다(빈 값은 통과).
+    스프린트 자동화 정리(복사본이 남의 automated_by를 갖지 않게 하기)는 자동화 계획에서 옮긴다."""
+    if table == "block" and rec.get("parent_table") == "collection":
+        return await property_value_problem(g, {"properties": {}}, rec, entering=True)
+    return None

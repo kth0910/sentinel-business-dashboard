@@ -9,16 +9,23 @@
     다른 레코드를 가리키는 포인터는 사용자가 읽을 수 있는 레코드여야 한다(남의 블록을 내 페이지로 "입양" 금지).
 함수들은 허락하지 않을 때 사유 문자열을 돌려준다(apply.py가 403으로 바꾼다).
 
-옮기지 않은 것(이번 범위 밖): 데이터베이스 속성 접근·행 값 검사(dbaccess.ts의 나머지; 잠금·내용 편집·만들기 권한은
+옮기지 않은 것(이번 범위 밖): 데이터베이스 속성 접근·행 값 검사(dbaccess.ts의 스프린트 자동화만 남았다; 나머지는
 app/databases/dbaccess.py), 댓글 권한자의 제안 편집, 워크스페이스
 보안 정책(policy.ts — 단, 팀 사이드바 편집 제한 teamSidebarProblem은 팀 권한의 일부라 옮겼다), 데모, 검증
-(verification), 스키마 크기 제한, 에이전트 접근 설정.
+(verification), 에이전트 접근 설정.
 """
 import json
 import math
 from typing import TYPE_CHECKING, Any
 
-from app.databases.dbaccess import UNDECIDED, can_add_database_rows, database_update_decision
+from app.databases.dbaccess import (
+    SCHEMA_SIZE_LIMIT,
+    UNDECIDED,
+    can_add_database_rows,
+    check_created_record,
+    database_update_decision,
+    schema_size,
+)
 from app.records.ops import COMMANDS, UNSAFE_KEYS
 from app.records.permissions import (
     Lookup,
@@ -73,7 +80,7 @@ MEMBERSHIP_SPACE_FIELDS = frozenset({"default_team_ids"})
 # 바뀌면 역할 계산이 달라질 수 있는 블록 필드(역할 캐시를 비운다)
 _STRUCTURAL_KEYS = (
     "permissions", "permissions_unlinked", "parent_id", "parent_table", "membership", "settings", "space_id",
-    "alive", "collection_id", "permission_rules", "properties",
+    "alive", "collection_id", "permission_rules", "properties", "schema",
 )
 
 _INT64_MIN, _INT64_MAX = -(2**63), 2**63 - 1
@@ -450,12 +457,13 @@ class TxGuard:
             return None
         if "id" in keys:
             return "Record ids cannot change"
-        # 데이터베이스 규칙(잠금·내용 편집·만들기 권한·페이지 단위 규칙): 의견이 있으면 그 결정을 따른다
+        # 허락해도 거절해도 역할 계산이 달라질 수 있으니 결정 전에 표시한다(역할 캐시는 연산 끝에 비운다)
+        if any(k in keys for k in _STRUCTURAL_KEYS):
+            self._structural = True
+        # 데이터베이스 규칙(잠금·내용 편집·만들기 권한·속성 권한·스키마·하위 항목): 의견이 있으면 그 결정을 따른다
         decision = await database_update_decision(self, table, b, a, keys)
         if decision is not UNDECIDED:
             return decision
-        if any(k in keys for k in _STRUCTURAL_KEYS):
-            self._structural = True
         match table:
             case "block":
                 role = await self.role(rid)
@@ -791,6 +799,10 @@ class TxGuard:
             problem = await self._parent_problem(ch.table, r)
             if problem:
                 return f"{problem} ({key})"
+            # 새 행과 옮겨 들어온 행은 규칙 있는 속성에 쓸 수 있는 값만 담는다
+            problem = await check_created_record(self, ch.table, r, key not in self.created)
+            if problem:
+                return f"{problem} ({key})"
             # 레코드는 워크스페이스 사이를 옮기지 않는다(하위 트리가 남겨진다)
             if key not in self.created:
                 stored = self.stored.get(key) or {}
@@ -808,6 +820,11 @@ class TxGuard:
         for key, ch in self.changed.items():
             r = ch.record
             prev = self.stored.get(key) or {}
+            # 데이터 소스의 속성 스키마는 1.5MB를 넘게 커지지 않는다
+            if ch.table == "collection" and r.get("schema"):
+                size = schema_size(r["schema"])
+                if size > SCHEMA_SIZE_LIMIT and size > schema_size(prev.get("schema")):
+                    return f"The database’s properties are too large ({key})"
             # 목록 필드에 새로 들어간 항목은 읽을 수 있는 레코드(또는 이 레코드의 자식)여야 한다
             for field, target in LISTS.get(ch.table, {}).items():
                 for id_ in added_ids(prev.get(field), r.get(field)):
