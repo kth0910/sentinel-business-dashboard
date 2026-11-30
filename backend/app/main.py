@@ -11,6 +11,7 @@ import app.members.requests  # noqa: F401  (멤버 추가 요청·승인 RPC 등
 import app.members.invite_link  # noqa: F401  (워크스페이스 초대 링크 RPC 등록)
 import app.members.teams  # noqa: F401  (페이지를 팀스페이스로 바꾸기·기본 팀스페이스 RPC 등록)
 import app.members.team_invite  # noqa: F401  (팀스페이스 초대 링크 RPC 등록)
+import app.members.groups  # noqa: F401  (권한 그룹 RPC 등록)
 from app.auth.providers import get_auth_provider
 from app.config import get_settings
 from app.db import get_db
