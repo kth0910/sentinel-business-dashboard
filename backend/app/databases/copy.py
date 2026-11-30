@@ -217,16 +217,28 @@ class TreeCopier:
             n = self.id_map.get(m.group(1))
             return f'"{n}"' if n else m.group(0)
 
-        for key, (table, record) in list(self.out.items()):
+        originals = dict(self.out)
+        for key, (table, record) in originals.items():
             rec = json.loads(_UUID_RE.sub(swap, json.dumps(record, ensure_ascii=False)))
             if "copied_from" in record:
                 rec["copied_from"] = record["copied_from"]
             if table == "collection" and "schema" in rec:
                 rec["schema"] = one_way_outside(rec["schema"], copied)
-            if table == "collection_view" and isinstance(rec.get("page_sort"), list):
+            if (table == "collection_view" and isinstance(rec.get("page_sort"), list)
+                    and self._view_source(record, originals) in self.id_map):
+                # 복사된 데이터 소스의 보기: 직접 정렬은 복사된 행만. 바깥 데이터 소스를 가리키는 연결 보기는 그대로
                 rec["page_sort"] = [i for i in rec["page_sort"] if i in copied]
             self.out[key] = (table, rec)
         return self.out
+
+    @staticmethod
+    def _view_source(view: dict, originals: dict[str, tuple[str, dict]]) -> str | None:
+        """보기(바꾸기 전)가 가리키는 원본 데이터 소스 ID: format.collection_pointer, 없으면 그 블록의 collection_id."""
+        pointer = _dict(_dict(view.get("format")).get("collection_pointer")).get("id")
+        if pointer is None:
+            host = originals.get(f"block:{view.get('parent_id')}")
+            pointer = host[1].get("collection_id") if host else None
+        return pointer if isinstance(pointer, str) else None
 
 
 async def copy_marked_sources(lookup: Lookup, user_id: str, changed: "dict[str, Change]") -> None:

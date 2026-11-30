@@ -134,6 +134,36 @@ async def test_duplicate_database_page(client, db, dbws):
     assert len([r for r in await _rows_under(db, d["collection"]) if not r.get("is_template")]) == 2
 
 
+async def test_duplicate_keeps_linked_view_order(client, db, dbws):
+    """바깥 데이터베이스를 가리키는 연결 보기의 직접 정렬은 복사본에서도 그대로(복사된 데이터 소스의 보기만 거른다)."""
+    w = dbws
+    src = await create_database(client, w["space"], w["team_home"], rows=[{"title": "A"}, {"title": "B"}])
+    a, b = src["rows"]
+    holder, _ = await _page(client, w["space"], w["team_home"], "연결")
+    lb, lv = new_id(), new_id()
+    pointer = {"id": src["collection"], "table": "collection", "spaceId": w["space"]}
+    res = await apply(client, tx(
+        op("block", lb, [], "set", {
+            "id": lb, "type": "collection_view", "properties": {}, "format": {"collection_pointer": pointer},
+            "collection_id": src["collection"], "view_ids": [lv], "parent_id": holder, "parent_table": "block",
+            "alive": True, "space_id": w["space"],
+        }, space_id=w["space"]),
+        op("collection_view", lv, [], "set", {
+            "id": lv, "type": "table", "name": "연결", "format": {"collection_pointer": pointer}, "page_sort": [b, a],
+            "parent_id": lb, "parent_table": "block", "alive": True, "space_id": w["space"],
+        }, space_id=w["space"]),
+        op("block", holder, ["content"], "listAfter", {"id": lb}, space_id=w["space"]),
+    ))
+    assert res.status_code == 200, res.text
+    res = await call(client, "duplicateBlock", {"blockId": holder})
+    assert res.status_code == 200, res.text
+    new = await get_record(db, "block", res.json()["blockId"])
+    nlinked = await get_record(db, "block", new["content"][0])
+    assert nlinked["copied_from"] == lb and nlinked["collection_id"] == src["collection"]
+    nview = await get_record(db, "collection_view", nlinked["view_ids"][0])
+    assert nview["id"] != lv and nview["page_sort"] == [b, a]
+
+
 async def test_duplicate_template_into_collection(client, db, dbws):
     w = dbws
     d = await create_database(client, w["space"], w["private"], rows=[{"title": "T", "template": True}])
