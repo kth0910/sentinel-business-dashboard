@@ -350,3 +350,59 @@ async def test_recreating_deleted_restricted_property_is_blocked(client, db, dbw
     await as_user(client, "hong@example.com")
     res = await _apply(client, op("collection", cid, ["deleted_schema"], "set", {}, space_id=sp))
     assert res.status_code == 200, res.text
+
+
+# ------------------------------------------------------------------ 리뷰 보완(2차)
+
+async def test_deleted_entry_cannot_be_emptied_without_settings_permission(client, db, dbws):
+    w, sp = dbws, dbws["space"]
+    d = await _db(client, db, w)
+    cid = d["collection"]
+    no_pay = {k: v for k, v in SCHEMA.items() if k != "pay"}
+    res = await _apply(client, op("collection", cid, [], "update", {"schema": no_pay, "deleted_schema": {"pay": SCHEMA["pay"]}}, space_id=sp))
+    assert res.status_code == 200, res.text
+    await as_user(client, "kim@example.com")
+    for empty in (None, {}, False, 0, ""):
+        res = await _apply(client, op("collection", cid, ["deleted_schema", "pay"], "set", empty, space_id=sp))
+        assert res.status_code == 403, (empty, res.text)
+        assert (await get_record(db, "collection", cid))["deleted_schema"]["pay"] == SCHEMA["pay"]
+
+
+async def test_many_new_children_rejected_before_reading_rows(client, db, dbws, monkeypatch):
+    w, sp = dbws, dbws["space"]
+    d = await _db(client, db, w, rows=2)
+    cid = d["collection"]
+    await set_fields(db, "collection", cid, schema=_subitem_schema(cid, sp), format={"subitem_property": "kids"})
+    r1, r2 = d["rows"]
+    import app.records.guard as guard
+
+    reads = []
+    original = guard.TxGuard.get
+
+    async def counting(self, table, id):
+        reads.append((table, id))
+        return await original(self, table, id)
+
+    monkeypatch.setattr(guard.TxGuard, "get", counting)
+    t = time.perf_counter()
+    res = await _apply(client, op("block", r2, [], "update", {"properties": {
+        "title": text("r2"), "par": encode_relation([r1]), "kids": encode_relation([f"x{i}" for i in range(10_001)]),
+    }}, space_id=sp))
+    assert res.status_code == 403, res.text
+    assert time.perf_counter() - t < 3
+    assert len([r for r in reads if r[0] == "block" and str(r[1]).startswith("x")]) == 0
+
+
+async def test_parent_change_cycle_with_packed_kids(client, db, dbws):
+    w, sp = dbws, dbws["space"]
+    d = await _db(client, db, w, rows=2)
+    cid = d["collection"]
+    await set_fields(db, "collection", cid, schema=_subitem_schema(cid, sp), format={"subitem_property": "kids"})
+    r1, r2 = d["rows"]
+    res = await _apply(client, op("block", r1, ["properties", "par"], "set", encode_relation([r2]), space_id=sp))
+    assert res.status_code == 200, res.text
+    # 순환을 만드는 부모 변경에 자식을 한 항목에 담아 넣어도 거절된다
+    res = await _apply(client, op("block", r2, [], "update", {"properties": {
+        "par": encode_relation([r1]), "kids": _packed([f"x{i}" for i in range(50)]),
+    }}, space_id=sp))
+    assert res.status_code == 403, res.text

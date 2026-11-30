@@ -170,6 +170,13 @@ async def database_update_decision(g: "TxGuard", table: str, before: dict, after
 
 # ------------------------------------------------------------------ 관계 상한
 
+def _limit_message(row: dict) -> str:
+    title = "".join(
+        str(x[0]) if isinstance(x, list) and x else "" for x in _l(_d(row.get("properties")).get("title"))
+    ) or "Untitled"
+    return f"{title} has reached the 10,000 related-page limit"
+
+
 async def relation_limit_problem(g: "TxGuard", before: dict, after: dict) -> str | None:
     """페이지·관계마다 연결 페이지는 10,000개까지."""
     col = await g.get("collection", before.get("parent_id"))
@@ -182,10 +189,7 @@ async def relation_limit_problem(g: "TxGuard", before: dict, after: dict) -> str
             continue
         n = len(relation_ids(after, pid))  # 항목 수가 아니라 연결된 페이지("p" 주석) 수. 한 항목에 여럿 담아도 센다(원본보다 엄격)
         if n > MAX_RELATED_PAGES:
-            title = "".join(
-                str(x[0]) if isinstance(x, list) and x else "" for x in _l(props_a.get("title"))
-            ) or "Untitled"
-            return f"{title} has reached the 10,000 related-page limit"
+            return _limit_message(after)
     return None
 
 
@@ -206,6 +210,9 @@ async def subitem_problem(g: "TxGuard", before: dict, after: dict) -> str | None
     next_parent = parent_id_of(after, cfg)
     prev_kids = set(child_ids_of(before, cfg))
     new_kids = [k for k in child_ids_of(after, cfg) if k not in prev_kids]
+    if len(new_kids) > MAX_RELATED_PAGES:
+        # 새 자식이 한도를 넘으면 어차피 거절이다: 행을 하나도 읽기 전에 관계 상한과 같은 문구로 거절한다
+        return _limit_message(after)
 
     # 행은 한 번만 읽는다: 지나가는 부모 사슬과, 높이를 재는 하위 트리(깊이 제한까지만)
     rows: dict[str, dict | None] = {rid: after}
@@ -268,9 +275,6 @@ async def subitem_problem(g: "TxGuard", before: dict, after: dict) -> str | None
         problem = subitem_link_problem(rid, next_parent, lambda i: next_parent if i == rid else parent_of(i), height_of)
         if problem:
             return problem
-    if len(new_kids) > MAX_RELATED_PAGES:
-        # 순환 검사 뒤에 거절한다(행을 만 개씩 읽지 않는다). 관계 상한 검사와 같은 한도다.
-        return "An item cannot have more than 10,000 sub-items"
     for k in new_kids:
         await load_ancestors(rid)
         await load_subtree(k)
@@ -385,9 +389,9 @@ async def deleted_schema_problem(g: "TxGuard", before: dict, after: dict) -> str
     bd, ad, bs = _d(before.get("deleted_schema")), _d(after.get("deleted_schema")), _d(before.get("schema"))
     full = role_at_least(await g.role(before.get("parent_id")), "editor")
     groups: list[str] | None = None
-    # 규칙 있는 삭제된 속성을 지우는 것도 살아 있는 속성을 지우는 것과 같다: 설정 편집 권한이 있어야 한다(원본보다 엄격)
+    # 규칙 있는 삭제된 속성을 지우는 것도 살아 있는 속성을 지우는 것과 같다: 설정 편집 권한이 있어야 한다(원본보다 엄격). None·{}·False처럼 비어 있는 값으로 바꾸는 것도 지우기다(schema_with_deleted가 버린다)
     for pid, old in bd.items():
-        if pid in ad or not old or not has_property_rule(old) or full:
+        if ad.get(pid) or not old or not has_property_rule(old) or full:
             continue
         if groups is None:
             groups = await _groups_of(g, before.get("space_id"))
