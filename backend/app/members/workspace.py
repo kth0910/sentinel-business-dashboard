@@ -1,0 +1,76 @@
+"""워크스페이스 멤버 초대·조회 RPC(원본 api/handlers.ts inviteMembers, api/modules/workspace.ts lookupInvitees).
+기존 계정만 멤버로 추가하며, 어떤 경로로도 계정을 새로 만들지 않는다."""
+from typing import Any
+
+from app.auth.users import find_user_by_email
+from app.members.common import (
+    EMAIL_RE, check_role, load_space, owners, parse_emails, require_admin, require_member, require_user, users_by_email,
+)
+from app.records.permissions import is_space_member
+from app.records.seed import add_member, ensure_user_records
+from app.records.serverwrite import ServerWrite
+from app.records.store import get_record
+from app.rpc.errors import PermissionDenied
+from app.rpc.registry import RpcContext, rpc
+
+
+async def invite_existing(w: ServerWrite, space: dict, actor_id: str, emails: list[str], role: str) -> list[str]:
+    check_role(role)
+    if role == "owner" and actor_id not in owners(space):
+        raise PermissionDenied("워크스페이스 소유자만 소유자를 추가할 수 있습니다.")
+    users = await users_by_email(w.db, emails)  # 하나라도 없으면 아무것도 저장하기 전에 예외
+    for user in users:
+        await ensure_user_records(w.db, user)
+        current = await w.get("space", space["id"])
+        # 이미 멤버면 역할을 바꾸지 않는다
+        if not is_space_member(current, user.id):
+            await add_member(w, space["id"], user.id, role)
+    return [u.id for u in users]
+
+
+@rpc("inviteMembers")
+async def invite_members(ctx: RpcContext, body: dict[str, Any]) -> dict[str, Any]:
+    uid = require_user(ctx)
+    async with ServerWrite(ctx.db, ctx.client_id) as w:
+        space = await load_space(w.db, body.get("spaceId"))
+        require_admin(space, uid)
+        emails = parse_emails(body.get("emails"))
+        if not emails:
+            return {"userIds": []}
+        role = body.get("role")
+        ids = await invite_existing(w, space, uid, emails, "editor" if role is None else role)
+    return {"userIds": ids}
+
+
+@rpc("lookupInvitees")
+async def lookup_invitees(ctx: RpcContext, body: dict[str, Any]) -> dict[str, Any]:
+    uid = require_user(ctx)
+    space = await load_space(ctx.db, body.get("spaceId"))
+    require_member(space, uid)
+    raw = body.get("emails")
+    seen: list[str] = []
+    for item in raw if isinstance(raw, list) else []:
+        email = str(item).strip().lower()
+        if EMAIL_RE.match(email) and email not in seen:
+            seen.append(email)
+    invitees: list[dict[str, Any]] = []
+    for email in seen[:20]:
+        user = await find_user_by_email(ctx.db, email)
+        if user is None:
+            invitees.append({"email": email})
+            continue
+        prefs = ((await get_record(ctx.db, "user_settings", user.id)) or {}).get("settings") or {}
+        if prefs.get("profile_discoverable") is False:
+            invitees.append({"email": email})
+            continue
+        lit_user = await get_record(ctx.db, "lit_user", user.id)
+        # 아직 로그인한 적 없어 lit_user가 없으면 계정 이름을 쓴다
+        name = (lit_user or {}).get("name") if lit_user is not None else user.name
+        item: dict[str, Any] = {"email": email}
+        if name:
+            item["name"] = name
+        lit_user = lit_user or {}
+        if lit_user.get("profile_photo"):
+            item["profilePhoto"] = lit_user["profile_photo"]
+        invitees.append(item)
+    return {"invitees": invitees}
