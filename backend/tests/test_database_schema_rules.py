@@ -275,3 +275,78 @@ async def test_structural_flag_set_even_when_hook_allows(client, db, dbws, monke
         client, db, w, d, [op("collection", d["collection"], ["permission_rules"], "set", [], space_id=sp)],
     )
     assert res.status_code == 403, res.text
+
+
+# ------------------------------------------------------------------ 리뷰 보완(1차)
+
+def _packed(ids):
+    """한 항목에 "p" 주석 여러 개를 담은 관계 값."""
+    return [["‣", [["p", i] for i in ids]]]
+
+
+async def test_subitem_bundled_annotations_cannot_bypass_cycle(client, db, dbws):
+    w, sp = dbws, dbws["space"]
+    d = await _db(client, db, w, rows=2)
+    cid = d["collection"]
+    await set_fields(db, "collection", cid, schema=_subitem_schema(cid, sp), format={"subitem_property": "kids"})
+    r1, r2 = d["rows"]
+    res = await _apply(client, op("block", r1, ["properties", "par"], "set", encode_relation([r2]), space_id=sp))
+    assert res.status_code == 200, res.text
+    # r2를 r1의 부모 아래로 넣어 순환을 만들면서 자식 10,001개를 한 항목에 담는다
+    kids = _packed([r2, *[f"x{i}" for i in range(10_000)]])
+    res = await _apply(client, op("block", r1, [], "update", {"properties": {"par": encode_relation([r2]), "kids": kids}}, space_id=sp))
+    assert res.status_code == 403, res.text
+    r1_after = await get_record(db, "block", r1)
+    assert "kids" not in r1_after["properties"]
+
+
+async def test_relation_limit_counts_ids_not_items(client, db, dbws):
+    w, sp = dbws, dbws["space"]
+    schema = {**SCHEMA, "rel": {"name": "관계", "type": "relation", "collection_id": "other", "property": "back"}}
+    d = await _db(client, db, w, schema=schema, rows=1)
+    r1 = d["rows"][0]
+    ids = [f"page{i}" for i in range(10_001)]
+    res = await _apply(client, op("block", r1, ["properties", "rel"], "set", _packed(ids), space_id=sp))
+    assert res.status_code == 403, res.text
+    res = await _apply(client, op("block", r1, ["properties", "rel"], "set", _packed(ids[:10_000]), space_id=sp))
+    assert res.status_code == 200, res.text
+
+
+async def test_subitem_height_is_linear(client, db, dbws):
+    w, sp = dbws, dbws["space"]
+    n = 3000
+    d = await _db(client, db, w, rows=1)
+    cid = d["collection"]
+    await set_fields(db, "collection", cid, schema=_subitem_schema(cid, sp), format={"subitem_property": "kids"})
+    top = d["rows"][0]
+    from app.records.seed import save
+    mid = new_id()
+    base = {"type": "page", "parent_id": cid, "parent_table": "collection", "alive": True, "space_id": sp}
+    await save(db, "block", {**base, "id": mid, "properties": {"title": text("m"), "kids": encode_relation([f"g{i}" for i in range(n)])}})
+    for i in range(n):
+        await save(db, "block", {**base, "id": f"g{i}", "properties": {"title": text("g")}})
+        await save(db, "block", {**base, "id": f"k{i}", "properties": {"title": text("k"), "kids": encode_relation([mid])}})
+    await db.commit()
+    t = time.perf_counter()
+    res = await _apply(client, op("block", top, ["properties", "kids"], "set", encode_relation([f"k{i}" for i in range(n)]), space_id=sp))
+    elapsed = time.perf_counter() - t
+    assert res.status_code == 200, res.text
+    assert elapsed < 8, elapsed  # 3,000 x 3,000이면 5초 넘게 걸리던 경우(요청 전체 시간, 행 읽기 포함)
+
+
+async def test_recreating_deleted_restricted_property_is_blocked(client, db, dbws):
+    w, sp = dbws, dbws["space"]
+    d = await _db(client, db, w)
+    cid = d["collection"]
+    no_pay = {k: v for k, v in SCHEMA.items() if k != "pay"}
+    res = await _apply(client, op("collection", cid, [], "update", {"schema": no_pay, "deleted_schema": {"pay": SCHEMA["pay"]}}, space_id=sp))
+    assert res.status_code == 200, res.text
+    await as_user(client, "kim@example.com")
+    res = await _apply(client, op("collection", cid, ["schema", "pay"], "set", {"name": "x", "type": "number"}, space_id=sp))
+    assert res.status_code == 403, res.text
+    # 규칙 있는 삭제된 항목을 지우는 것도 설정 편집 권한이 필요하다
+    res = await _apply(client, op("collection", cid, ["deleted_schema"], "set", {}, space_id=sp))
+    assert res.status_code == 403, res.text
+    await as_user(client, "hong@example.com")
+    res = await _apply(client, op("collection", cid, ["deleted_schema"], "set", {}, space_id=sp))
+    assert res.status_code == 200, res.text

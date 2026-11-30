@@ -178,13 +178,9 @@ async def relation_limit_problem(g: "TxGuard", before: dict, after: dict) -> str
         if _type_of(p) != "relation":
             continue
         v = props_a.get(pid)
-        if not isinstance(v, list) or len(v) <= MAX_RELATED_PAGES or _same(v, props_b.get(pid)):
+        if not isinstance(v, list) or _same(v, props_b.get(pid)):
             continue
-        n = sum(
-            1 for d in v
-            if isinstance(d, list) and len(d) > 1 and isinstance(d[1], list)
-            and any(isinstance(a, list) and a and a[0] == "p" for a in d[1])
-        )
+        n = len(relation_ids(after, pid))  # 항목 수가 아니라 연결된 페이지("p" 주석) 수. 한 항목에 여럿 담아도 센다(원본보다 엄격)
         if n > MAX_RELATED_PAGES:
             title = "".join(
                 str(x[0]) if isinstance(x, list) and x else "" for x in _l(props_a.get("title"))
@@ -210,8 +206,6 @@ async def subitem_problem(g: "TxGuard", before: dict, after: dict) -> str | None
     next_parent = parent_id_of(after, cfg)
     prev_kids = set(child_ids_of(before, cfg))
     new_kids = [k for k in child_ids_of(after, cfg) if k not in prev_kids]
-    if len(new_kids) > MAX_RELATED_PAGES:
-        return None  # 관계 상한 검사가 거절한다(여기서 행을 만 개씩 읽지 않는다)
 
     # 행은 한 번만 읽는다: 지나가는 부모 사슬과, 높이를 재는 하위 트리(깊이 제한까지만)
     rows: dict[str, dict | None] = {rid: after}
@@ -244,14 +238,25 @@ async def subitem_problem(g: "TxGuard", before: dict, after: dict) -> str | None
                 return
             level = nxt
 
-    def height_of(i: str, depth: int = 0, seen: set[str] | None = None) -> int:
-        seen = set() if seen is None else seen
-        if depth > SUBITEM_MAX_DEPTH + 1 or i in seen:
-            return 0
-        seen.add(i)
+    # 높이는 한 번만 계산해 기억한다(새 자식이 많아도 읽어 둔 트리에 비례). 깊이 제한을 넘는 높이는 같은 값으로 본다.
+    cap = SUBITEM_MAX_DEPTH + 1
+    heights: dict[str, int] = {}
+    visiting: set[str] = set()
+
+    def height_of(i: str) -> int:
+        if i in heights:
+            return heights[i]
+        if i in visiting:
+            return 0  # 순환은 끊는다
+        visiting.add(i)
         h = 0
         for c in child_ids_of(rows.get(i), cfg):
-            h = max(h, 1 + height_of(c, depth + 1, seen))
+            h = max(h, 1 + height_of(c))
+            if h >= cap:
+                h = cap
+                break
+        visiting.discard(i)
+        heights[i] = h
         return h
 
     def parent_of(i: str) -> str | None:
@@ -263,6 +268,9 @@ async def subitem_problem(g: "TxGuard", before: dict, after: dict) -> str | None
         problem = subitem_link_problem(rid, next_parent, lambda i: next_parent if i == rid else parent_of(i), height_of)
         if problem:
             return problem
+    if len(new_kids) > MAX_RELATED_PAGES:
+        # 순환 검사 뒤에 거절한다(행을 만 개씩 읽지 않는다). 관계 상한 검사와 같은 한도다.
+        return "An item cannot have more than 10,000 sub-items"
     for k in new_kids:
         await load_ancestors(rid)
         await load_subtree(k)
@@ -313,14 +321,16 @@ async def _groups_of(g: "TxGuard", space_id: Any) -> list[str]:
 async def property_schema_problem(g: "TxGuard", before: dict, after: dict) -> str | None:
     """스키마 변경: 접근 규칙은 전체 권한(규칙을 걸 수 있는 속성, 20개 이내), 규칙 있는 속성의 설정은 "값·설정 편집 가능"."""
     bs, a_s = _d(before.get("schema")), _d(after.get("schema"))
+    deleted = _d(before.get("deleted_schema"))
     db_role = await g.role(before.get("parent_id"))
     full = role_at_least(db_role, "editor")
     cfg = subitem_config_of(after)
     subitem_ids = [cfg.property, cfg.inverse] if cfg else []
     groups: list[str] | None = None
     for pid in {**bs, **a_s}:
-        b, a = bs.get(pid), a_s.get(pid)
-        if _same(b, a):
+        # 삭제된 속성 ID를 같은 ID로 다시 만들어 규칙을 벗는 것을 막는다(원본보다 엄격): 삭제된 항목이 이전 모습이다
+        b, a = bs.get(pid) or deleted.get(pid), a_s.get(pid)
+        if _same(bs.get(pid), a):
             continue
         if not _same(_d(b).get("property_permissions"), _d(a).get("property_permissions")):
             if not full:
@@ -374,6 +384,16 @@ async def deleted_schema_problem(g: "TxGuard", before: dict, after: dict) -> str
     """deleted_schema 변경: 삭제된 속성의 규칙은 전체 권한만 바꾸고, 항목은 살아 있던 스키마에서만 온다(지우기는 허락)."""
     bd, ad, bs = _d(before.get("deleted_schema")), _d(after.get("deleted_schema")), _d(before.get("schema"))
     full = role_at_least(await g.role(before.get("parent_id")), "editor")
+    groups: list[str] | None = None
+    # 규칙 있는 삭제된 속성을 지우는 것도 살아 있는 속성을 지우는 것과 같다: 설정 편집 권한이 있어야 한다(원본보다 엄격)
+    for pid, old in bd.items():
+        if pid in ad or not old or not has_property_rule(old) or full:
+            continue
+        if groups is None:
+            groups = await _groups_of(g, before.get("space_id"))
+        db_role = await g.role(before.get("parent_id"))
+        if not can_edit_property_settings(property_role_for(old, user_id=g.user_id, database_role=db_role, group_ids=groups)):
+            return NO_PROPERTY_ACCESS
     for pid, a in ad.items():
         if not a or _same(a, bd.get(pid)):
             continue

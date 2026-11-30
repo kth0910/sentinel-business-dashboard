@@ -821,7 +821,7 @@ class TxGuard:
             r = ch.record
             prev = self.stored.get(key) or {}
             # 데이터 소스의 속성 스키마는 1.5MB를 넘게 커지지 않는다
-            if ch.table == "collection" and r.get("schema"):
+            if ch.table == "collection" and r.get("schema") and r.get("schema") != prev.get("schema"):
                 size = schema_size(r["schema"])
                 if size > SCHEMA_SIZE_LIMIT and size > schema_size(prev.get("schema")):
                     return f"The database’s properties are too large ({key})"
