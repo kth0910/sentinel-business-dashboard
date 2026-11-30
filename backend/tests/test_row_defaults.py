@@ -39,6 +39,9 @@ def test_id_number():
     assert id_number([[""]]) is None
     assert id_number(None) is None
     assert id_number("12") is None
+    assert id_number([["1" * 15]]) == int("1" * 15)
+    assert id_number([["1" * 16]]) is None
+    assert id_number([["9" * 5000]]) is None
 
 
 def _row(w, d, props=None, *, rid=None, created=1, template=False):
@@ -179,3 +182,29 @@ async def test_row_by_unique_id(client, db, dbws):
     found = await row_by_unique_id(db, d["collection"], "uid", 2)
     assert found is not None and found["id"] == rows[1][0]
     assert await row_by_unique_id(db, d["collection"], "uid", 9) is None
+
+
+async def test_huge_stored_ids_are_ignored(client, db, dbws):
+    from tests.db_fixtures import set_fields
+    w = dbws
+    d = await _setup(client, w)
+    r1, o1 = _row(w, d, created=1)
+    r2, o2 = _row(w, d, created=2)
+    assert (await apply(client, tx(o1, o2))).status_code == 200
+    for rid, v in ((r1, [["9" * 20]]), (r2, [["9" * 5000]])):
+        rec = await get_record(db, "block", rid)
+        await set_fields(db, "block", rid, properties={**rec["properties"], "uid": v})
+    r3, o3 = _row(w, d)
+    res = await apply(client, tx(o3))
+    assert res.status_code == 200, res.text
+    assert await _uid(db, r3) == [["3"]]
+
+
+async def test_cleared_id_is_restored(client, db, dbws):
+    w = dbws
+    d = await _setup(client, w)
+    r1, o1 = _row(w, d)
+    assert (await apply(client, tx(o1))).status_code == 200
+    res = await apply(client, tx(op("block", r1, ["properties", "uid"], "set", None, space_id=w["space"])))
+    assert res.status_code == 200, res.text
+    assert await _uid(db, r1) == [["1"]]

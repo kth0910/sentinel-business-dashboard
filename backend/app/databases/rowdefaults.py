@@ -38,7 +38,8 @@ def id_number(v: Any) -> int | None:
     while i < len(raw) and not raw[i].isdecimal():
         i += 1
     digits = raw[i:]
-    if not digits or not digits.isascii() or not digits.isdigit():
+    # 15자리 넘는 값은 번호로 보지 않는다(원본 Number.isInteger 수준). int() 예외·BigInteger 넘침 방지
+    if not digits or len(digits) > 15 or not digits.isascii() or not digits.isdigit():
         return None
     n = int(digits)
     return n if n > 0 else None
