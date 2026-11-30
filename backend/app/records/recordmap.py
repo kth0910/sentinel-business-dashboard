@@ -3,7 +3,18 @@
 모양: {"__version__": 3, <table>: {<id>: {"spaceId": ..., "value": {"value": <record>, "role": <role>}}}}
 데이터베이스 속성 접근 규칙(redactDatabaseRecord)과 데모 모드는 아직 옮기지 않았다.
 """
-from app.records.permissions import Lookup, is_space_member, record_role
+from app.records.permissions import Lookup, is_space_admin, is_space_member, record_role
+
+
+def redact_space(space: dict, viewer_id: str | None) -> dict:
+    """소유자·멤버 관리자가 아닌 사람에게는 초대 링크 코드와 멤버 추가 요청 목록을 뺀 사본을 돌려준다(원본은 바꾸지 않는다)."""
+    if viewer_id and is_space_admin(space, viewer_id):
+        return space
+    out = {k: v for k, v in space.items() if k != "invite_link_code"}
+    settings = out.get("settings")
+    if isinstance(settings, dict) and "member_requests" in settings:
+        out["settings"] = {k: v for k, v in settings.items() if k != "member_requests"}
+    return out
 
 
 async def member_space_ids(lookup: Lookup, user_id: str | None) -> list[str]:
@@ -76,7 +87,12 @@ class RecordMapBuilder:
         r = role if role is not None else await record_role(self.lookup, table, rec, self.user_id)
         if r == "none" and table != "lit_user":
             return
-        value = await self.users.user(rec) if table == "lit_user" else rec
+        if table == "lit_user":
+            value = await self.users.user(rec)
+        elif table == "space":
+            value = redact_space(rec, self.user_id)
+        else:
+            value = rec
         self.map.setdefault(table, {})[rec["id"]] = {"spaceId": rec.get("space_id"), "value": {"value": value, "role": r}}
 
     def has(self, table: str, id: str) -> bool:

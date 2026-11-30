@@ -60,6 +60,14 @@ _SPACE_FORBIDDEN = (
     "permissions", "plan_type", "domain", "invite_link_code", "created_by_id", "created_time",
     "deleted_time", "deleted_by_id",
 )
+# space.settings 중 서버 전용 API만 쓰는 키(원본 policy.ts SERVER_SPACE_SETTINGS): 클라이언트 연산으로는 누구도 못 바꾼다
+SERVER_SPACE_SETTINGS = frozenset({
+    "allowed_email_domains", "member_requests", "upgrade_requests", "plan_changed_time", "groups", "custom_emojis",
+    "invite_link_enabled", "mcp_clients_restricted", "mcp_clients_approved", "mcp_client_names", "template_gallery",
+})
+# 멤버 관리자도 바꿀 수 있는 설정 키와 최상위 필드
+MEMBERSHIP_SPACE_SETTINGS = frozenset({"restrict_group_creation"})
+MEMBERSHIP_SPACE_FIELDS = frozenset({"default_team_ids"})
 # 바뀌면 역할 계산이 달라질 수 있는 블록 필드(역할 캐시를 비운다)
 _STRUCTURAL_KEYS = (
     "permissions", "permissions_unlinked", "parent_id", "parent_table", "membership", "settings", "space_id",
@@ -282,6 +290,29 @@ def _is_space_owner(space: dict | None, user_id: str) -> bool:
     )
 
 
+def _space_settings_problem(before: dict, after: dict, keys: set[str], user_id: str) -> str | None:
+    """원본 policy.ts spaceSettingsProblem: pages 말고 다른 공간 필드를 누가 바꿀 수 있는지."""
+    if not is_space_admin(before, user_id):
+        return "Only workspace owners and admins can change workspace settings"
+    owner = _is_space_owner(before, user_id)
+    for k in keys:
+        if k == "pages":
+            continue
+        if k != "settings":
+            if not owner and k not in MEMBERSHIP_SPACE_FIELDS:
+                return "Only workspace owners can change workspace settings"
+            continue
+        b, a = _d(before.get("settings")), _d(after.get("settings"))
+        for s in {*b.keys(), *a.keys()}:
+            if same(b.get(s), a.get(s)):
+                continue
+            if s in SERVER_SPACE_SETTINGS:
+                return "Use the workspace settings API for this change"
+            if not owner and s not in MEMBERSHIP_SPACE_SETTINGS:
+                return "Only workspace owners can change workspace settings"
+    return None
+
+
 def _team_sidebar_problem(team: dict, user_id: str) -> str | None:
     """원본 policy.ts teamSidebarProblem: 팀 사이드바(team_pages)를 누가 고칠 수 있는지."""
     if any(m.get("user_id") == user_id and m.get("role") == "owner" for m in _membership(team)):
@@ -413,8 +444,7 @@ class TxGuard:
                     return "Not allowed"
                 if keys == {"pages"}:
                     return None
-                # 나머지 공간 설정은 소유자만
-                return None if _is_space_owner(b, uid) else "Only workspace owners can change workspace settings"
+                return _space_settings_problem(b, a, keys, uid)
             case "space_view":
                 if b.get("parent_id") != uid or a.get("parent_id") != uid:
                     return "Not your sidebar"
