@@ -15,6 +15,7 @@ from sqlalchemy import delete, select, text
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.databases.rowdefaults import apply_row_defaults
 from app.records.guard import TxGuard, bad_string, record_shape_problem, strip_server_owned, validate_op
 from app.records.ops import apply_operation
 from app.records.permissions import Lookup
@@ -136,6 +137,8 @@ async def _apply_locked(db: AsyncSession, user_id: str, transactions: list[dict]
     # 다른 사람을 팀에 더하거나 뺀 호출이면 그 사람들의 사이드바도 맞춘다(이미 바뀐 space_view가 있으면 그 값을 기준으로)
     for ch in await team_sidebar_changes(lookup, user_id, changed, guard.stored):
         changed[f"space_view:{ch.record['id']}"] = ch
+    # 서버가 정하는 행 값(고유 ID 번호·만든 사람 기본값·지운 제한 속성 값 정리). Task 9의 행 복사 단계는 이 앞에 들어간다
+    await apply_row_defaults(db, user_id, changed)
     for key, ch in changed.items():
         problem = record_shape_problem(ch.table, ch.record)
         if problem:
