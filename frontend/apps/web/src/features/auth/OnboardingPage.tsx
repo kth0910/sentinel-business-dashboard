@@ -132,7 +132,15 @@ export function OnboardingPage() {
     }
     setBusy(true);
     try {
-      if (!skip && emails.length) await api('inviteMembers', { spaceId, emails, role: 'editor' });
+      if (!skip && emails.length) {
+        try {
+          await api('inviteMembers', { spaceId, emails, role: 'editor' });
+        } catch (e: any) {
+          // 초대에 실패하면 서버 메시지를 보여 주고 초대 단계에 남는다
+          useUI.getState().toast(e?.message ?? '초대를 보내지 못했습니다.');
+          return;
+        }
+      }
       await finish(spaceId);
     } finally {
       setBusy(false);

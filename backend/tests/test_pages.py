@@ -241,6 +241,10 @@ STUB_KEYS = {
     "getAccountSecurity": {"hasPassword", "mfa", "emails", "maxEmails"},
     "getPasskeys": {"passkeys"},
     "searchWorkspace": {"results", "total", "recordMap"},
+    "getWorkspaceGuests": {"guests", "recordMap"},
+    "getMembershipRequestState": {"guest"},
+    "getMyAccessRequests": {"teamIds", "pageIds"},
+    "getJoinableWorkspaces": {"spaces"},
 }
 
 

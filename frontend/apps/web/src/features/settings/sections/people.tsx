@@ -21,6 +21,7 @@ import { t } from '../../shell/i18n.ts';
 import { Button, Dropdown, Group, Row, SectionPage, Switch, UserAvatar, confirmDialog, openSubDialog } from '../ui.tsx';
 import { canCreateTeamspace, policyTooltip, saveSpaceSettings, spaceApi, spaceSetting, useSpaceAccess } from '../spaceSettings.ts';
 import { useSettingsFocus } from '../searchIndex.ts';
+import { TEMPORARY_MEMBERS_ENABLED } from '../memberFeatures.ts';
 import { navigate } from '../../../lib/router.ts';
 import { transactions } from '../../../lib/store/transactions.ts';
 import { RecentlyLeftAgents } from '../../agents/AgentsAdmin.tsx';
@@ -273,7 +274,7 @@ function MemberRow({ space, userId, role, me, admin, owner, teams, groups, expir
             ...(space.plan_type === 'enterprise' ? [opt('restricted_member', t('lp.settings.full_members_have_more_permissions_than', 'Full members have more permissions than restricted members.'))] : []),
           ],
         },
-        ...(owner && role !== 'owner' && userId !== me ? [{
+        ...(TEMPORARY_MEMBERS_ENABLED && owner && role !== 'owner' && userId !== me ? [{
           items: [{
             label: typeof expires === 'number' ? t('lp.settings.edit_expiration_date', 'Edit expiration date') : t('lp.settings.make_temporary_member', 'Make temporary member'),
             icon: 'calendarRange',
@@ -910,6 +911,7 @@ function AddMembersBody({ space, admin, owner, close }: { space: SpaceRecord; ad
           }}
         />
       </div>
+      {admin && <div className="desc">CoolNotion! 계정이 있는 사람만 추가할 수 있습니다. 계정이 없으면 시스템 관리자에게 발급을 요청하세요.</div>}
       {admin ? (
         <div className="nc-set-row">
           <div className="nc-set-row-text"><div className="nc-set-row-label">{t('lp.settings.role', 'Role')}</div></div>
@@ -922,7 +924,7 @@ function AddMembersBody({ space, admin, owner, close }: { space: SpaceRecord; ad
                 { value: 'editor', label: roleLabel('editor'), description: t('lp.settings.can_t_invite_people_or_update', 'Can’t invite people or update settings for the workspace') },
                 { value: 'membership_admin', label: roleLabel('membership_admin'), description: t('lp.settings.can_control_who_s_in_the', 'Can control who’s in the workspace and its groups') },
                 { value: 'owner', label: roleLabel('owner'), description: t('lp.settings.can_invite_people_and_update_settings', 'Can invite people and update settings for the workspace') },
-                ...(owner ? [{ value: 'temporary' as const, label: t('lp.settings.temporary_member', 'Temporary member'), description: t('lp.settings.member_access_that_ends_on_an', 'Member access that ends on an expiration date (up to one year)') }] : []),
+                ...(TEMPORARY_MEMBERS_ENABLED && owner ? [{ value: 'temporary' as const, label: t('lp.settings.temporary_member', 'Temporary member'), description: t('lp.settings.member_access_that_ends_on_an', 'Member access that ends on an expiration date (up to one year)') }] : []),
                 ...(space.plan_type === 'enterprise' ? [{ value: 'restricted_member' as const, label: roleLabel('restricted_member'), description: t('lp.settings.full_members_have_more_permissions_than', 'Full members have more permissions than restricted members.') }] : []),
               ]}
             />

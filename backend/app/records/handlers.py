@@ -443,6 +443,46 @@ async def search_workspace(ctx: RpcContext, body: dict[str, Any]) -> dict[str, A
     return {"results": [], "total": 0, "recordMap": {"__version__": 3}}
 
 
+@rpc("getWorkspaceGuests")
+async def get_workspace_guests(ctx: RpcContext, body: dict[str, Any]) -> dict[str, Any]:
+    # 게스트 목록은 공유 계획에서 실제로 구현한다
+    _require_user(ctx)
+    return {"guests": [], "recordMap": {"__version__": 3}}
+
+
+@rpc("getMembershipRequestState")
+async def get_membership_request_state(ctx: RpcContext, body: dict[str, Any]) -> dict[str, Any]:
+    # 게스트 멤버십 요청 상태는 공유 계획에서 구현한다
+    _require_user(ctx)
+    return {"guest": False}
+
+
+@rpc("getMyAccessRequests")
+async def get_my_access_requests(ctx: RpcContext, body: dict[str, Any]) -> dict[str, Any]:
+    # 내가 보낸 접근 요청은 댓글·알림 계획에서 구현한다
+    _require_user(ctx)
+    return {"teamIds": [], "pageIds": []}
+
+
+@rpc("getJoinableWorkspaces")
+async def get_joinable_workspaces(ctx: RpcContext, body: dict[str, Any]) -> dict[str, Any]:
+    # 이메일 도메인으로 참여하는 기능은 쓰지 않는다
+    _require_user(ctx)
+    return {"spaces": []}
+
+
+@rpc("requestJoinTeam")
+async def request_join_team(ctx: RpcContext, body: dict[str, Any]) -> dict[str, Any]:
+    _require_user(ctx)
+    raise PermissionDenied("닫힌 팀스페이스 참여 요청은 아직 지원하지 않습니다. 팀스페이스 소유자에게 추가를 부탁하세요.")
+
+
+@rpc("joinWorkspace")
+async def join_workspace(ctx: RpcContext, body: dict[str, Any]) -> dict[str, Any]:
+    _require_user(ctx)
+    raise PermissionDenied("이메일 도메인으로 워크스페이스에 참여하는 기능은 쓰지 않습니다. 워크스페이스 관리자에게 추가를 요청하세요.")
+
+
 @rpc("aiStatus")
 async def ai_status(ctx: RpcContext, body: dict[str, Any]) -> dict[str, Any]:
     # CoolNotion!은 AI를 제외한 노션 기능만 제공한다. 화면(useAiStatus)이 AI를 끄도록 항상 "꺼짐"을 돌려준다.

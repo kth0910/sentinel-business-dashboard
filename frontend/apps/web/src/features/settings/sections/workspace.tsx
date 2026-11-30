@@ -10,6 +10,7 @@ import { records } from '../../../lib/store/records.ts';
 import { transactions } from '../../../lib/store/transactions.ts';
 import { useUI } from '../../../lib/store/ui.ts';
 import { Icon } from '../../../components/Icon.tsx';
+import { DOMAIN_JOIN_ENABLED } from '../memberFeatures.ts';
 import { openMenu } from '../../../components/Menu.tsx';
 import { openEmojiPicker } from '../../page/IconPicker.tsx';
 import { archiveTeamspace, joinTeamspace, leaveTeamspace, openCreateTeamspaceDialog, openTeamspaceSettings } from '../../shell/teamspaces.tsx';
@@ -81,7 +82,7 @@ export function GeneralSection() {
   return (
     <SectionPage title={t('lp.settings.general', 'General')} subtitle={t('lp.settings.edit_the_workspace_s_name_domains', 'Edit the workspace’s name, domains, and other details')}>
       {owner && <WorkspaceBasics space={space} />}
-      {owner && <AllowedDomains space={space} owner={owner} />}
+      {DOMAIN_JOIN_ENABLED && owner && <AllowedDomains space={space} owner={owner} />}
       <Group title={t('lp.settings.sidebar', 'Sidebar')} help={t('lp.settings.these_toggles_affect_only_you_in', 'These toggles affect only you in this workspace')}>
         <Row
           id="show-lit-apps"
