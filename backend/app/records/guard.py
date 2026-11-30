@@ -9,7 +9,8 @@
     다른 레코드를 가리키는 포인터는 사용자가 읽을 수 있는 레코드여야 한다(남의 블록을 내 페이지로 "입양" 금지).
 함수들은 허락하지 않을 때 사유 문자열을 돌려준다(apply.py가 403으로 바꾼다).
 
-옮기지 않은 것(이번 범위 밖): 데이터베이스 잠금·속성 접근(dbaccess.ts), 댓글 권한자의 제안 편집, 워크스페이스
+옮기지 않은 것(이번 범위 밖): 데이터베이스 속성 접근·행 값 검사(dbaccess.ts의 나머지; 잠금·내용 편집·만들기 권한은
+app/databases/dbaccess.py), 댓글 권한자의 제안 편집, 워크스페이스
 보안 정책(policy.ts — 단, 팀 사이드바 편집 제한 teamSidebarProblem은 팀 권한의 일부라 옮겼다), 데모, 검증
 (verification), 스키마 크기 제한, 에이전트 접근 설정.
 """
@@ -17,6 +18,7 @@ import json
 import math
 from typing import TYPE_CHECKING, Any
 
+from app.databases.dbaccess import UNDECIDED, can_add_database_rows, database_update_decision
 from app.records.ops import COMMANDS, UNSAFE_KEYS
 from app.records.permissions import (
     Lookup,
@@ -71,7 +73,7 @@ MEMBERSHIP_SPACE_FIELDS = frozenset({"default_team_ids"})
 # 바뀌면 역할 계산이 달라질 수 있는 블록 필드(역할 캐시를 비운다)
 _STRUCTURAL_KEYS = (
     "permissions", "permissions_unlinked", "parent_id", "parent_table", "membership", "settings", "space_id",
-    "alive", "collection_id",
+    "alive", "collection_id", "permission_rules", "properties",
 )
 
 _INT64_MIN, _INT64_MAX = -(2**63), 2**63 - 1
@@ -448,6 +450,10 @@ class TxGuard:
             return None
         if "id" in keys:
             return "Record ids cannot change"
+        # 데이터베이스 규칙(잠금·내용 편집·만들기 권한·페이지 단위 규칙): 의견이 있으면 그 결정을 따른다
+        decision = await database_update_decision(self, table, b, a, keys)
+        if decision is not UNDECIDED:
+            return decision
         if any(k in keys for k in _STRUCTURAL_KEYS):
             self._structural = True
         match table:
@@ -476,9 +482,6 @@ class TxGuard:
                 db_role = await self.role(b.get("parent_id"))
                 if not role_at_least(db_role, "read_and_write"):
                     return "Not allowed"
-                # 페이지 단위 접근 규칙은 행의 역할을 정하므로 전체 접근 권한자만 바꾼다
-                if table == "collection" and "permission_rules" in keys and not role_at_least(db_role, "editor"):
-                    return "Only people with full access can change page-level access"
                 if "parent_id" in keys or "parent_table" in keys:
                     self.moved[key] = None
                 return None
@@ -697,7 +700,7 @@ class TxGuard:
                     c = await self.get("collection", r.get("parent_id"))
                     if not c:
                         return "Database not found"
-                    if not role_at_least(await self._collection_role(c), "read_and_write"):
+                    if not role_at_least(await self._collection_role(c), "read_and_write") and not await can_add_database_rows(self, c):
                         return "Not allowed to add rows here"
                     host = await self.get("block", c.get("parent_id"))
                     r["space_id"] = c.get("space_id") or (host or {}).get("space_id") or r.get("space_id")
