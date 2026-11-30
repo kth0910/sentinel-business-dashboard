@@ -2,7 +2,8 @@
 litpage-ref/apps/server/src/records.ts의 recordRole을 옮긴 것.
 
 아직 옮기지 않은 것(해당 기능을 만들 때 추가): 그룹 권한, 제한 멤버(restricted_member), 공개 링크 끄기,
-데이터베이스 속성·페이지 단위 접근 규칙, 데모 모드, 에이전트(workflow는 항상 none), roleExtensions·principalResolvers.
+데모 모드, 에이전트(workflow는 항상 none), principalResolvers. 데이터베이스 규칙(행 단위 규칙·내용 편집·만들기 권한)은
+app.databases.access가 effective_role·record_role 안에서 더한다.
 """
 from typing import Any
 
@@ -121,6 +122,8 @@ class Lookup:
     def __init__(self, db: AsyncSession):
         self.db = db
         self._cache: dict[tuple[str, str], dict | None] = {}
+        # 한 요청 안에서만 쓰는 계산 결과 기억(이번 계획의 모든 캐시는 여기에). 레코드를 덮어쓰면 비운다.
+        self.memo: dict[Any, Any] = {}
 
     async def get(self, table: str, id: str | None) -> dict | None:
         if not isinstance(id, str) or not id:
@@ -132,6 +135,7 @@ class Lookup:
 
     def override(self, table: str, rec: dict) -> None:
         self._cache[(table, rec["id"])] = rec
+        self.memo.clear()
 
     async def block(self, id: str | None) -> dict | None:
         return await self.get("block", id)
@@ -214,7 +218,10 @@ async def effective_role(lookup: Lookup, block_id: str, user_id: str | None) -> 
             cur = await lookup.block(cur.get("parent_id"))
             continue
         break
-    return role
+    # 데이터베이스 규칙(행 단위 규칙, 내용 편집 가능, 만들기만 가능)은 반복문이 정한 역할을 올리기만 한다
+    from app.databases.access import database_role_extension
+
+    return await database_role_extension(lookup, block_id, user_id, role)
 
 
 async def _block_role(lookup: Lookup, block_id: Any, user_id: str | None) -> str:
@@ -228,8 +235,12 @@ async def record_role(lookup: Lookup, table: str, rec: dict | None, user_id: str
     match table:
         case "block":
             return await _block_role(lookup, rec.get("id"), user_id)
-        case "collection" | "collection_view" | "discussion":
-            # collection: 페이지 단위 접근 규칙(일부 행만 보이는 경우)은 아직 없다
+        case "collection":
+            # 데이터베이스 블록의 역할, 블록은 못 열어도 열 수 있는 행이 있으면 reader
+            from app.databases.access import collection_role
+
+            return await collection_role(lookup, rec, user_id)
+        case "collection_view" | "discussion":
             return await _block_role(lookup, rec.get("parent_id"), user_id)
         case "comment":
             d = await lookup.get("discussion", rec.get("parent_id"))
