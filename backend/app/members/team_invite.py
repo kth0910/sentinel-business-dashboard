@@ -183,7 +183,7 @@ def _refuse_bad_state(state: str) -> None:
 @rpc("joinTeamByInviteLink")
 async def join_team_by_invite_link(ctx: RpcContext, body: dict[str, Any]) -> dict[str, Any]:
     uid = require_user(ctx)
-    async with ServerWrite(ctx.db, ctx.client_id) as w:
+    async with ServerWrite(ctx.db) as w:
         # 잠근 뒤에 코드를 찾고 상태를 판단해서, 그 사이의 재설정·꺼짐·보관을 반영한다
         team = await team_of_code(w.db, body.get("code"))
         state, space = await invite_state(w.db, team, uid)

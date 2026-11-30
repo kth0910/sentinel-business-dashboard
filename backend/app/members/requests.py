@@ -26,7 +26,7 @@ def _with_requests(space: dict, reqs: list[dict]) -> dict:
 @rpc("requestMembers")
 async def request_members(ctx: RpcContext, body: dict[str, Any]) -> dict[str, Any]:
     uid = require_user(ctx)
-    async with ServerWrite(ctx.db, ctx.client_id) as w:
+    async with ServerWrite(ctx.db) as w:
         space = await load_space(w.db, body.get("spaceId"))
         require_member(space, uid)
         if (space.get("settings") or {}).get("allow_member_requests") is False:
@@ -43,7 +43,7 @@ async def request_members(ctx: RpcContext, body: dict[str, Any]) -> dict[str, An
 @rpc("resolveMemberRequest")
 async def resolve_member_request(ctx: RpcContext, body: dict[str, Any]) -> dict[str, Any]:
     uid = require_user(ctx)
-    async with ServerWrite(ctx.db, ctx.client_id) as w:
+    async with ServerWrite(ctx.db) as w:
         space = await load_space(w.db, body.get("spaceId"))
         require_admin(space, uid)
         request_id = body.get("requestId")

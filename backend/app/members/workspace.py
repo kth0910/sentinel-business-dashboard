@@ -31,7 +31,7 @@ async def invite_existing(w: ServerWrite, space: dict, actor_id: str, emails: li
 @rpc("inviteMembers")
 async def invite_members(ctx: RpcContext, body: dict[str, Any]) -> dict[str, Any]:
     uid = require_user(ctx)
-    async with ServerWrite(ctx.db, ctx.client_id) as w:
+    async with ServerWrite(ctx.db) as w:
         space = await load_space(w.db, body.get("spaceId"))
         require_admin(space, uid)
         emails = parse_emails(body.get("emails"))
@@ -82,7 +82,7 @@ LAST_OWNER = "워크스페이스에는 소유자가 한 명 이상 있어야 합
 @rpc("setMemberRole")
 async def set_member_role(ctx: RpcContext, body: dict[str, Any]) -> dict[str, Any]:
     uid = require_user(ctx)
-    async with ServerWrite(ctx.db, ctx.client_id) as w:
+    async with ServerWrite(ctx.db) as w:
         space = await load_space(w.db, body.get("spaceId"))
         require_admin(space, uid)
         role = check_role(body.get("role"))
@@ -104,7 +104,7 @@ async def set_member_role(ctx: RpcContext, body: dict[str, Any]) -> dict[str, An
 @rpc("removeMember")
 async def remove_member(ctx: RpcContext, body: dict[str, Any]) -> dict[str, Any]:
     uid = require_user(ctx)
-    async with ServerWrite(ctx.db, ctx.client_id) as w:
+    async with ServerWrite(ctx.db) as w:
         space = await load_space(w.db, body.get("spaceId"))
         require_admin(space, uid)
         target = str(body.get("userId"))
@@ -121,7 +121,7 @@ async def remove_member(ctx: RpcContext, body: dict[str, Any]) -> dict[str, Any]
 @rpc("leaveSpace")
 async def leave_space(ctx: RpcContext, body: dict[str, Any]) -> dict[str, Any]:
     uid = require_user(ctx)
-    async with ServerWrite(ctx.db, ctx.client_id) as w:
+    async with ServerWrite(ctx.db) as w:
         space = await load_space(w.db, body.get("spaceId"))
         require_member(space, uid)
         if owners(space) == [uid] and len(member_ids(space)) > 1:

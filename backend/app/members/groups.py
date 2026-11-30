@@ -65,7 +65,7 @@ async def _save_groups(w: ServerWrite, space: dict, groups: list[dict]) -> None:
 @rpc("createGroup")
 async def create_group(ctx: RpcContext, body: dict[str, Any]) -> dict[str, Any]:
     uid = require_user(ctx)
-    async with ServerWrite(ctx.db, ctx.client_id) as w:
+    async with ServerWrite(ctx.db) as w:
         space = await load_space(w.db, body.get("spaceId"))
         require_member(space, uid)
         if _settings(space).get("restrict_group_creation") and not is_space_admin(space, uid):
@@ -84,7 +84,7 @@ async def create_group(ctx: RpcContext, body: dict[str, Any]) -> dict[str, Any]:
 @rpc("updateGroup")
 async def update_group(ctx: RpcContext, body: dict[str, Any]) -> dict[str, Any]:
     uid = require_user(ctx)
-    async with ServerWrite(ctx.db, ctx.client_id) as w:
+    async with ServerWrite(ctx.db) as w:
         space = await load_space(w.db, body.get("spaceId"))
         require_member(space, uid)
         g = _find_group(space, body.get("groupId"))
@@ -107,7 +107,7 @@ async def update_group(ctx: RpcContext, body: dict[str, Any]) -> dict[str, Any]:
 @rpc("deleteGroup")
 async def delete_group(ctx: RpcContext, body: dict[str, Any]) -> dict[str, Any]:
     uid = require_user(ctx)
-    async with ServerWrite(ctx.db, ctx.client_id) as w:
+    async with ServerWrite(ctx.db) as w:
         space = await load_space(w.db, body.get("spaceId"))
         require_member(space, uid)
         g = _find_group(space, body.get("groupId"))

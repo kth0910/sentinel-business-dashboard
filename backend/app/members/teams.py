@@ -119,7 +119,7 @@ async def create_team_from_page(ctx: RpcContext, body: dict[str, Any]) -> dict[s
 @rpc("setDefaultTeams")
 async def set_default_teams(ctx: RpcContext, body: dict[str, Any]) -> dict[str, Any]:
     uid = require_user(ctx)
-    async with ServerWrite(ctx.db, ctx.client_id) as w:
+    async with ServerWrite(ctx.db) as w:
         space = await load_space(w.db, body.get("spaceId"))
         require_admin(space, uid)
         raw = body.get("teamIds")

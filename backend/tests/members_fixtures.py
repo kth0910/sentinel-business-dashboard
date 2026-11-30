@@ -10,8 +10,8 @@ from app.records.store import get_record
 PASSWORD = "secret-123"
 
 
-async def call(client, name, body=None):
-    return await client.post(f"/api/rpc/{name}", json=body or {})
+async def call(client, name, body=None, headers=None):
+    return await client.post(f"/api/rpc/{name}", json=body or {}, headers=headers)
 
 
 async def as_user(client, email):

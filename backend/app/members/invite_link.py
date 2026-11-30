@@ -26,7 +26,7 @@ def _new_code() -> str:
 @rpc("resetInviteLink")
 async def reset_invite_link(ctx: RpcContext, body: dict[str, Any]) -> dict[str, Any]:
     uid = require_user(ctx)
-    async with ServerWrite(ctx.db, ctx.client_id) as w:
+    async with ServerWrite(ctx.db) as w:
         space = await load_space(w.db, body.get("spaceId"))
         require_admin(space, uid)
         code = _new_code()
@@ -37,7 +37,7 @@ async def reset_invite_link(ctx: RpcContext, body: dict[str, Any]) -> dict[str, 
 @rpc("setInviteLinkEnabled")
 async def set_invite_link_enabled(ctx: RpcContext, body: dict[str, Any]) -> dict[str, Any]:
     uid = require_user(ctx)
-    async with ServerWrite(ctx.db, ctx.client_id) as w:
+    async with ServerWrite(ctx.db) as w:
         space = await load_space(w.db, body.get("spaceId"))
         require_admin(space, uid)
         settings = space.get("settings")
@@ -52,7 +52,7 @@ async def join_space_by_invite_link(ctx: RpcContext, body: dict[str, Any]) -> di
     code = body.get("code")
     if not isinstance(code, str) or not INVITE_CODE_RE.match(code):
         raise NotFoundError(BAD_CODE)
-    async with ServerWrite(ctx.db, ctx.client_id) as w:
+    async with ServerWrite(ctx.db) as w:
         # 잠근 뒤에 찾아서, 그 사이에 재설정·꺼짐이 있었어도 최신 값으로 판단한다
         row = (await w.db.execute(
             select(records.c.data).where(records.c.tbl == "space", records.c.data["invite_link_code"].astext == code)
