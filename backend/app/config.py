@@ -1,7 +1,11 @@
 from functools import lru_cache
+from pathlib import Path
 from typing import Literal
 
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+# backend/ 디렉터리. 상대 경로 설정(UPLOAD_DIR 등)은 이 위치를 기준으로 한다.
+BACKEND_DIR = Path(__file__).resolve().parent.parent
 
 # 개발에서 LOCAL_LOGIN_EMAILS를 따로 정하지 않았을 때 로컬 비밀번호로 로그인하는 샘플 계정(관리자, 홍길동)
 DEV_LOCAL_LOGIN_EMAILS = "admin@example.com,hong@example.com"
@@ -36,12 +40,31 @@ class Settings(BaseSettings):
     web_dist: str | None = None
     # 새 계정을 자동으로 넣을 기본 워크스페이스의 space ID(이름은 바뀔 수 있어 ID로 정한다). 비워 두면 넣지 않는다.
     default_space_id: str | None = None
+    # 업로드 파일을 두는 디렉터리(상대 경로면 backend/ 기준). 운영은 Docker 볼륨(예: /data/files).
+    upload_dir: str = "data/files"
+    # 파일 하나의 최대 크기(바이트). 원본과 같은 50MB.
+    upload_max_bytes: int = 50 * 1024 * 1024
+    # 사람마다 올린 파일 합계 상한(바이트). 0이면 무제한.
+    upload_user_quota_bytes: int = 5 * 1024**3
+    # 업로드 디렉터리 디스크에 남겨 둘 최소 공간(바이트). 이보다 적으면 업로드를 거절한다.
+    upload_min_free_bytes: int = 1024**3
+    # 북마크·링크 멘션·임베드 미리보기에서 서버가 외부 주소를 가져올지. 외부 인터넷에 못 나가는 서버는 끈다.
+    link_preview_enabled: bool = True
+    # 링크 미리보기가 루프백 주소(127.0.0.1 등)를 가져오게 할지. 개발에서만 효과가 있고 운영에서는 무시한다.
+    link_fetch_allow_loopback: bool = False
 
     def local_login_email_set(self) -> frozenset[str]:
         raw = self.local_login_emails
         if raw is None:
             raw = "" if self.app_env == "production" else DEV_LOCAL_LOGIN_EMAILS
         return frozenset(e.strip().lower() for e in raw.split(",") if e.strip())
+
+    def upload_root(self) -> Path:
+        """업로드 디렉터리의 절대 경로. 상대 경로 설정은 backend/ 기준으로 푼다."""
+        path = Path(self.upload_dir)
+        if not path.is_absolute():
+            path = BACKEND_DIR / path
+        return path.resolve()
 
 
 @lru_cache

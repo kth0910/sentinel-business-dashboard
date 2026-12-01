@@ -32,6 +32,7 @@ import app.search.links  # noqa: F401  (백링크·동기화 블록 참조 RPC �
 from app.auth.providers import get_auth_provider
 from app.config import get_settings
 from app.db import SessionLocal, get_db
+from app.files.routes import router as files_router  # (업로드 경로와 files 테이블 등록)
 from app.notifications.scheduler import Scheduler
 from app.realtime.endpoint import hub
 from app.realtime.endpoint import router as ws_router
@@ -62,6 +63,7 @@ def create_app() -> FastAPI:
         return {"status": "ok", "db": "ok"}
 
     app.include_router(rpc_router)
+    app.include_router(files_router)
     app.include_router(ws_router)
     global _hooked
     if not _hooked:  # create_app이 여러 번 불려도 방송 훅은 한 번만 등록한다
