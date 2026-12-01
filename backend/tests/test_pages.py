@@ -233,7 +233,6 @@ async def test_page_rpcs_require_login(client, name):
 STUB_KEYS = {
     "countUnreadInbox": {"count"},
     "noteSessionDevice": {"isNew"},
-    "listBacklinks": {"backlinks", "recordMap"},
     "recordPageView": {"recorded"},
     "getInbox": {"notificationIds", "items", "updates", "unreadCount", "recordMap"},
     "getAccounts": {"accounts", "recordMap"},

@@ -21,9 +21,10 @@ def test_migration_creates_search_index(test_database_url_env):
     try:
         with engine.connect() as conn:
             assert conn.execute(sql("SELECT 1 FROM pg_extension WHERE extname = 'pg_trgm'")).first()
-            assert conn.execute(sql("SELECT 1 FROM information_schema.tables WHERE table_name = 'search_index'")).first()
+            tables = {r[0] for r in conn.execute(sql("SELECT table_name FROM information_schema.tables"))}
+            assert {"search_index", "block_links"} <= tables
             names = {r[0] for r in conn.execute(sql("SELECT indexname FROM pg_indexes"))}
-            assert {"ix_search_index_text_trgm", "ix_search_index_space_id", "ix_records_page_visit_user"} <= names
+            assert {"ix_search_index_text_trgm", "ix_search_index_space_id", "ix_records_page_visit_user", "ix_block_links_target"} <= names
     finally:
         engine.dispose()
     r = subprocess.run([sys.executable, "-m", "alembic", "downgrade", "base"], env=test_database_url_env, capture_output=True, text=True)
@@ -113,9 +114,10 @@ async def test_group_mention_indexed(client, db, dbws):
 
 
 async def test_apply_indexes_in_one_batch(client, db, dbws, test_engine):
-    with count_sql(test_engine.sync_engine, "search_index") as n:
+    with count_sql(test_engine.sync_engine, "search_index") as n, count_sql(test_engine.sync_engine, "block_links") as links:
         await make_page(client, dbws["space"], dbws["team_home"], "큰 페이지", *[f"줄 {i}" for i in range(200)])
     assert n.value == 2
+    assert links.value == 1  # 지우기 1(가리키는 대상이 없어 넣기는 없음)
 
 
 async def _all_rows(db) -> set[tuple]:

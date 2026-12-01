@@ -65,6 +65,16 @@ search_index = Table(
     Index("ix_search_index_space_id", "space_id"),
 )
 
+# 백링크·동기화 블록 참조(레코드가 아님): 살아 있는 블록이 가리키는 페이지("page")와 동기화 원본("sync").
+block_links = Table(
+    "block_links",
+    Base.metadata,
+    Column("block_id", String, primary_key=True),
+    Column("kind", String, primary_key=True),
+    Column("target_id", String, primary_key=True),
+    Index("ix_block_links_target", "target_id", "kind"),
+)
+
 applied_tx = Table(
     "applied_tx",
     Base.metadata,

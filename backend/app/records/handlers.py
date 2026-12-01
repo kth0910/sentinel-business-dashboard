@@ -376,12 +376,6 @@ async def note_session_device(ctx: RpcContext, body: dict[str, Any]) -> dict[str
     return {"isNew": False}
 
 
-@rpc("listBacklinks")
-async def list_backlinks(ctx: RpcContext, body: dict[str, Any]) -> dict[str, Any]:
-    _require_user(ctx)
-    return {"backlinks": [], "recordMap": {"__version__": 3}}
-
-
 @rpc("recordPageView")
 async def record_page_view(ctx: RpcContext, body: dict[str, Any]) -> dict[str, Any]:
     # 원본도 로그인 없이 부를 수 있다(공개 페이지 방문). 페이지 분석은 아직 없다.
