@@ -69,6 +69,15 @@ systemctl restart postgresql-17
 [ -x /usr/local/bin/uv ] || curl -LsSf https://astral.sh/uv/install.sh | env UV_INSTALL_DIR=/usr/local/bin UV_NO_MODIFY_PATH=1 sh
 id sentinel >/dev/null 2>&1 || useradd --system --home-dir /opt/sentinel --create-home --shell /sbin/nologin sentinel
 mkdir -p /opt/sentinel/app
+# DB 백업: 매일 한국 시간 02:30 pg_dump, 14일 지난 것은 지움(VM 시간대는 바꾸지 않고 cron만 한국 시간)
+rpm -q cronie >/dev/null || dnf install -y -q cronie
+systemctl enable -q --now crond
+install -d -o postgres -g postgres -m 700 /var/backups/sentinel
+cat > /etc/cron.d/sentinel-backup <<'CRON'
+CRON_TZ=Asia/Seoul
+30 2 * * * postgres /usr/pgsql-17/bin/pg_dump -Fc -d sentinel -f /var/backups/sentinel/sentinel-$(TZ=Asia/Seoul date +\%F).dump && find /var/backups/sentinel -name 'sentinel-*.dump' -mtime +14 -delete
+CRON
+chmod 644 /etc/cron.d/sentinel-backup
 SETUP
 
 # ── 3. 올리기 ──
