@@ -21,6 +21,7 @@ import app.databases.duplicate  # noqa: F401  (블록·데이터베이스 복제
 import app.notifications.inbox  # noqa: F401  (받은 편지함 RPC 등록)
 import app.notifications.follows  # noqa: F401  (페이지 알림 받기 설정 RPC 등록)
 import app.notifications.comments  # noqa: F401  (댓글·반응 알림 RPC 등록)
+import app.notifications.mentions  # noqa: F401  (본문 멘션 알림 RPC 등록)
 import app.databases.templates  # noqa: F401  (데이터베이스 템플릿 적용 RPC 등록)
 from app.auth.providers import get_auth_provider
 from app.config import get_settings
