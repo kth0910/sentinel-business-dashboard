@@ -9,6 +9,7 @@ from app.db import SessionLocal, engine
 from app.dev.join_workspace import join_workspace
 from app.dev.sample_users import seed_sample_users
 from app.records.permissions import WORKSPACE_ROLES
+from app.search.index import reindex_all
 
 
 async def _create_user(email: str, name: str, admin: bool, password: str) -> None:
@@ -27,6 +28,12 @@ async def _join(email: str, space_id: str, role: str, app_env: str) -> None:
     async with SessionLocal() as db:
         await join_workspace(db, email, space_id, role, app_env)
     print(f"{email} 을(를) 워크스페이스 {space_id} 에 {role} 로 추가했습니다.")
+
+
+async def _reindex() -> None:
+    async with SessionLocal() as db:
+        n = await reindex_all(db)
+    print(f"검색 색인을 다시 만들었습니다: 블록 {n}개")
 
 
 async def _run(coro) -> None:
@@ -48,6 +55,7 @@ def main(argv: list[str] | None = None) -> int:
     jw.add_argument("email")
     jw.add_argument("space_id")
     jw.add_argument("--role", default="editor", choices=list(WORKSPACE_ROLES))
+    sub.add_parser("reindex-search", help="모든 블록의 검색 색인을 다시 만든다")
     args = parser.parse_args(argv)
     settings = get_settings()
 
@@ -61,6 +69,8 @@ def main(argv: list[str] | None = None) -> int:
                 print("비밀번호를 입력하세요.", file=sys.stderr)
                 return 1
             coro = _create_user(args.email, args.name, args.admin, password)
+        elif args.command == "reindex-search":
+            coro = _reindex()
         elif args.command == "join-workspace":
             coro = _join(args.email, args.space_id, args.role, settings.app_env)
         else:

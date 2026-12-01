@@ -5,7 +5,8 @@
 하나라도 거절되면 롤백해 아무것도 남지 않는다.
 
 저장 직전 단계(원본 onBeforePersist): 팀 사이드바 맞추기 → 복제 표시가 붙은 데이터 소스의 행 복사 → 행 기본값.
-옮기지 않은 것: 검색 색인·스냅샷·활동 기록, 서버가 만드는 쓰기(client=False).
+저장 뒤 같은 트랜잭션에서 검색 색인을 한 번에 묶어 고친다(app.search.index).
+옮기지 않은 것: 스냅샷·활동 기록, 서버가 만드는 쓰기(client=False).
 """
 import logging
 from collections.abc import Awaitable, Callable
@@ -23,6 +24,7 @@ from app.records.ops import apply_operation
 from app.records.permissions import Lookup
 from app.records.teamsync import team_sidebar_changes
 from app.records.store import applied_tx, get_record, now_ms, put_record
+from app.search.index import index_blocks
 
 logger = logging.getLogger(__name__)
 
@@ -161,7 +163,9 @@ async def _apply_locked(db: AsyncSession, user_id: str, transactions: list[dict]
         # 서버 관리: 이 레코드에 마지막으로 적용된 트랜잭션들(클라이언트가 같은 대기 연산을 지운다)
         prev_ids = [x for x in prev.get("applied_tx_ids") or [] if isinstance(x, str)]
         ch.record["applied_tx_ids"] = [*prev_ids, *tx_ids_by_key.get(key, [])][-8:]
-        await put_record(db, ch.table, ch.record)
+        await put_record(db, ch.table, ch.record, index=False)
+    # 블록 수만큼 SQL이 늘지 않게 지우기·넣기를 묶어서 한다(커밋 전, 같은 트랜잭션)
+    await index_blocks(db, [ch.record for ch in changed.values() if ch.table == "block"])
     return list(changed.values()), [ch for key, ch in replayed.items() if key not in changed]
 
 

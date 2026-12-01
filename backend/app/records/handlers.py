@@ -376,12 +376,6 @@ async def note_session_device(ctx: RpcContext, body: dict[str, Any]) -> dict[str
     return {"isNew": False}
 
 
-@rpc("listBacklinks")
-async def list_backlinks(ctx: RpcContext, body: dict[str, Any]) -> dict[str, Any]:
-    _require_user(ctx)
-    return {"backlinks": [], "recordMap": {"__version__": 3}}
-
-
 @rpc("recordPageView")
 async def record_page_view(ctx: RpcContext, body: dict[str, Any]) -> dict[str, Any]:
     # 원본도 로그인 없이 부를 수 있다(공개 페이지 방문). 페이지 분석은 아직 없다.
@@ -437,13 +431,6 @@ async def get_account_security(ctx: RpcContext, body: dict[str, Any]) -> dict[st
 async def get_passkeys(ctx: RpcContext, body: dict[str, Any]) -> dict[str, Any]:
     _require_user(ctx)
     return {"passkeys": []}
-
-
-@rpc("searchWorkspace")
-async def search_workspace(ctx: RpcContext, body: dict[str, Any]) -> dict[str, Any]:
-    # 실제 검색은 다음 계획에서 만든다
-    _require_user(ctx)
-    return {"results": [], "total": 0, "recordMap": {"__version__": 3}}
 
 
 @rpc("getAutomations")
