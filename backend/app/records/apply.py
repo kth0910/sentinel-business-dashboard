@@ -149,6 +149,10 @@ async def _apply_locked(db: AsyncSession, user_id: str, transactions: list[dict]
 
     for ch in await activity_notifications(lookup, user_id, changed, guard.stored):
         changed[f"notification:{ch.record['id']}"] = ch
+    # 리마인더 예약 맞추기(같은 트랜잭션이라 거절된 호출은 아무것도 예약하지 않는다)
+    from app.notifications.reminders import sync_reminders
+
+    await sync_reminders(lookup, db, user_id, changed, guard.stored)
     for key, ch in changed.items():
         problem = record_shape_problem(ch.table, ch.record)
         if problem:

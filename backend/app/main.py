@@ -25,6 +25,7 @@ import app.notifications.follows  # noqa: F401  (페이지 알림 받기 설정 
 import app.notifications.comments  # noqa: F401  (댓글·반응 알림 RPC 등록)
 import app.notifications.mentions  # noqa: F401  (본문 멘션 알림 RPC 등록)
 import app.notifications.requests  # noqa: F401  (팀스페이스 참여 요청 RPC와 access_requests 테이블 등록)
+import app.notifications.reminders  # noqa: F401  (리마인더 작업 처리기와 reminder_log 테이블 등록)
 import app.databases.templates  # noqa: F401  (데이터베이스 템플릿 적용 RPC 등록)
 from app.auth.providers import get_auth_provider
 from app.config import get_settings
