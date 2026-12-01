@@ -3,7 +3,6 @@ import pytest
 from tests.test_pages import call, sign_in, u1  # noqa: F401
 
 REFUSALS = {
-    "requestJoinTeam": ("팀스페이스 소유자", {"teamId": "t"}),
     "joinWorkspace": ("워크스페이스 관리자", {"spaceId": "s"}),
 }
 

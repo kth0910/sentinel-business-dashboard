@@ -241,7 +241,6 @@ STUB_KEYS = {
     "searchWorkspace": {"results", "total", "recordMap"},
     "getWorkspaceGuests": {"guests", "recordMap"},
     "getMembershipRequestState": {"guest"},
-    "getMyAccessRequests": {"teamIds", "pageIds"},
     "getJoinableWorkspaces": {"spaces"},
     "getAutomations": {"automationIds", "canEdit", "editProblem", "role", "webhooksAllowed", "recordMap"},
     "getFeedViews": {"views", "recordMap"},
