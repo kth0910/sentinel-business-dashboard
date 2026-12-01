@@ -32,6 +32,8 @@ class Settings(BaseSettings):
     # company 공급자에서도 로컬 비밀번호로 로그인할 수 있는 테스트 계정(쉼표로 구분).
     # 비워 두면(설정하지 않으면) 개발에서는 관리자·홍길동 두 계정, 운영(APP_ENV=production)에서는 없음.
     local_login_emails: str | None = None
+    # 화면 빌드본(frontend/apps/web/dist) 경로. 정하면 API 서버가 화면도 함께 내보낸다(운영). 개발에서는 vite가 내보냄.
+    web_dist: str | None = None
 
     def local_login_email_set(self) -> frozenset[str]:
         raw = self.local_login_emails

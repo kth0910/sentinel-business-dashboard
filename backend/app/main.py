@@ -1,6 +1,8 @@
+from pathlib import Path
 from typing import Annotated
 
-from fastapi import Depends, FastAPI
+from fastapi import Depends, FastAPI, HTTPException
+from fastapi.responses import FileResponse
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -43,7 +45,26 @@ def create_app() -> FastAPI:
     if not _hooked:  # create_app이 여러 번 불려도 방송 훅은 한 번만 등록한다
         on_commit(hub.broadcast)
         _hooked = True
+    if get_settings().web_dist:
+        mount_web(app, Path(get_settings().web_dist))
     return app
+
+
+def mount_web(app: FastAPI, dist: Path) -> None:
+    """화면 빌드본을 내보낸다. 있는 파일은 그대로, 나머지 경로(화면 안 주소)는 index.html. API 경로는 건드리지 않는다."""
+    root = dist.resolve()
+    index = root / "index.html"
+    if not index.is_file():
+        raise RuntimeError(f"WEB_DIST에 index.html이 없습니다: {root}")
+
+    @app.get("/{path:path}", include_in_schema=False)
+    async def web(path: str) -> FileResponse:
+        if path.split("/", 1)[0] in ("api", "ws"):
+            raise HTTPException(status_code=404)
+        file = (root / path).resolve()
+        if path and file.is_file() and file.is_relative_to(root):
+            return FileResponse(file)
+        return FileResponse(index, headers={"Cache-Control": "no-cache"})
 
 
 app = create_app()
