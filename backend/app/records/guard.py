@@ -394,6 +394,10 @@ class TxGuard:
         """호출 안의 현재 값(앞선 연산이 바꿨으면 그 값) 또는 저장된 값. 돌려받은 dict는 바꾸지 않는다."""
         return await self.lookup.get(table, id) if isinstance(id, str) and id else None
 
+    async def get_many(self, table: str, ids: list[str]) -> dict[str, dict | None]:
+        """get의 묶음 읽기(조회 한 번). 호출 안에서 바뀐 값이 우선한다."""
+        return await self.lookup.get_many(table, ids)
+
     async def role(self, block_id: Any) -> str:
         """호출 안의 상태로 본 블록 역할. 이번 호출에서 만든 블록은 만든 사람이 전체 권한을 가진다."""
         if not isinstance(block_id, str) or not block_id:

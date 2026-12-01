@@ -258,14 +258,17 @@ async def subitem_problem(g: "TxGuard", before: dict, after: dict) -> str | None
             cur = parent_id_of(await load(cur), cfg)
 
     async def load_subtree(start: str) -> None:
+        # 한 단계의 행은 한 번에 읽는다(읽기 횟수는 단계 수에 비례하고 행 수에는 비례하지 않는다)
         level = [start]
         for _ in range(SUBITEM_MAX_DEPTH + 3):
             nxt: list[str] = []
-            for i in level:
-                if i in seen_down:
-                    continue
+            todo = [i for i in dict.fromkeys(level) if i not in seen_down]
+            missing = [i for i in todo if i not in rows]
+            if missing:
+                rows.update(await g.get_many("block", missing))
+            for i in todo:
                 seen_down.add(i)
-                nxt.extend(child_ids_of(await load(i), cfg))
+                nxt.extend(child_ids_of(rows.get(i), cfg))
             if not nxt:
                 return
             level = nxt

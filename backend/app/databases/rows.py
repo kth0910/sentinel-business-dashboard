@@ -6,6 +6,7 @@ import secrets
 import string
 from typing import Any
 
+from app.databases.budget import spend_copy_budget
 from app.databases.common import apply_as_user, record_map_of, require_user, rows_of
 from app.databases.copy import CopyTooLarge, TreeCopier, copy_fields
 from app.databases.propaccess import writable_copy_values
@@ -183,6 +184,8 @@ async def duplicate_database_rows(ctx: RpcContext, body: dict[str, Any]) -> dict
         if content:
             args["content"] = content
         ops.append({"pointer": _pointer("block", nid, space_id), "path": [], "command": "set", "args": args})
+    # 만들 블록 수(행 + 본문)를 사용자별 복사 예산에서 쓴다: 넘으면 아무것도 저장하지 않는다
+    spend_copy_budget(uid, len(to_copy) + copier.count)
     # 본문 블록(부모가 먼저 나온다). 행 연산 뒤라 부모 행이 먼저 만들어진다
     ops.extend({"pointer": _pointer(t, r["id"], space_id), "path": [], "command": "set", "args": r}
                for t, r in copier.finish().values())
@@ -291,5 +294,6 @@ async def import_csv_to_collection(ctx: RpcContext, body: dict[str, Any]) -> dic
             "created_by_table": "lit_user", "last_edited_time": now + ri, "last_edited_by_id": uid,
             "last_edited_by_table": "lit_user",
         }})
+    spend_copy_budget(uid, len(lines))
     await apply_as_user(ctx, uid, space_id, ops)
     return {"rows": len(lines)}

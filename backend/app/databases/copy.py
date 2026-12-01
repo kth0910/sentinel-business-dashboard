@@ -17,6 +17,7 @@ from collections import deque
 from copy import deepcopy
 from typing import TYPE_CHECKING, Any
 
+from app.databases.budget import spend_copy_budget
 from app.databases.propaccess import redact_database_record, writable_copy_values
 from app.records.pages import child_blocks
 from app.records.permissions import Lookup, effective_role
@@ -317,6 +318,8 @@ async def copy_marked_sources(lookup: Lookup, user_id: str, changed: "dict[str, 
             await copier.collection_content(src, c)
         except CopyTooLarge:
             raise TransactionError(TOO_LARGE_MESSAGE, 413) from None
+        # 사용자별 복사 예산: 넘으면 PayloadTooLargeError가 applyChanges 전체를 거절한다(아무것도 저장하지 않는다)
+        spend_copy_budget(user_id, copier.count - copied_blocks)
         copied_blocks = copier.count
         for key, (table, rec) in copier.finish().items():
             changed[key] = Change(table, rec, space_id)

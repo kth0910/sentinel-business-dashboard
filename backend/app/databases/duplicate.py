@@ -5,6 +5,7 @@
 """
 from typing import Any
 
+from app.databases.budget import spend_copy_budget
 from app.databases.common import apply_as_user, record_map_of, require_user
 from app.databases.copy import DATABASE_BLOCK_TYPES, CopyTooLarge, TreeCopier
 from app.records.permissions import Lookup, effective_role, is_space_member, role_at_least
@@ -35,6 +36,7 @@ async def _copy_tree(copier: TreeCopier, src: dict, parent_id: Any, parent_table
         nid = await copier.block(src, parent_id, parent_table, extra)
     except CopyTooLarge:
         raise PayloadTooLargeError(TOO_LARGE) from None
+    spend_copy_budget(copier.user_id, copier.count)  # 쓰기 전에: 넘으면 아무것도 저장하지 않는다
     return nid, list(copier.finish().values())
 
 

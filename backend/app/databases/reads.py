@@ -27,6 +27,7 @@ TASK_DUE_ROLE = "litpage://tasks/due_date_property"
 DEFAULT_TIME_ZONE = "Asia/Seoul"
 MAX_TASK_DATABASES = 10
 MAX_UID_CANDIDATES = 2000
+MAX_SEARCH_CANDIDATES = 2000  # searchDataSources가 한 요청에서 역할을 계산하는 데이터베이스 블록 수
 _UNIQUE_ID = re.compile(r"([A-Za-z][A-Za-z0-9-]{0,9})-([0-9]{1,9})")
 _YMD = re.compile(r"([0-9]{4})-([0-9]{2})-([0-9]{2})")
 _HM = re.compile(r"([0-9]{1,2}):([0-9]{2})")  # 앞부분만 맞으면 된다("09:30:00"도 09:30)
@@ -92,6 +93,7 @@ async def search_data_sources(ctx: RpcContext, body: dict[str, Any]) -> dict[str
             records.c.data["type"].astext.in_(("collection_view", "collection_view_page")),
         )
         .order_by(records.c.last_edited_time.desc().nulls_last(), records.c.id)
+        .limit(MAX_SEARCH_CANDIDATES)  # 넘으면 그때까지 찾은 결과만 준다
     )
     for b in res.scalars().all():
         if len(out) >= limit:

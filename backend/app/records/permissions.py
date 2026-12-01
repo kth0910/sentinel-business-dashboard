@@ -9,7 +9,7 @@ from typing import Any
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.records.store import get_record, now_ms
+from app.records.store import get_record, get_records, now_ms
 
 # content_only_editor = 데이터베이스의 "내용 편집 가능"(행은 편집, 보기·스키마는 못 바꿈)
 RANK: dict[str, float] = {
@@ -132,6 +132,17 @@ class Lookup:
         if key not in self._cache:
             self._cache[key] = await get_record(self.db, table, id)
         return self._cache[key]
+
+    async def get_many(self, table: str, ids: list[str]) -> dict[str, dict | None]:
+        """여러 레코드를 한 번에(기억하지 못한 것만 DB 조회 한 번). get과 같은 값을 돌려준다: override한 값이 우선,
+        없는 레코드는 None."""
+        wanted = [i for i in dict.fromkeys(ids) if isinstance(i, str) and i]
+        missing = [i for i in wanted if (table, i) not in self._cache]
+        if missing:
+            found = await get_records(self.db, table, missing)
+            for i in missing:
+                self._cache[(table, i)] = found.get(i)
+        return {i: self._cache[(table, i)] for i in wanted}
 
     def override(self, table: str, rec: dict) -> None:
         self._cache[(table, rec["id"])] = rec

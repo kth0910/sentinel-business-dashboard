@@ -20,6 +20,7 @@ from datetime import datetime, timezone
 from typing import Any
 from zoneinfo import ZoneInfo
 
+from app.databases.budget import spend_copy_budget
 from app.databases.common import apply_as_user, record_map_of, require_user
 from app.databases.copy import CopyTooLarge, TreeCopier
 from app.databases.propaccess import redact_database_record, row_value_role
@@ -194,6 +195,7 @@ async def template_ops(lookup: Lookup, row: dict, tpl: dict, user_id: str, *, ov
     records = list(copier.finish().values())
     if len(records) > MAX_TEMPLATE_OPS:
         raise TemplateTooLarge
+    spend_copy_budget(user_id, copier.count)  # 쓰기 전에: 넘으면 아무것도 저장하지 않는다
     # 복사된 블록의 템플릿 변수를 바꾼다(인라인 데이터베이스가 가진 템플릿과 그 본문은 템플릿이므로 그대로).
     # 템플릿은 is_template 표시가 있거나 복사된 데이터 소스의 template_pages에 있는 행(TreeCopier와 같은 판정)
     in_template: set[str] = set()
