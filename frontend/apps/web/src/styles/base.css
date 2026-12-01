@@ -1,8 +1,10 @@
 /* Base styles: fonts, layout metrics and element defaults (colors come from tokens.css). */
 @import './tokens.css';
+/* Pretendard: 내부망 http 배포라 CDN 대신 패키지에서 번들(글자 범위별로 쪼갠 파일만 필요할 때 받음) */
+@import 'pretendard/dist/web/variable/pretendardvariable-dynamic-subset.css';
 
 :root {
-  --font-default: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", "Apple SD Gothic Neo", "Noto Sans KR", "Noto Sans", Arial, sans-serif, "Apple Color Emoji", "Segoe UI Emoji";
+  --font-default: "Pretendard Variable", Pretendard, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", "Apple SD Gothic Neo", "Noto Sans KR", "Noto Sans", Arial, sans-serif, "Apple Color Emoji", "Segoe UI Emoji";
   --font-serif: "Iowan Old Style", "Charter", Georgia, "Noto Serif KR", "Nanum Myeongjo", serif;
   --font-mono: ui-monospace, "SF Mono", "JetBrains Mono", Menlo, Consolas, monospace;
   --font-code: ui-monospace, "SF Mono", "JetBrains Mono", Menlo, Consolas, "Liberation Mono", monospace;

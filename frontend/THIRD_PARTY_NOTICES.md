@@ -5720,6 +5720,18 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
+## pretendard 1.3.9
+
+License: OFL-1.1  
+Homepage: https://github.com/orioncactus/pretendard
+
+```
+Copyright (c) 2021 Kil Hyung-jin, with Reserved Font Name Pretendard.
+
+This Font Software is licensed under the SIL Open Font License, Version 1.1.
+The license is available with a FAQ at: https://openfontlicense.org
+```
+
 ## prismjs 1.30.0
 
 License: MIT  
