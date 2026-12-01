@@ -12,6 +12,7 @@ import { t } from '../shell/i18n.ts';
 import { newPage } from '../page/pageActions.ts';
 import { createPrivateDatabase } from '../shell/sidebar/menus.tsx';
 import { toggleDarkMode } from '../shell/shortcuts.ts';
+import { AI_ENABLED } from '../ai/enabled.ts';
 
 interface QuickNavRow {
   id: string;
@@ -24,11 +25,14 @@ const domain = () => spaceDomain(useSession.getState().spaceId);
 
 interface Shortcut { id: string; label: string; aliases: string[]; caption?: string; icon: string; run: () => void }
 
+// AI 바로가기(새 채팅·AI·회의록·라이브러리): 사이드바 sidebarAi.ts의 AI_SHORTCUTS와 같은 묶음. AI_ENABLED가 꺼져 있으면 숨긴다.
+export const AI_SHORTCUT_IDS = new Set(['new-chat', 'ai', 'meetings', 'library']);
+
 /** Search action results (New page / New chat / New database / Litpage AI / Settings / Import / Templates / Library /
  *  Inbox, theme) plus the shell destinations people type (home, trash, people …). */
 function shortcuts(): Shortcut[] {
   const dark = useUI.getState().resolvedDark;
-  return [
+  const all: Shortcut[] = [
     { id: 'new-page', label: t('lp.search.new_page', 'New page'), aliases: [t('lp.search.create_page', 'Create page'), t('lp.search.page', 'Page')], caption: t('lp.search.start_a_blank_page', 'Start a blank page.'), icon: 'pageEmpty', run: () => void newPage({ kind: 'private' }) },
     { id: 'new-chat', label: t('lp.search.new_chat', 'New chat'), aliases: [t('lp.search.start_a_new_chat', 'Open a fresh chat'), t('lp.search.ai_chat', 'AI chat')], caption: t('lp.search.begin_a_fresh_chat_with_ai', 'Begin a fresh chat with AI.'), icon: 'chatBubble', run: () => navigate(`/${domain()}/chat`) },
     { id: 'new-database', label: t('lp.search.new_database', 'New database'), aliases: [t('lp.search.create_database', 'Create database'), t('lp.search.database', 'Database')], caption: t('lp.search.set_up_a_blank_database', 'Set up a blank database.'), icon: 'viewTable', run: () => createPrivateDatabase() },
@@ -46,6 +50,7 @@ function shortcuts(): Shortcut[] {
     { id: 'tasks', label: t('lp.search.my_tasks', 'My Tasks'), aliases: ['tasks'], icon: 'checkmarkSquare', run: () => navigate(`/${domain()}/tasks`) },
     { id: 'shortcuts', label: t('lp.search.keyboard_shortcuts', 'Keyboard shortcuts'), aliases: ['shortcuts', 'keyboard'], icon: 'keyboard', run: () => useUI.getState().set({ shortcutsOpen: true }) },
   ];
+  return AI_ENABLED ? all : all.filter((s) => !AI_SHORTCUT_IDS.has(s.id));
 }
 
 /** Action rows for a query (2+ characters; the title or one of its aliases starts with the query). */

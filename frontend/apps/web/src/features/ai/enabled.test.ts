@@ -44,6 +44,8 @@ const GATED = [
   'features/database/chrome/RelationFeatures.tsx',
   'features/database/properties/PropertyMenus.tsx',
   'lib/router.ts',
+  'features/search/SearchModal.tsx',
+  'features/search/quickNav.tsx',
 ];
 
 describe('AI 기능 숨기기', () => {

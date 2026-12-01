@@ -27,6 +27,7 @@ import { openMenu } from '../../components/Menu.tsx';
 import './icons.tsx';
 import './search.css';
 import { VerifiedBadge } from '../page/verification.tsx';
+import { AI_ENABLED } from '../ai/enabled.ts';
 
 interface Row {
   id: string;
@@ -180,7 +181,7 @@ export function SearchModal() {
           const actionRows = filtering ? [] : quickNavRows(query);
           const personRows: Row[] = (people?.userIds ?? []).map((uid: string) => ({ id: `person:${uid}`, kind: 'person' as const, userId: uid, navigate: { pageId: '' } }));
           // top result "Search every source with AI" → Litpage AI research chat (nc:ai-search)
-          const aiRows: Row[] = query.trim() ? [{ id: 'action:ai', kind: 'action' as const, navigate: { pageId: '' }, action: { label: t('lp.search.search_every_source_with_ai', 'Search every source with AI'), icon: 'aiFace', run: () => window.dispatchEvent(new CustomEvent('nc:ai-search', { detail: { query: query.trim(), research: true } })) } } as Row] : [];
+          const aiRows: Row[] = AI_ENABLED && query.trim() ? [{ id: 'action:ai', kind: 'action' as const, navigate: { pageId: '' }, action: { label: t('lp.search.search_every_source_with_ai', 'Search every source with AI'), icon: 'aiFace', run: () => window.dispatchEvent(new CustomEvent('nc:ai-search', { detail: { query: query.trim(), research: true } })) } } as Row] : [];
           setRows([...aiRows, ...actionRows, ...pageRows, ...personRows]);
           setTotal(res.total ?? res.results.length);
           setMode('results');
