@@ -16,7 +16,15 @@ from app.records.richtext import (
     length,
     slice_rt,
     to_plain_text,
+    to_readable_text,
 )
+
+
+def test_to_readable_text():
+    rt = [["안녕 "], ["‣", [["u", "u1"]]], [" 님 "], ["‣", [["e", "😀"]]]]
+    assert to_readable_text(rt) == "안녕  님 😀"
+    assert to_readable_text(rt, lambda a: "@홍" if a[0] == "u" else "") == "안녕 @홍 님 "
+    assert to_readable_text(None) == ""
 
 RT = [["Hello "], ["bold", [["b"]]], [" world"]]
 

@@ -43,6 +43,20 @@ def _annotations(value: Any) -> Iterator[tuple[Any, str]]:
                     yield a[0], a[1]
 
 
+async def page_id_of(lookup: Lookup, block: dict) -> str:
+    """원본 search.ts pageIdOf: 블록이 들어 있는 페이지(또는 데이터베이스 행)의 ID. 순환은 한 번 본 ID에서 멈춘다."""
+    cur: dict | None = block
+    last = block["id"]
+    seen: set[str] = set()
+    while cur and cur["id"] not in seen:
+        seen.add(cur["id"])
+        last = cur["id"]
+        if cur.get("type") in PAGE_TYPES or cur.get("parent_table") != "block":
+            return cur["id"]
+        cur = await lookup.block(cur.get("parent_id"))
+    return last
+
+
 async def child_blocks(lookup: Lookup, b: dict | None, *, alive_only: bool = True) -> list[dict]:
     """`b`의 진짜 자식들(content 순서). content는 클라이언트가 쓸 수 있으므로 부모를 되가리키는 블록만 인정한다."""
     if not b:

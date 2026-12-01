@@ -420,3 +420,28 @@ async def test_consecutive_broadcasts_coalesce_recheck_but_still_evict():
     await hub.drain()
     assert 1 <= len(access.page_calls) < n
     assert cl.page is None
+
+
+class NotificationAccess(FakeAccess):
+    """notification은 user_id가 같을 때만 editor, 아니면 none(record_role 규칙과 같다)."""
+
+    async def records(self, changes, user_id):
+        out = []
+        for ch in changes:
+            rec = ch.record
+            role = ("editor" if rec.get("user_id") == user_id else "none") if ch.table == "notification" else "reader"
+            if role != "none":
+                out.append({"table": ch.table, "id": rec.get("id"), "version": rec.get("version"), "value": rec, "role": role})
+        return out
+
+
+async def test_notification_goes_to_owner_only():
+    hub = Hub(NotificationAccess())
+    c1, _ = await join(hub, "u1", "c1")
+    c2, _ = await join(hub, "u2", "c2")
+    n = Change("notification", {"id": "n1", "version": 1, "space_id": "S", "user_id": "u2"}, "S")
+    await hub.broadcast([n], None)
+    await hub.drain()
+    assert c1.of("records") == []
+    [msg] = c2.of("records")
+    assert msg["records"][0]["role"] == "editor" and msg["records"][0]["id"] == "n1"

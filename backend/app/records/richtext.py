@@ -41,6 +41,22 @@ def to_plain_text(rt) -> str:
     return _u16_slice("".join(d[0] for d in rt), 0)
 
 
+def to_readable_text(rt, resolve=None) -> str:
+    """원본 toReadableText: 아톰 조각은 resolve(주석)으로(없으면 이모지 `e`만 값, 나머지는 빈 문자열), 그 밖은 글자 그대로."""
+    if not rt:
+        return ""
+    out = []
+    for d in rt:
+        atom = next((a for a in annotations_of(d) if a and a[0] in ATOM_KEYS), None)
+        if atom is None:
+            out.append(d[0])
+        elif resolve:
+            out.append(resolve(atom))
+        elif atom[0] == "e":
+            out.append(str(atom[1]) if len(atom) > 1 else "")
+    return "".join(out)
+
+
 def length(rt) -> int:
     if not rt:
         return 0
