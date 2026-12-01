@@ -2,7 +2,7 @@
 from app.databases import copy as copy_module
 from app.databases.subitems import encode_relation
 from app.records.seed import space_view_of
-from app.records.store import children_of, current_lsn, get_record, new_id
+from app.records.store import children_of, current_lsn, get_record, new_id, now_ms
 from tests.db_fixtures import add_permissions, create_database, dbws, set_fields, text  # noqa: F401
 from tests.members_fixtures import as_user, call, hooks, mws  # noqa: F401
 from tests.test_apply_changes import apply, op, title_of, tx
@@ -433,3 +433,20 @@ async def test_duplicated_database_numbers_rows_in_original_order(client, db, db
     # 복사본의 만든 시각도 원본 순서를 따른다
     by_time = sorted(rows, key=lambda r: r["created_time"])
     assert [r["copied_from"] for r in by_time] == [b, d_, c, a]
+
+
+async def test_copied_rows_not_in_future(client, db, dbws):
+    """복사한 행의 만든 시각은 미래가 아니고, 고유 ID는 원본 순서대로 매겨진다."""
+    w = dbws
+    schema = {"title": {"name": "이름", "type": "title"}, "num": {"name": "번호", "type": "auto_increment_id"}}
+    src = await create_database(client, w["space"], w["private"], schema=schema,
+                                rows=[{"title": "A"}, {"title": "B"}, {"title": "C"}, {"title": "D"}])
+    res = await call(client, "duplicateDatabase", {"blockId": src["block"]})
+    assert res.status_code == 200, res.text
+    after = now_ms()
+    nc = next(r["id"] for r in await children_of(db, "collection", res.json()["blockId"]))
+    rows = await _rows_under(db, nc)
+    assert len(rows) == 4
+    assert all(r["created_time"] <= after for r in rows)
+    numbers = {r["copied_from"]: r["properties"]["num"][0][0] for r in rows}
+    assert [numbers[i] for i in src["rows"]] == ["1", "2", "3", "4"]

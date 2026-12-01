@@ -24,7 +24,7 @@ from app.databases.budget import spend_copy_budget
 from app.databases.common import apply_as_user, record_map_of, require_user
 from app.databases.copy import CopyTooLarge, TreeCopier
 from app.databases.propaccess import redact_database_record, row_value_role
-from app.databases.rules import can_edit_property_values
+from app.databases.rules import DEFAULT_TIME_ZONE, can_edit_property_values
 from app.records.pages import child_blocks
 from app.records.permissions import Lookup, effective_role, role_at_least
 from app.records.richtext import to_plain_text
@@ -33,7 +33,6 @@ from app.rpc.errors import NotFoundError, PayloadTooLargeError, PermissionDenied
 from app.rpc.registry import RpcContext, rpc
 
 TEMPLATE_ME = "template-variable:me"
-DEFAULT_TIME_ZONE = "Asia/Seoul"
 MAX_TEMPLATE_OPS = 20_000
 TOO_LARGE = "템플릿이 너무 커서 적용할 수 없습니다."
 # 템플릿에서 행으로 가져가는 페이지 모양

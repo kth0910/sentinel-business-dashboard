@@ -8,9 +8,9 @@ from typing import Any
 
 from app.databases.budget import spend_copy_budget
 from app.databases.common import apply_as_user, record_map_of, require_user, rows_of
-from app.databases.copy import CopyTooLarge, TreeCopier, copy_fields
+from app.databases.copy import MAX_COPY_BLOCKS, CopyTooLarge, TreeCopier, copy_fields
 from app.databases.propaccess import writable_copy_values
-from app.databases.rules import can_edit_database_content
+from app.databases.rules import UNTITLED, can_edit_database_content
 from app.databases.subitems import child_ids_of, descendant_ids, encode_relation, parent_map, subitem_config_of
 from app.records.permissions import Lookup, effective_role, role_at_least
 from app.records.richtext import to_plain_text
@@ -18,9 +18,7 @@ from app.records.store import new_id, now_ms
 from app.rpc.errors import NotFoundError, PayloadTooLargeError, PermissionDenied, ValidationError
 from app.rpc.registry import RpcContext, rpc
 
-UNTITLED = "제목 없음"
 MAX_DUPLICATE_ROWS = 100
-MAX_COPY_BLOCKS = 20_000
 MAX_CSV_LINES = 10_001  # 머리글 포함
 MAX_CSV_COLUMNS = 200
 _CHECKED = re.compile(r"(yes|true|1|checked)", re.IGNORECASE)

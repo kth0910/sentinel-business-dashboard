@@ -19,6 +19,7 @@ from typing import TYPE_CHECKING, Any
 
 from app.databases.budget import spend_copy_budget
 from app.databases.propaccess import redact_database_record, writable_copy_values
+from app.databases.rules import DATABASE_BLOCK_TYPES
 from app.records.pages import child_blocks
 from app.records.permissions import Lookup, effective_role
 from app.records.store import children_of, get_record, new_id, now_ms
@@ -28,7 +29,6 @@ if TYPE_CHECKING:
 
 MAX_COPY_BLOCKS = 20_000
 TOO_LARGE_MESSAGE = "This page is too large to duplicate"
-DATABASE_BLOCK_TYPES = ("collection_view", "collection_view_page")
 _UUID_RE = re.compile(r'"([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})"')
 # 복사본에 가져가지 않는 필드: 서버 관리 값, 댓글, 공유, 보관 상태
 _SERVER_OWNED = ("version", "applied_tx_ids")
@@ -94,8 +94,8 @@ class TreeCopier:
         self.out: dict[str, tuple[str, dict]] = {}
         self.id_map: dict[str, str] = {}
         self.count = 0
-        # 복사한 행 수: 행의 만든 시각은 now + 순번(고유 ID 번호가 원본 순서를 따른다)
-        self._row_seq = 0
+        # 복사한 행(순번 순). 행의 만든 시각은 finish가 now - (개수 - 1 - 순번)으로 매긴다(고유 ID 번호가 원본 순서를 따르고 미래 시각이 없다)
+        self._row_keys: list[str] = []
         self._stored: dict[str, bool] = {}
         # (원본 블록, 복사본 ID, 부모 ID, 부모 테이블, 덧붙일 필드)
         self._queue: deque[tuple[dict, str, str, str, dict]] = deque()
@@ -151,8 +151,7 @@ class TreeCopier:
         v.update(deepcopy(extra))
         created = self.now
         if parent_table == "collection":
-            created += self._row_seq
-            self._row_seq += 1
+            self._row_keys.append(f"block:{nid}")
         v.update({
             "id": nid, "parent_id": parent_id, "parent_table": parent_table, "space_id": self.space_id, "alive": True,
             "copied_from": b["id"], "created_time": created, "created_by_id": self.user_id, "created_by_table": "lit_user",
@@ -191,7 +190,7 @@ class TreeCopier:
 
     async def _database(self, b: dict, v: dict) -> None:
         """데이터베이스 블록 `b`의 복사본 `v`에 새 데이터 소스와 보기를 만든다."""
-        from app.databases.common import owned_collections_of
+        from app.databases.common import owned_collections_of  # 순환 import: databases.copy → databases.common → records.apply → databases.copy
 
         readable = await self._role(b["id"]) != "none"
         owned = await owned_collections_of(self.lookup, b) if readable else []
@@ -252,6 +251,10 @@ class TreeCopier:
     def finish(self) -> dict[str, tuple[str, dict]]:
         """복사본끼리의 참조를 새 ID로 바꾸고 저장할 복사본 레코드들을 돌려준다."""
         copied = set(self.id_map.values())
+        n = len(self._row_keys)
+        for i, key in enumerate(self._row_keys):
+            rec = self.out[key][1]
+            rec["created_time"] = rec["last_edited_time"] = self.now - (n - 1 - i)
 
         def swap(m: re.Match) -> str:
             n = self.id_map.get(m.group(1))
@@ -285,7 +288,7 @@ async def copy_marked_sources(lookup: Lookup, user_id: str, changed: "dict[str, 
     """화면이 복제한 데이터 소스(`nc_copy` 표시)에 원본의 행·템플릿을 같은 쓰기로 더한다(원본 onBeforePersist).
     `changed`를 제자리에서 고친다. 한 호출에서 복사하는 블록은 모든 데이터 소스를 합쳐 `MAX_COPY_BLOCKS`개까지,
     넘으면 TransactionError(413)(원본은 데이터 소스마다 따로 셌다)."""
-    from app.records.apply import Change, TransactionError
+    from app.records.apply import Change, TransactionError  # 순환 import: databases.copy → records.apply
 
     db = lookup.db
     marked = [ch for ch in changed.values() if ch.table == "collection" and "nc_copy" in ch.record]

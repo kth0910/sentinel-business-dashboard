@@ -230,7 +230,7 @@ async def effective_role(lookup: Lookup, block_id: str, user_id: str | None) -> 
             continue
         break
     # 데이터베이스 규칙(행 단위 규칙, 내용 편집 가능, 만들기만 가능)은 반복문이 정한 역할을 올리기만 한다
-    from app.databases.access import database_role_extension
+    from app.databases.access import database_role_extension  # 순환 import: records.permissions → databases.access
 
     return await database_role_extension(lookup, block_id, user_id, role)
 
@@ -243,7 +243,7 @@ async def _discussion_role(lookup: Lookup, d: dict, user_id: str | None) -> str:
     """토론의 역할: 붙은 블록의 역할. 데이터베이스 속성 값에 달린 토론은 그 값을 볼 수 없는 사람에게 none."""
     role = await _block_role(lookup, d.get("parent_id"), user_id)
     if role != "none" and d.get("property_id"):
-        from app.databases.propaccess import property_thread_visible
+        from app.databases.propaccess import property_thread_visible  # 순환 import: records.permissions → databases.propaccess
 
         if not await property_thread_visible(lookup, d, user_id):
             return "none"
@@ -259,7 +259,7 @@ async def record_role(lookup: Lookup, table: str, rec: dict | None, user_id: str
             return await _block_role(lookup, rec.get("id"), user_id)
         case "collection":
             # 데이터베이스 블록의 역할, 블록은 못 열어도 열 수 있는 행이 있으면 reader
-            from app.databases.access import collection_role
+            from app.databases.access import collection_role  # 순환 import: records.permissions → databases.access
 
             return await collection_role(lookup, rec, user_id)
         case "collection_view":

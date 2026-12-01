@@ -9,6 +9,8 @@ from typing import Any
 from app.records.permissions import max_role, role_at_least
 
 DATABASE_BLOCK_TYPES = frozenset({"collection_view", "collection_view_page"})
+UNTITLED = "제목 없음"
+DEFAULT_TIME_ZONE = "Asia/Seoul"
 
 # 속성 권한의 역할 순위(원본 propertyAccess.ts RANK). schema_only가 reader보다 낮다.
 PROPERTY_RANK: dict[str, float] = {

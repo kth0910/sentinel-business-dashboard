@@ -97,7 +97,7 @@ def _with_props(rec: dict, props: dict) -> None:
 
 async def apply_row_defaults(db: AsyncSession, user_id: str, changed: "dict[str, Change]") -> None:
     """저장 직전에 `changed`를 제자리에서 고쳐 서버가 정하는 행 값을 채운다(번호·만든 사람 기본값·지운 속성 값 정리)."""
-    from app.records.apply import Change
+    from app.records.apply import Change  # 순환 import: databases.rowdefaults → records.apply
 
     cols: dict[str, dict | None] = {}
 

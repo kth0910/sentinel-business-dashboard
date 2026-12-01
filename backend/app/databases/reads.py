@@ -12,7 +12,7 @@ from app.databases.access import collection_role
 from app.databases.common import owned_collections_of, require_user, rows_of
 from app.databases.rowdefaults import row_by_unique_id
 from app.databases.propaccess import row_value_role
-from app.databases.rules import can_see_property_values, row_people
+from app.databases.rules import DEFAULT_TIME_ZONE, UNTITLED, can_see_property_values, row_people
 from app.records.permissions import Lookup, effective_role, is_space_member
 from app.records.recordmap import RecordMapBuilder
 from app.records.richtext import to_plain_text
@@ -20,12 +20,10 @@ from app.records.store import records, records_in_space
 from app.rpc.errors import NotFoundError
 from app.rpc.registry import RpcContext, rpc
 
-UNTITLED = "제목 없음"
 TASKS_COLLECTION_URI = "litpage://tasks_collection"
 TASK_ASSIGN_ROLE = "litpage://tasks/assign_property"
 TASK_STATUS_ROLE = "litpage://tasks/status_property"
 TASK_DUE_ROLE = "litpage://tasks/due_date_property"
-DEFAULT_TIME_ZONE = "Asia/Seoul"
 MAX_TASK_DATABASES = 10
 MAX_UID_CANDIDATES = 2000
 MAX_SEARCH_CANDIDATES = 2000  # searchDataSources가 한 요청에서 역할을 계산하는 데이터베이스 블록 수

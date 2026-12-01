@@ -7,14 +7,14 @@ from typing import Any
 
 from app.databases.budget import spend_copy_budget
 from app.databases.common import apply_as_user, record_map_of, require_user
-from app.databases.copy import DATABASE_BLOCK_TYPES, CopyTooLarge, TreeCopier
+from app.databases.copy import CopyTooLarge, TreeCopier
+from app.databases.rules import DATABASE_BLOCK_TYPES, UNTITLED
 from app.records.permissions import Lookup, effective_role, is_space_member, role_at_least
 from app.records.richtext import to_plain_text
 from app.records.seed import space_view_of
 from app.rpc.errors import NotFoundError, PayloadTooLargeError, PermissionDenied, ValidationError
 from app.rpc.registry import RpcContext, rpc
 
-UNTITLED = "제목 없음"
 TOO_LARGE = "너무 커서 복제할 수 없습니다."
 PAGE_TYPES = ("page", "collection_view_page")
 
