@@ -62,6 +62,8 @@ class Hub:
         self._pending: asyncio.Queue | None = None
         self._worker: asyncio.Task | None = None
         self._loop: asyncio.AbstractEventLoop | None = None
+        # 권한에 영향을 줄 수 있는 변경이 방송됐고 접속자 재확인이 아직 안 됐다(재확인은 대기열이 빌 때 한 번으로 합친다)
+        self._presence_dirty = False
 
     async def _writer(self, client: Client) -> None:
         """클라이언트 하나의 전송 전담 태스크: 순서대로 보내고, 느려도 방송 전담 태스크를 붙잡지 않는다."""
@@ -196,6 +198,11 @@ class Hub:
             changes, origin_client_id = await pending.get()
             try:
                 await self._deliver(changes, origin_client_id)
+                if self._presence_dirty and pending.empty():
+                    # 놓치지 않고 합치기만: 확인하는 동안 들어온 방송은 대기열에 남아 있다가 dirty를 다시 세운다.
+                    # task_done 전에 하므로 drain()이 재확인까지 기다린다.
+                    self._presence_dirty = False
+                    await self._recheck_pages()
             except Exception:
                 logger.exception("실시간 방송 처리에 실패했습니다")
             finally:
@@ -227,10 +234,10 @@ class Hub:
                 continue
             if visible:
                 await self._send(c, {"type": "records", "origin": origin_client_id, "records": visible})
-        # 레코드를 먼저 보낸 뒤 확인한다: 보낸 레코드는 access.records가 이미 역할로 걸렀으므로 순서는 안전에 영향이 없고,
-        # 접속자 목록 갱신은 변경 반영 뒤에 가는 편이 자연스럽다.
+        # 접속자 재확인은 레코드를 보낸 뒤, 대기열이 빌 때 한 번 한다(워커 참고). 보낸 레코드는 access.records가 이미
+        # 역할로 걸렀으므로 순서는 안전에 영향이 없다.
         if any(ch.table in PERMISSION_TABLES for ch in changes):
-            await self._recheck_pages()
+            self._presence_dirty = True
 
     async def _recheck_pages(self) -> None:
         """페이지를 연 접속자가 아직 그 페이지를 열 수 있는지 다시 확인하고, 잃었으면 접속자에서 뺀다."""
@@ -239,15 +246,16 @@ class Hub:
         for c in list(self.clients):
             if not c.open or not c.page:
                 continue
-            key = (c.user_id, c.page)
+            page = c.page  # await 동안 presence 메시지로 페이지가 바뀔 수 있으니 확인한 페이지를 기억해 둔다
+            key = (c.user_id, page)
             if key not in checked:
                 try:
-                    checked[key] = await self.access.page(c.page, c.user_id)
+                    checked[key] = await self.access.page(page, c.user_id)
                 except Exception:
                     logger.exception("접속자 접근 재확인에 실패했습니다(user=%s)", c.user_id)
                     checked[key] = True  # 확인하지 못하면 그대로 둔다
-            if not checked[key]:
-                lost.add(c.page)
+            if not checked[key] and c.page == page:
+                lost.add(page)
                 c.page = None
                 c.presence = None
         for page_id in lost:

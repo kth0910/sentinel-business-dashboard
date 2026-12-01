@@ -382,3 +382,41 @@ async def test_presence_not_rechecked_for_unrelated_tables():
     await hub.broadcast([block("b1"), block("b2")], None)
     await hub.drain()
     assert access.page_calls == [("p1", "u1")]
+
+
+async def test_recheck_does_not_evict_from_new_page_after_move():
+    gate = asyncio.Event()
+
+    class SlowAccess(FakeAccess):
+        async def page(self, page_id, user_id):
+            self.page_calls.append((page_id, user_id))
+            if page_id == "p1":
+                await gate.wait()  # 확인하는 동안 클라이언트가 p2로 옮긴다
+                return False
+            return True
+
+    hub = Hub(SlowAccess())
+    _, cl = await join(hub, "u1")
+    cl.page = "p1"
+    await hub.broadcast([block("p1")], None)
+    await until(lambda: ("p1", "u1") in hub.access.page_calls)
+    cl.page = "p2"
+    gate.set()
+    await hub.drain()
+    assert cl.page == "p2"
+
+
+async def test_consecutive_broadcasts_coalesce_recheck_but_still_evict():
+    access = FakeAccess(pages={"u1": {"p1"}})
+    hub = Hub(access)
+    _, cl = await join(hub, "u1")
+    await hub.handle(cl, json.dumps({"type": "presence", "pageId": "p1", "data": {}}))
+    await hub.drain()
+    access.page_calls.clear()
+    n = 10
+    access.pages["u1"] = set()
+    for i in range(n):
+        await hub.broadcast([block(f"b{i}")], None)
+    await hub.drain()
+    assert 1 <= len(access.page_calls) < n
+    assert cl.page is None
