@@ -1,3 +1,5 @@
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Annotated
 
@@ -26,7 +28,8 @@ import app.notifications.requests  # noqa: F401  (팀스페이스 참여 요청 
 import app.databases.templates  # noqa: F401  (데이터베이스 템플릿 적용 RPC 등록)
 from app.auth.providers import get_auth_provider
 from app.config import get_settings
-from app.db import get_db
+from app.db import SessionLocal, get_db
+from app.notifications.scheduler import Scheduler
 from app.realtime.endpoint import hub
 from app.realtime.endpoint import router as ws_router
 from app.records.apply import on_commit
@@ -35,8 +38,19 @@ from app.rpc.router import router as rpc_router
 _hooked = False
 
 
+@asynccontextmanager
+async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
+    # 예약 작업 실행기(리마인더 등). 테스트의 ASGITransport는 수명 주기를 돌리지 않아 켜지지 않는다.
+    scheduler = Scheduler(SessionLocal)
+    scheduler.start()
+    try:
+        yield
+    finally:
+        await scheduler.stop()
+
+
 def create_app() -> FastAPI:
-    app = FastAPI(title="CoolNotion!")
+    app = FastAPI(title="CoolNotion!", lifespan=lifespan)
     app.state.auth_provider = get_auth_provider(get_settings())
 
     @app.get("/api/health")
