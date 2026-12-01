@@ -209,15 +209,11 @@ async def duplicate_database_rows(ctx: RpcContext, body: dict[str, Any]) -> dict
         v = await lookup.get("collection_view", vid)
         if not v or not v.get("page_sort") or not can_edit_database_content(await effective_role(lookup, v.get("parent_id"), uid)):
             continue
-        order = list(v["page_sort"])
-        changed = False
-        for old_id in to_copy:
-            if old_id in order:
-                order.insert(order.index(old_id) + 1, id_map[old_id])
-                changed = True
-        if changed:
-            ops.append({"pointer": _pointer("collection_view", v["id"], space_id), "path": ["page_sort"],
-                        "command": "set", "args": order})
+        # 보기마다 복사본을 원본 바로 뒤에 넣는 연산(목록 전체를 쓰지 않으므로 그 사이 다른 사람의 변경이 남는다)
+        order = v["page_sort"]
+        ops.extend({"pointer": _pointer("collection_view", v["id"], space_id), "path": ["page_sort"],
+                    "command": "listAfter", "args": {"id": id_map[old_id], "after": old_id}}
+                   for old_id in to_copy if old_id in order)
     changes = await apply_as_user(ctx, uid, space_id, ops)
     return {"rowIds": [id_map[r["id"]] for r in roots], "recordMap": await record_map_of(ctx.db, uid, changes)}
 

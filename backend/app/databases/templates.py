@@ -154,12 +154,13 @@ async def template_of_row(lookup: Lookup, row: dict, tpl_id: str, user_id: str) 
 
 
 async def _filled_properties(lookup: Lookup, row: dict, tpl: dict, user_id: str, override: bool, variables: dict) -> dict:
-    """원본 templateOps의 속성 채우기: 비어 있는 값은 템플릿 값으로(`override`면 템플릿 값이 비어 있지 않을 때 덮기).
+    """바뀌는 속성만 {속성 ID: 값}으로 돌려준다(적용은 속성마다 `set`이라 그 사이 다른 사람이 바꾼 다른 속성은 덮지 않는다).
+    원본 templateOps의 속성 채우기: 비어 있는 값은 템플릿 값으로(`override`면 템플릿 값이 비어 있지 않을 때 덮기).
     템플릿에서 볼 수 없는 값(가린 값·고아 값)은 가져오지 않고, 행에서 편집할 수 없는 속성은 그대로 둔다."""
     shown = await redact_database_record(lookup, "block", tpl, user_id)
     tpl_props = instantiate_properties(shown.get("properties") if isinstance(shown.get("properties"), dict) else {}, **variables)
     current = row.get("properties") if isinstance(row.get("properties"), dict) else {}
-    props = dict(current)
+    props: dict = {}
     for k, v in tpl_props.items():
         cur = current.get(k)
         if not (_empty(cur) or (override and not _empty(v))):
@@ -215,17 +216,17 @@ async def template_ops(lookup: Lookup, row: dict, tpl: dict, user_id: str, *, ov
         return {"table": table, "id": id_, "spaceId": space_id}
 
     ops = [{"pointer": pointer(t, r["id"]), "path": [], "command": "set", "args": r} for t, r in records]
-    ops.append({"pointer": pointer("block", rid), "path": ["properties"], "command": "set",
-                "args": await _filled_properties(lookup, row, tpl, user_id, override, variables)})
+    for k, v in (await _filled_properties(lookup, row, tpl, user_id, override, variables)).items():
+        ops.append({"pointer": pointer("block", rid), "path": ["properties", k], "command": "set", "args": v})
     tpl_fmt = tpl.get("format") if isinstance(tpl.get("format"), dict) else {}
     fmt = {k: tpl_fmt[k] for k in _FORMAT_KEYS if k in tpl_fmt}
     if fmt:
         row_fmt = row.get("format") if isinstance(row.get("format"), dict) else {}
         keep = {} if override else {k: v for k, v in row_fmt.items() if k in fmt}
         ops.append({"pointer": pointer("block", rid), "path": ["format"], "command": "update", "args": {**fmt, **keep}})
-    if content:
-        existing = row.get("content") if isinstance(row.get("content"), list) else []
-        ops.append({"pointer": pointer("block", rid), "path": ["content"], "command": "set", "args": [*existing, *content]})
+    # 본문은 지금 목록 끝에 하나씩 붙인다(통째로 쓰면 그 사이 다른 사람이 붙인 블록을 덮는다)
+    ops.extend({"pointer": pointer("block", rid), "path": ["content"], "command": "listAfter", "args": {"id": c}}
+               for c in content)
     ops.append({"pointer": pointer("block", rid), "path": [], "command": "update", "args": {
         "last_edited_time": now, "last_edited_by_id": user_id, "last_edited_by_table": "lit_user", "copied_from": tpl["id"],
     }})

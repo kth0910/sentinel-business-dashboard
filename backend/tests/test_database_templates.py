@@ -320,3 +320,27 @@ async def test_template_too_large(client, db, dbws, monkeypatch):
     assert res.status_code == 413 and "템플릿이 너무 커서 적용할 수 없습니다." in res.text
     row = await get_record(db, "block", r)
     assert not row.get("content") and "copied_from" not in row
+
+
+async def test_template_keeps_concurrent_property_edit(client, db, dbws, monkeypatch):
+    """연산을 만든 뒤 적용 전에 다른 사용자가 같은 행의 다른 속성·다른 자식을 바꿔도 그 변경이 남는다."""
+    w = dbws
+    d, t, r, *_ = await _template_db(client, db, w)
+    await as_user(client, "kim@example.com")
+    extra = new_id()
+    real_apply = templates_module.apply_as_user
+
+    async def interleaved(ctx, uid, space_id, ops):
+        row = await get_record(db, "block", r)
+        row["properties"]["memo"] = text("동시 편집")
+        row["content"] = [*(row.get("content") or []), extra]
+        await set_fields(db, "block", r, properties=row["properties"], content=row["content"])
+        return await real_apply(ctx, uid, space_id, ops)
+
+    monkeypatch.setattr(templates_module, "apply_as_user", interleaved)
+    res = await call(client, "applyDatabaseTemplate", {"rowId": r, "templateId": t})
+    assert res.status_code == 200, res.text
+    row = await get_record(db, "block", r)
+    assert row["properties"]["memo"] == text("동시 편집")
+    assert row["properties"]["status"] == [["진행"]]
+    assert row["content"][0] == extra and len(row["content"]) == 3

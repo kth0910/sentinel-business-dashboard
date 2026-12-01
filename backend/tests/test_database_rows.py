@@ -314,3 +314,26 @@ async def test_duplicate_rows_body_follows_tree_copy_rules(client, db, dbws):
     # 복제한 사람이 복사본 하위 페이지를 볼 수 있다
     loaded = (await call(client, "loadPage", {"pageId": page_copy["id"]})).json()
     assert page_copy["id"] in loaded["recordMap"]["block"]
+
+
+async def test_duplicate_rows_keeps_concurrent_page_sort_edit(client, db, dbws, monkeypatch):
+    """복제 중에 다른 사용자가 보기의 page_sort에 행을 끼워 넣어도 그 변경이 남고 복사본은 원본 바로 뒤에 놓인다."""
+    w = dbws
+    d = await create_database(client, w["space"], w["private"], rows=[{"title": "A"}, {"title": "B"}])
+    r1, r2 = d["rows"]
+    await set_fields(db, "collection_view", d["view"], page_sort=[r1, r2])
+    await _share(db, d["block"], w["u2"])
+    await as_user(client, "kim@example.com")
+    real_apply = rows_module.apply_as_user
+    other = new_id()
+
+    async def interleaved(ctx, uid, space_id, ops):
+        await set_fields(db, "collection_view", d["view"], page_sort=[r1, r2, other])
+        return await real_apply(ctx, uid, space_id, ops)
+
+    monkeypatch.setattr(rows_module, "apply_as_user", interleaved)
+    res = await call(client, "duplicateDatabaseRows", {"rowIds": [r1]})
+    assert res.status_code == 200, res.text
+    new_id_ = res.json()["rowIds"][0]
+    view = await get_record(db, "collection_view", d["view"])
+    assert view["page_sort"] == [r1, new_id_, r2, other]
