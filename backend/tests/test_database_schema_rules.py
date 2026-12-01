@@ -534,3 +534,59 @@ async def test_restricted_database_block_move_needs_full_access(client, db, dbws
     await as_user(client, "hong@example.com")
     res = await _apply(client, *_move_under(w, d["block"], w["team_home"]))
     assert res.status_code == 200, res.text
+
+
+async def test_type_swap_move_in_one_call_refused(client, db, dbws):
+    """한 호출에서 type을 page로 바꿔 옮기고 되돌려도, 규칙 있는 데이터베이스 블록은 전체 권한 없이 못 옮긴다."""
+    w, sp = dbws, dbws["space"]
+    d = await _db(client, db, w, schema=_HIDDEN, rows=1)
+    await as_user(client, "kim@example.com")
+    mine = await _own_page(client, w)
+    res = await _apply(
+        client,
+        op("block", d["block"], [], "update", {"type": "page"}, space_id=sp),
+        *_move_under(w, d["block"], mine),
+        op("block", d["block"], [], "update", {"type": "collection_view"}, space_id=sp),
+    )
+    assert res.status_code == 403, res.text
+    stored = await get_record(db, "block", d["block"])
+    assert stored["parent_id"] == w["private"] and stored["type"] == "collection_view"
+
+
+async def test_type_swap_move_across_calls_refused(client, db, dbws):
+    """같은 우회를 세 번의 호출로 해도 첫 호출(type 변경)부터 막힌다."""
+    w, sp = dbws, dbws["space"]
+    d = await _db(client, db, w, schema=_HIDDEN, rows=1)
+    await as_user(client, "kim@example.com")
+    mine = await _own_page(client, w)
+    res = await _apply(client, op("block", d["block"], [], "update", {"type": "page"}, space_id=sp))
+    assert res.status_code == 403, res.text
+    assert (await get_record(db, "block", d["block"]))["type"] == "collection_view"
+    res = await _apply(client, *_move_under(w, d["block"], mine))
+    assert res.status_code == 403, res.text
+    assert (await get_record(db, "block", d["block"]))["parent_id"] == w["private"]
+
+
+async def test_type_change_without_rules_allowed(client, db, dbws):
+    """규칙·제한 속성이 없는 데이터베이스 블록은 type을 바꿀 수 있다(지금 동작 유지)."""
+    w, sp = dbws, dbws["space"]
+    plain = await _db(client, db, w, schema={"title": {"name": "이름", "type": "title"}}, rows=1)
+    await as_user(client, "kim@example.com")
+    res = await _apply(client, op("block", plain["block"], [], "update", {"type": "page"}, space_id=sp))
+    assert res.status_code == 200, res.text
+    assert (await get_record(db, "block", plain["block"]))["type"] == "page"
+
+
+async def test_editor_can_move_guarded_block(client, db, dbws):
+    """전체 권한자는 규칙 있는 데이터베이스 블록의 type 변경과 이동을 할 수 있다."""
+    w, sp = dbws, dbws["space"]
+    d = await _db(client, db, w, schema=_HIDDEN, rows=1)
+    res = await _apply(
+        client,
+        op("block", d["block"], [], "update", {"type": "page"}, space_id=sp),
+        *_move_under(w, d["block"], w["team_home"]),
+        op("block", d["block"], [], "update", {"type": "collection_view"}, space_id=sp),
+    )
+    assert res.status_code == 200, res.text
+    stored = await get_record(db, "block", d["block"])
+    assert stored["parent_id"] == w["team_home"] and stored["type"] == "collection_view"

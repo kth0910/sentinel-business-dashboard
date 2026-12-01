@@ -165,7 +165,9 @@ async def database_update_decision(g: "TxGuard", table: str, before: dict, after
         problem = await leaving_row_problem(g, before)
         if problem:
             return problem
-    if table == "block" and is_database_block(before) and moving:
+    # 타입과 상관없이 모든 블록 이동에 적용한다(type을 잠깐 page로 바꿨다 되돌리는 우회를 막는다). type을 바꾸는
+    # 수정도, 규칙·제한 속성이 있는 데이터 소스를 호스트하면 같은 검사를 거친다
+    if table == "block" and (moving or "type" in keys):
         problem = await database_block_move_problem(g, before)
         if problem:
             return problem
