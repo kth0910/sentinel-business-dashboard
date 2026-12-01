@@ -19,6 +19,7 @@ import app.databases.reads  # noqa: F401  (데이터베이스 읽기 RPC 등록)
 import app.databases.rows  # noqa: F401  (데이터베이스 행 복제·CSV 가져오기 RPC 등록)
 import app.databases.duplicate  # noqa: F401  (블록·데이터베이스 복제 RPC 등록)
 import app.databases.templates  # noqa: F401  (데이터베이스 템플릿 적용 RPC 등록)
+import app.search.quickfind  # noqa: F401  (빠른 찾기 검색 RPC 등록)
 from app.auth.providers import get_auth_provider
 from app.config import get_settings
 from app.db import get_db

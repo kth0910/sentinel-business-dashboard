@@ -439,13 +439,6 @@ async def get_passkeys(ctx: RpcContext, body: dict[str, Any]) -> dict[str, Any]:
     return {"passkeys": []}
 
 
-@rpc("searchWorkspace")
-async def search_workspace(ctx: RpcContext, body: dict[str, Any]) -> dict[str, Any]:
-    # 실제 검색은 다음 계획에서 만든다
-    _require_user(ctx)
-    return {"results": [], "total": 0, "recordMap": {"__version__": 3}}
-
-
 @rpc("getAutomations")
 async def get_automations(ctx: RpcContext, body: dict[str, Any]) -> dict[str, Any]:
     # 자동화는 자동화 계획에서 실제로 구현한다(화면이 열자마자 부르므로 응답 모양만 맞춘다)

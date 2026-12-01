@@ -4,20 +4,22 @@ from types import SimpleNamespace
 
 from sqlalchemy import event, select
 
-from app.records.store import new_id, search_index
+from app.records.store import new_id, now_ms, search_index
 from tests.test_apply_changes import apply, op, tx
 
 
 async def make_page(
     client, space_id: str, parent_id: str, title: str, *texts: str, parent_table: str = "block", kind: str = "text",
 ) -> dict:
-    """applyChanges 한 번으로 페이지 하나와 그 아래 `kind` 블록들을 만든다. {"page": ID, "blocks": [ID...]}"""
+    """applyChanges 한 번으로 페이지 하나와 그 아래 `kind` 블록들을 만든다(화면처럼 만든 시각을 넣는다).
+    {"page": ID, "blocks": [ID...]}"""
     pid = new_id()
+    now = now_ms()
     kids = [new_id() for _ in texts]
     ops = [
         op("block", pid, [], "set", {
             "id": pid, "type": "page", "properties": {"title": [[title]]}, "parent_id": parent_id,
-            "parent_table": parent_table, "alive": True, "space_id": space_id,
+            "parent_table": parent_table, "alive": True, "space_id": space_id, "created_time": now, "last_edited_time": now,
         }, space_id=space_id),
     ]
     if parent_table == "block":

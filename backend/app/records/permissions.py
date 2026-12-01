@@ -73,7 +73,7 @@ def _team_access_type(team: dict | None) -> str:
     return t if t in ("closed", "private") else "open"
 
 
-def _team_membership(team: dict | None, user_id: str | None) -> dict | None:
+def team_membership(team: dict | None, user_id: str | None) -> dict | None:
     if not user_id or not team or not isinstance(team.get("membership"), list):
         return None
     for m in team["membership"]:
@@ -86,7 +86,7 @@ def team_visible_to(team: dict | None, space: dict | None, user_id: str | None) 
     """사람이 이 팀을 볼 수 있는가(원본 teamVisibleTo, 제한 멤버 줄은 뺀다). private 팀은 팀 멤버와 관리자만."""
     if not team or not user_id or team.get("alive") is False or not is_space_member(space, user_id):
         return False
-    if _team_membership(team, user_id):
+    if team_membership(team, user_id):
         return True
     return _team_access_type(team) != "private" or is_space_admin(space, user_id)
 
@@ -100,7 +100,7 @@ def team_page_role(team: dict | None, user_id: str | None, space_member: bool) -
     if not team or not user_id:
         return "none"
     settings = team.get("settings") if isinstance(team.get("settings"), dict) else {}
-    m = _team_membership(team, user_id)
+    m = team_membership(team, user_id)
     if m:
         if m.get("role") == "owner":
             return "editor"
@@ -175,7 +175,7 @@ async def _roles_from(lookup: Lookup, perms: Any, user_id: str, member: bool) ->
             role, explicit = max_role(role, p.get("role")), True
         elif kind == "team_permission" and member and p.get("team_id"):
             # 팀 멤버에게 준 권한(팀 상속을 끊은 페이지에 기록된다)
-            if _team_membership(await lookup.team(p["team_id"]), user_id):
+            if team_membership(await lookup.team(p["team_id"]), user_id):
                 role, explicit = max_role(role, p.get("role")), True
         elif kind == "space_permission" and member:
             # "<워크스페이스>의 모든 사람"
@@ -280,7 +280,7 @@ async def record_role(lookup: Lookup, table: str, rec: dict | None, user_id: str
             if not user_id or not is_space_member(sp, user_id):
                 return "none"
             admin = is_space_admin(sp, user_id)
-            m = _team_membership(rec, user_id)
+            m = team_membership(rec, user_id)
             # private 팀은 팀 밖 공간 멤버에게 보이지 않는다
             settings = rec.get("settings") if isinstance(rec.get("settings"), dict) else {}
             if settings.get("type") == "private" and not m and not admin:
