@@ -814,7 +814,8 @@ function GroupNameBody({ initial, create, close, onDone }: { initial: string; cr
 
 // ---------------------------------------------------------------------------------------------- add members
 
-const EMAIL_RE = /^[^@\s,;]+@[^@\s,;]+\.[^@\s,;]+$/;
+// One invitee: a company id (letters, digits, . _ -) or an e-mail; the server looks the person up either way.
+const INVITEE_RE = /^(?:[a-z0-9._-]{1,64}|[^@\s,;]+@[^@\s,;]+\.[^@\s,;]+)$/;
 
 function openAddMembers(space: SpaceRecord, admin: boolean, owner = false) {
   openSubDialog((close) => <AddMembersBody space={space} admin={admin} owner={owner} close={close} />);
@@ -845,14 +846,14 @@ function AddMembersBody({ space, admin, owner, close }: { space: SpaceRecord; ad
   }, [emails.join(',')]); // eslint-disable-line react-hooks/exhaustive-deps
   const commitDraft = (text = draft) => {
     const parts = text.split(/[\s,;]+/).map((s) => s.trim().toLowerCase()).filter(Boolean);
-    const good = parts.filter((p) => EMAIL_RE.test(p));
+    const good = parts.filter((p) => INVITEE_RE.test(p));
     if (good.length) setEmails((list) => [...new Set([...list, ...good])]);
-    setDraft(parts.filter((p) => !EMAIL_RE.test(p)).join(' '));
+    setDraft(parts.filter((p) => !INVITEE_RE.test(p)).join(' '));
   };
   const submit = async () => {
-    const all = [...new Set([...emails, ...draft.split(/[\s,;]+/).map((s) => s.trim().toLowerCase()).filter((s) => EMAIL_RE.test(s))])];
+    const all = [...new Set([...emails, ...draft.split(/[\s,;]+/).map((s) => s.trim().toLowerCase()).filter((s) => INVITEE_RE.test(s))])];
     if (!all.length) {
-      setErr(t('lp.settings.enter_at_least_one_valid_email', 'Enter at least one valid email address.'));
+      setErr('아이디나 이메일을 하나 이상 입력해 주세요.');
       return;
     }
     setBusy(true);
@@ -889,8 +890,8 @@ function AddMembersBody({ space, admin, owner, close }: { space: SpaceRecord; ad
         })}
         <input
           autoFocus
-          aria-label={t('lp.settings.search_by_name_or_email', 'Find by name or email')}
-          placeholder={emails.length ? '' : t('lp.settings.email_comma_separated', 'Email, comma separated')}
+          aria-label="아이디나 이메일로 찾기"
+          placeholder={emails.length ? '' : '아이디 또는 이메일, 쉼표로 구분'}
           value={draft}
           onChange={(e) => {
             const v = e.target.value;

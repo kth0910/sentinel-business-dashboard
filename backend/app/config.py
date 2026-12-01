@@ -21,8 +21,8 @@ class Settings(BaseSettings):
     sample_user_password: str | None = None
     # 사내 업무관리시스템 로그인 주소(폼 전송: loginRedirect, id, password).
     company_login_url: str = "https://work.coolcheck.co.kr/sentimgr/login"
-    # 사내 아이디 뒤에 붙일 메일 도메인(예: 아이디 name → name@<도메인>). company 공급자에서는 반드시 설정한다.
-    company_email_domain: str | None = None
+    # 사내 로그인 계정의 이메일 도메인. 계정 이메일은 자동으로 `<아이디 소문자>@<도메인>`이 된다(사용자가 바꾸지 않음).
+    company_email_domain: str = "coolcheck.co.kr"
     # 사내 로그인 서버 응답을 기다리는 최대 시간(초, 연결·읽기 각각).
     company_login_timeout: float = 5.0
     # 사내 로그인 요청 한 건 전체(빈 자리 기다리기 포함)에 쓰는 최대 시간(초).

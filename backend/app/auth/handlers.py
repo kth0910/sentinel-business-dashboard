@@ -41,7 +41,9 @@ async def sign_in_with_email(ctx: RpcContext, body: dict[str, Any]) -> dict[str,
         raise UnauthorizedError(SIGN_IN_FAILED)
 
     is_new = False
-    if provider.allows_provisioning and not identity.local_account:
+    if identity.user_id is not None:  # 로컬 비밀번호로 확인한 기존 계정
+        user = await ctx.db.get(User, identity.user_id)
+    elif provider.allows_provisioning:
         is_new = not await _user_exists(ctx, identity.email, provider.name, identity.external_id)
         try:
             user = await provision_external_user(
@@ -51,15 +53,15 @@ async def sign_in_with_email(ctx: RpcContext, body: dict[str, Any]) -> dict[str,
             raise UnauthorizedError(SIGN_IN_FAILED) from None
     else:
         user = await find_user_by_email(ctx.db, identity.email)
-        if user is None:
-            raise UnauthorizedError(SIGN_IN_FAILED)
+    if user is None:
+        raise UnauthorizedError(SIGN_IN_FAILED)
 
     token = await create_session(ctx.db, user.id)
     ctx.cookies.append(session_cookie(token, ctx.secure))
     return {"userId": user.id, "isNewUser": is_new}
 
 
-async def _user_exists(ctx: RpcContext, email: str, source: str, external_id: str | None) -> bool:
+async def _user_exists(ctx: RpcContext, email: str | None, source: str, external_id: str | None) -> bool:
     if await find_user_by_email(ctx.db, email) is not None:
         return True
     if external_id is None:
@@ -75,3 +77,4 @@ async def sign_out(ctx: RpcContext, body: dict[str, Any]) -> dict[str, Any]:
     await destroy_session(ctx.db, ctx.token)
     ctx.cookies.append(clear_session_cookie(ctx.secure))
     return {}
+

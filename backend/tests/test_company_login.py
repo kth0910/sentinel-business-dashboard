@@ -12,12 +12,11 @@ from app.auth.company import UNREACHABLE_MESSAGE, CompanyLoginProvider, login_re
 from app.auth.models import User
 from app.auth.providers import get_auth_provider
 from app.auth.throttle import RATE_LIMITED_MESSAGE, LoginThrottle
-from app.auth.users import create_user, find_user_by_email
+from app.auth.users import create_user, find_company_user
 from app.config import Settings
 from app.rpc.errors import RateLimitedError, ServiceUnavailableError
 
 LOGIN_URL = "https://company.invalid/sentimgr/login"
-DOMAIN = "corp.test"
 GOOD_PASSWORD = "fake-company-pw"
 LOCAL_PASSWORD = "local-test-pw"
 SIGN_IN_FAILED = "아이디 또는 비밀번호가 올바르지 않습니다."
@@ -60,7 +59,6 @@ class FakeCompany:
 def make_provider(fake, **kwargs) -> CompanyLoginProvider:
     return CompanyLoginProvider(
         login_url=LOGIN_URL,
-        email_domain=DOMAIN,
         local_login_emails=frozenset({"admin@example.com", "hong@example.com"}),
         timeout=1.0,
         transport=httpx.MockTransport(fake),
@@ -143,28 +141,29 @@ def test_login_rejected_only_for_error_redirect_to_login_page():
 def test_company_id_accepts_id_or_company_email():
     p = make_provider(FakeCompany())
     assert p.company_id(" name ") == "name"
-    assert p.company_id("name@corp.test") == "name"
-    assert p.company_id("Name@CORP.test") == "Name"
+    assert p.company_id("Na.me-1_x") == "Na.me-1_x"
+    assert p.company_id("name@coolcheck.co.kr") == "name"
+    assert p.company_id("Name@CoolCheck.CO.KR") == "Name"
     assert p.company_id("name@other.test") is None
     assert p.company_id("na me") is None
     assert p.company_id("") is None
+    assert p.company_id("a" * 65) is None
 
 
-def test_get_auth_provider_company_needs_domain():
+def test_get_auth_provider_company_uses_default_domain():
     base = {"database_url": "x", "test_database_url": "x", "auth_provider": "company"}
-    with pytest.raises(ValueError):
-        get_auth_provider(Settings(**base, company_email_domain=None))
-    with pytest.raises(ValueError):
-        get_auth_provider(Settings(**base, company_email_domain=""))
-    p = get_auth_provider(Settings(**base, company_email_domain="@Corp.Test", local_login_emails=" A@x.com , b@y.com "))
+    assert Settings.model_fields["company_email_domain"].default == "coolcheck.co.kr"
+    p = get_auth_provider(Settings(**base, local_login_emails=" A@x.com , b@y.com "))
     assert isinstance(p, CompanyLoginProvider)
-    assert p.email_domain == "corp.test"
+    assert p.email_domain == "coolcheck.co.kr"  # 따로 정하지 않아도 된다
     assert p.local_login_emails == frozenset({"a@x.com", "b@y.com"})
     assert p.login_url == Settings.model_fields["company_login_url"].default
+    assert get_auth_provider(Settings(**base, company_email_domain="@Corp.Test")).email_domain == "corp.test"
+    for bad in ("", "nodot", "a@b.c"):
+        with pytest.raises(ValueError):
+            get_auth_provider(Settings(**base, company_email_domain=bad))
     with pytest.raises(ValueError):
-        get_auth_provider(
-            Settings(**base, company_email_domain="corp.test", company_login_url="http://company.invalid/login")
-        )
+        get_auth_provider(Settings(**base, company_login_url="http://company.invalid/login"))
 
 
 def test_local_login_emails_default_depends_on_environment():
@@ -180,52 +179,62 @@ def test_local_login_emails_default_depends_on_environment():
 # ── 로그인 흐름 ─────────────────────────────────────────────────
 
 
-async def test_success_signs_into_existing_account(client, db, use_auth_provider):
-    # 관리자가 미리 발급한 로컬 출처 계정: 새 계정을 만들지 않고 같은 계정 ID로 들어간다(설계 0.2).
-    existing = await create_user(db, "lee@corp.test", "이순신", LOCAL_PASSWORD)
-    existing_id = existing.id
-    fake = FakeCompany({"lee": GOOD_PASSWORD})
-    use_auth_provider(make_provider(fake))
-    res = await sign_in(client, "lee", GOOD_PASSWORD)
-    assert res.status_code == 200 and res.json() == {"userId": existing_id, "isNewUser": False}
-    assert "lit_session=" in res.headers["set-cookie"]
-    assert fake.forms == [{"loginRedirect": [""], "id": ["lee"], "password": [GOOD_PASSWORD]}]
-    await db.refresh(existing)
-    assert existing.auth_source == "local" and existing.name == "이순신"
-    assert (await db.scalar(select(User).where(User.email == "lee@corp.test"))).id == existing_id
-    data = (await call(client, "loadAccountData")).json()
-    assert data["recordMap"]["lit_user"][existing_id]["value"]["value"]["email"] == "lee@corp.test"
-
-
-async def test_success_creates_account_once(client, db, use_auth_provider):
+async def test_success_creates_account_keyed_by_company_id(client, db, use_auth_provider):
     fake = FakeCompany({"Park": GOOD_PASSWORD})
     use_auth_provider(make_provider(fake))
     first = await sign_in(client, "Park", GOOD_PASSWORD)
     assert first.status_code == 200 and first.json()["isNewUser"] is True
-    assert fake.ids == ["Park"]  # 사내 아이디는 입력한 대소문자 그대로 보낸다
-    user = await find_user_by_email(db, "park@corp.test")
-    assert user.id == first.json()["userId"]
-    assert user.name == "Park" and user.auth_source == "company" and user.external_id == "park"
+    assert "lit_session=" in first.headers["set-cookie"]
+    assert fake.forms == [{"loginRedirect": [""], "id": ["Park"], "password": [GOOD_PASSWORD]}]  # 입력한 대소문자 그대로
+    uid = first.json()["userId"]
+    user = await find_company_user(db, "park")
+    assert user.id == uid
+    assert user.email == "park@coolcheck.co.kr" and user.name == "Park"  # 이메일은 자동, 이름은 처음에 아이디
+    assert user.auth_source == "company" and user.external_id == "park"
     assert user.password_hash is None and user.is_admin is False
     data = (await call(client, "loadAccountData")).json()
-    assert data["recordMap"]["user_root"][user.id]["value"]["value"]["space_views"] == []  # 워크스페이스에 넣지 않음
+    assert data["recordMap"]["lit_user"][uid]["value"]["value"]["email"] == "park@coolcheck.co.kr"
+    assert data["recordMap"]["user_root"][uid]["value"]["value"]["space_views"] == []  # 워크스페이스에 넣지 않음
 
     await call(client, "signOut")
-    again = await sign_in(client, "Park@corp.test", GOOD_PASSWORD)
-    assert again.json() == {"userId": user.id, "isNewUser": False}
+    again = await sign_in(client, "Park@coolcheck.co.kr", GOOD_PASSWORD)
+    assert again.json() == {"userId": uid, "isNewUser": False}
+    assert fake.ids == ["Park", "Park"]
     assert len((await db.scalars(select(User))).all()) == 1
 
 
-async def test_company_email_input_is_stripped_to_id(client, use_auth_provider):
+async def test_success_links_existing_account_with_company_email(client, db, use_auth_provider):
+    # 관리자가 미리 만든 로컬 계정 kim@coolcheck.co.kr: 같은 users.id로 사내 아이디 kim에 연결한다.
+    existing_id = (await create_user(db, "kim@coolcheck.co.kr", "김철수", LOCAL_PASSWORD)).id
+    fake = FakeCompany({"kim": GOOD_PASSWORD})
+    use_auth_provider(make_provider(fake))
+    res = await sign_in(client, "kim@CoolCheck.co.kr", GOOD_PASSWORD)
+    assert res.status_code == 200 and res.json() == {"userId": existing_id, "isNewUser": False}
+    user = await find_company_user(db, "kim")
+    assert user.id == existing_id and user.name == "김철수"
+    assert user.auth_source == "company" and user.external_id == "kim" and user.email == "kim@coolcheck.co.kr"
+    assert len((await db.scalars(select(User))).all()) == 1
+    await call(client, "signOut")
+    assert (await sign_in(client, "kim", GOOD_PASSWORD)).json() == {"userId": existing_id, "isNewUser": False}
+
+
+async def test_account_linked_to_other_company_id_is_refused(client, db, use_auth_provider):
+    # 이메일 kim@coolcheck.co.kr 계정이 이미 다른 사내 아이디(kim2)에 연결돼 있으면 kim으로는 들어가지 못한다.
+    await create_user(db, "kim@coolcheck.co.kr", "김철수", None, auth_source="company", external_id="kim2")
+    fake = FakeCompany({"kim": GOOD_PASSWORD})
+    use_auth_provider(make_provider(fake))
+    assert_refused(await sign_in(client, "kim", GOOD_PASSWORD))
+    assert await find_company_user(db, "kim") is None
+
+
+async def test_emails_other_than_test_accounts_are_refused(client, db, use_auth_provider):
     fake = FakeCompany({"choi": GOOD_PASSWORD})
     use_auth_provider(make_provider(fake))
-    res = await sign_in(client, "  choi@Corp.Test ", GOOD_PASSWORD)
-    assert res.status_code == 200
-    assert fake.ids == ["choi"]
+    assert_refused(await sign_in(client, "choi@other.test", GOOD_PASSWORD))
+    assert fake.forms == []
 
 
 async def test_company_failure_is_refused(client, db, use_auth_provider, caplog):
-    await create_user(db, "lee@corp.test", "이순신", LOCAL_PASSWORD)
     fake = FakeCompany({"lee": GOOD_PASSWORD})
     use_auth_provider(make_provider(fake))
     with caplog.at_level(logging.DEBUG):
@@ -233,10 +242,10 @@ async def test_company_failure_is_refused(client, db, use_auth_provider, caplog)
         assert_refused(await sign_in(client, "ghost", "wrong-pw"))
     assert fake.ids == ["lee", "ghost"]
     assert "wrong-pw" not in caplog.text
-    assert await find_user_by_email(db, "ghost@corp.test") is None
+    assert await find_company_user(db, "ghost") is None
 
 
-async def test_other_domain_and_bad_ids_never_reach_company(client, db, use_auth_provider):
+async def test_bad_ids_never_reach_company(client, db, use_auth_provider):
     fake = FakeCompany()
     use_auth_provider(make_provider(fake))
     for login in ("name@other.test", "na me", "a" * 65):
@@ -259,13 +268,13 @@ async def test_allowlisted_local_accounts_use_local_password(client, db, use_aut
 
 async def test_non_allowlisted_local_accounts_cannot_use_local_password(client, db, use_auth_provider):
     await create_user(db, "kim@example.com", "김철수", LOCAL_PASSWORD)
-    await create_user(db, "lee@corp.test", "이순신", LOCAL_PASSWORD)
+    await create_user(db, "lee@coolcheck.co.kr", "이순신", LOCAL_PASSWORD)
     fake = FakeCompany()
     use_auth_provider(make_provider(fake))
     assert_refused(await sign_in(client, "kim@example.com", LOCAL_PASSWORD))
-    # 회사 도메인 계정은 로컬 비밀번호가 있어도 사내 서버로만 확인한다.
+    # 회사 이메일 계정은 로컬 비밀번호가 있어도 사내 서버로만 확인한다.
     assert_refused(await sign_in(client, "lee", LOCAL_PASSWORD))
-    assert_refused(await sign_in(client, "lee@corp.test", LOCAL_PASSWORD))
+    assert_refused(await sign_in(client, "lee@coolcheck.co.kr", LOCAL_PASSWORD))
     assert fake.ids == ["lee", "lee"]
 
 
@@ -274,7 +283,6 @@ async def test_non_allowlisted_local_accounts_cannot_use_local_password(client, 
     [httpx.ConnectTimeout("timed out"), httpx.ReadTimeout("timed out"), httpx.ConnectError("refused")],
 )
 async def test_unreachable_company_server(client, db, use_auth_provider, caplog, error):
-    await create_user(db, "lee@corp.test", "이순신", LOCAL_PASSWORD)
     use_auth_provider(make_provider(FakeCompany(error=error)))
     with caplog.at_level(logging.DEBUG):
         res = await sign_in(client, "lee", LOCAL_PASSWORD)
@@ -386,11 +394,11 @@ async def test_failures_per_id_are_limited_before_company_call(client, use_auth_
     clock = Clock()
     fake = FakeCompany({"lee": GOOD_PASSWORD})
     use_auth_provider(make_provider(fake, throttle=LoginThrottle(clock=clock)))
-    for login in ("lee", "LEE", "lee@corp.test", "Lee@Corp.Test", "lee"):
+    for login in ("lee", "LEE", "lee@coolcheck.co.kr", "Lee@CoolCheck.co.kr", "lee"):
         assert_refused(await sign_in(client, login, "wrong-pw"))
     assert len(fake.forms) == 5
     assert_limited(await sign_in(client, "lee", GOOD_PASSWORD))  # 맞는 비밀번호여도 사내 서버에 보내지 않음
-    assert_limited(await sign_in(client, "lee@corp.test", "wrong-pw"))
+    assert_limited(await sign_in(client, "LEE", "wrong-pw"))
     assert len(fake.forms) == 5
     assert (await sign_in(client, "other", "wrong-pw")).status_code == 401  # 다른 아이디는 영향 없음
     clock.now += 15 * 60 + 1

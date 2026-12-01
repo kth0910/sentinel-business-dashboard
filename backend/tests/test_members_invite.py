@@ -35,7 +35,7 @@ async def test_invite_unregistered_email_creates_nothing(client, db, mws):
     lsn = await current_lsn(db)
     res = await _invite(client, mws, ["kim@example.com", "nobody@example.com"])
     assert res.status_code == 400
-    assert res.json()["message"] == "등록되지 않은 이메일입니다: nobody@example.com"
+    assert res.json()["message"] == "등록되지 않은 아이디 또는 이메일입니다: nobody@example.com"
     assert await db.scalar(select(func.count()).select_from(User)) == 4
     space = await get_record(db, "space", mws["space"])
     assert _role(space, mws["u2"]) is None
@@ -49,9 +49,14 @@ async def test_invite_email_is_case_insensitive(client, db, mws):
 
 
 async def test_invite_invalid_email_400(client, mws):
+    for bad in ("not-an-email@", "has space", "a,b"):
+        res = await _invite(client, mws, [bad])
+        assert res.status_code == 400
+        assert "올바른 아이디나 이메일 주소가 아닙니다" in res.json()["message"]
+    # 아이디 모양이지만 없는 계정
     res = await _invite(client, mws, ["not-an-email"])
     assert res.status_code == 400
-    assert "올바른 이메일 주소가 아닙니다" in res.json()["message"]
+    assert res.json()["message"] == "등록되지 않은 아이디 또는 이메일입니다: not-an-email"
 
 
 async def test_invite_requires_admin(client, db, mws):

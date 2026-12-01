@@ -65,7 +65,7 @@ async def test_request_unregistered_email_refused(client, db, mws):
     before = await db.scalar(select(func.count()).select_from(User))
     res = await _request(client, mws, ["nobody@example.com"])
     assert res.status_code == 400
-    assert "등록되지 않은 이메일입니다: nobody@example.com" in res.text
+    assert "등록되지 않은 아이디 또는 이메일입니다: nobody@example.com" in res.text
     space = await get_record(db, "space", mws["space"])
     assert not space["settings"].get("member_requests")
     assert await db.scalar(select(func.count()).select_from(User)) == before

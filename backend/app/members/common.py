@@ -1,11 +1,12 @@
 """멤버 관리 RPC가 함께 쓰는 도우미(원본 litpage-ref apps/server/src/api/modules/workspace.ts 주변)."""
-import re
 from typing import Any
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.auth.models import User
+from app.auth.users import COMPANY_ID_RE, EMAIL_RE, login_to_email
+from app.config import get_settings
 from app.records.permissions import WORKSPACE_ROLES, is_space_admin, is_space_member
 from app.records.seed import space_view_of
 from app.records.serverwrite import ServerWrite
@@ -13,7 +14,7 @@ from app.records.store import get_record, records_in_space
 from app.rpc.errors import NotFoundError, PermissionDenied, UnauthorizedError, ValidationError
 from app.rpc.registry import RpcContext
 
-EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
+NOT_REGISTERED = "등록되지 않은 아이디 또는 이메일입니다: "
 
 
 def require_user(ctx: RpcContext) -> str:
@@ -69,33 +70,52 @@ def check_role(role: Any) -> str:
     return role
 
 
-def parse_emails(raw: Any, limit: int = 100) -> list[str]:
+def is_invitee(value: str) -> bool:
+    """초대 입력 한 항목: `@`가 있으면 이메일, 없으면 사내 아이디 모양이어야 한다(소문자로 정규화한 값)."""
+    if "@" in value:
+        return len(value) <= 254 and bool(EMAIL_RE.match(value))
+    return bool(COMPANY_ID_RE.fullmatch(value))
+
+
+def parse_invitees(raw: Any, limit: int = 100) -> list[str]:
+    """초대 입력(사내 아이디 또는 이메일 목록)을 소문자로 정리한다. 형식이 틀린 항목이 있으면 ValidationError."""
     if not isinstance(raw, list):
         return []
     result: list[str] = []
     seen: set[str] = set()
     for item in raw:
-        email = str(item).strip().lower()
-        if not email or email in seen:
+        value = str(item).strip().lower()
+        if not value or value in seen:
             continue
-        seen.add(email)
-        result.append(email)
+        seen.add(value)
+        result.append(value)
     result = result[:limit]
-    for email in result:
-        if len(email) > 254 or not EMAIL_RE.match(email):
-            raise ValidationError(f"“{email}”은(는) 올바른 이메일 주소가 아닙니다.")
+    for value in result:
+        if not is_invitee(value):
+            raise ValidationError(f"“{value}”은(는) 올바른 아이디나 이메일 주소가 아닙니다.")
     return result
 
 
-async def users_by_email(db: AsyncSession, emails: list[str]) -> list[User]:
-    if not emails:
+async def users_by_invitee(db: AsyncSession, invitees: list[str]) -> list[User]:
+    """각 항목을 `@`가 있으면 이메일, 없으면 사내 아이디(= `<아이디>@<회사 도메인>` 이메일)로 찾는다.
+
+    하나라도 없으면 ValidationError(계정을 만들지 않는다). 같은 사람을 아이디와 이메일로 두 번 적었으면 한 번만 돌려준다.
+    """
+    if not invitees:
         return []
-    rows = (await db.scalars(select(User).where(User.email.in_(emails)))).all()
+    domain = get_settings().company_email_domain
+    emails = {v: login_to_email(v, domain) for v in invitees}
+    rows = (await db.scalars(select(User).where(User.email.in_(set(emails.values()))))).all()
     by_email = {u.email.lower(): u for u in rows}
-    missing = [e for e in emails if e not in by_email]
+    missing = [v for v in invitees if emails[v] not in by_email]
     if missing:
-        raise ValidationError("등록되지 않은 이메일입니다: " + ", ".join(missing))
-    return [by_email[e] for e in emails]
+        raise ValidationError(NOT_REGISTERED + ", ".join(missing))
+    out: list[User] = []
+    for v in invitees:
+        user = by_email[emails[v]]
+        if user not in out:
+            out.append(user)
+    return out
 
 
 async def detach_member(w: ServerWrite, space: dict, user_id: str) -> dict:

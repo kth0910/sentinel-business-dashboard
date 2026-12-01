@@ -58,7 +58,7 @@ async def test_join_workspace_rejects_unknown_role(client, db, u1, u2):
 
 async def test_join_workspace_unknown_email_and_space(client, db, u1):
     space_id = await _make_space(client)
-    with pytest.raises(ValueError, match="등록되지 않은 이메일"):
+    with pytest.raises(ValueError, match="등록되지 않은 아이디 또는 이메일"):
         await join_workspace(db, "nobody@example.com", space_id, "editor", "development")
     with pytest.raises(ValueError, match="워크스페이스를 찾을 수 없습니다"):
         await join_workspace(db, "hong@example.com", "no-such-space", "editor", "development")

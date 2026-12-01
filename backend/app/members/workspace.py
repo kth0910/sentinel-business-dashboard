@@ -2,9 +2,11 @@
 기존 계정만 멤버로 추가하며, 어떤 경로로도 계정을 새로 만들지 않는다."""
 from typing import Any
 
-from app.auth.users import find_user_by_email
+from app.auth.users import find_user_by_login
+from app.config import get_settings
 from app.members.common import (
-    EMAIL_RE, check_role, detach_member, load_space, member_ids, role_of, owners, parse_emails, require_admin, require_member, require_user, users_by_email,
+    check_role, detach_member, is_invitee, load_space, member_ids, role_of, owners, parse_invitees, require_admin, require_member,
+    require_user, users_by_invitee,
 )
 from app.records.permissions import is_space_member
 from app.records.seed import add_member, ensure_user_records
@@ -24,10 +26,11 @@ async def clear_removed(w: ServerWrite, space_id: str, user_id: str) -> None:
 
 
 async def invite_existing(w: ServerWrite, space: dict, actor_id: str, emails: list[str], role: str) -> list[str]:
+    """`emails`: 사내 아이디 또는 이메일(parse_invitees로 정리한 값)."""
     check_role(role)
     if role == "owner" and actor_id not in owners(space):
         raise PermissionDenied("워크스페이스 소유자만 소유자를 추가할 수 있습니다.")
-    users = await users_by_email(w.db, emails)  # 하나라도 없으면 아무것도 저장하기 전에 예외
+    users = await users_by_invitee(w.db, emails)  # 하나라도 없으면 아무것도 저장하기 전에 예외
     for user in users:
         await ensure_user_records(w.db, user)
         current = await w.get("space", space["id"])
@@ -44,7 +47,7 @@ async def invite_members(ctx: RpcContext, body: dict[str, Any]) -> dict[str, Any
     async with ServerWrite(ctx.db) as w:
         space = await load_space(w.db, body.get("spaceId"))
         require_admin(space, uid)
-        emails = parse_emails(body.get("emails"))
+        emails = parse_invitees(body.get("emails"))  # 본문 키는 원본대로 emails, 값은 사내 아이디 또는 이메일
         if not emails:
             return {"userIds": []}
         role = body.get("role")
@@ -60,17 +63,18 @@ async def lookup_invitees(ctx: RpcContext, body: dict[str, Any]) -> dict[str, An
     raw = body.get("emails")
     seen: list[str] = []
     seen_set: set[str] = set()
-    # 본문 한도가 커서 입력을 먼저 자르고, 유효한 이메일 20개가 모이면 멈춘다
+    # 본문 한도가 커서 입력을 먼저 자르고, 유효한 항목(사내 아이디 또는 이메일) 20개가 모이면 멈춘다.
+    # 응답의 "email"은 화면이 보낸 입력값을 그대로 돌려주는 키다(아이디일 수도 있다).
     for item in raw[:1000] if isinstance(raw, list) else []:
         email = str(item).strip().lower()
-        if EMAIL_RE.match(email) and email not in seen_set:
+        if is_invitee(email) and email not in seen_set:
             seen_set.add(email)
             seen.append(email)
             if len(seen) >= 20:
                 break
     invitees: list[dict[str, Any]] = []
     for email in seen[:20]:
-        user = await find_user_by_email(ctx.db, email)
+        user = await find_user_by_login(ctx.db, email, get_settings().company_email_domain)
         if user is None:
             invitees.append({"email": email})
             continue

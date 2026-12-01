@@ -2,7 +2,7 @@
 요청은 space.settings.member_requests에 쌓이고, 관리자 받은 편지함 알림은 "댓글·알림" 계획에서 붙인다."""
 from typing import Any
 
-from app.members.common import load_space, parse_emails, require_admin, require_member, require_user, users_by_email
+from app.members.common import load_space, parse_invitees, require_admin, require_member, require_user, users_by_invitee
 from app.members.workspace import invite_existing
 from app.records.permissions import Lookup
 from app.records.recordmap import RecordMapBuilder
@@ -31,10 +31,10 @@ async def request_members(ctx: RpcContext, body: dict[str, Any]) -> dict[str, An
         require_member(space, uid)
         if (space.get("settings") or {}).get("allow_member_requests") is False:
             raise PermissionDenied("워크스페이스 소유자가 멤버 추가 요청을 꺼 두었습니다.")
-        emails = parse_emails(body.get("emails"))
+        emails = parse_invitees(body.get("emails"))  # 사내 아이디 또는 이메일
         if not emails:
             raise ValidationError("이메일 주소를 하나 이상 입력하세요.")
-        await users_by_email(w.db, emails)  # 등록된 계정만(계정을 만들지 않는다)
+        await users_by_invitee(w.db, emails)  # 등록된 계정만(계정을 만들지 않는다)
         req = {"id": new_id(), "emails": emails, "requested_by": uid, "created_time": now_ms()}
         await w.save("space", _with_requests(space, [*_requests_of(space), req]))
     return {"request": req, "recordMap": await w.record_map(uid)}
