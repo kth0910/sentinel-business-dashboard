@@ -25,11 +25,13 @@ class FakeAccess:
         self.members = members or {}
         self.roles = roles or {}
         self.pages = pages or {}
+        self.page_calls: list[tuple[str, str]] = []
 
     async def space(self, space_id, user_id):
         return user_id in self.members.get(space_id, set())
 
     async def page(self, page_id, user_id):
+        self.page_calls.append((page_id, user_id))
         return page_id in self.pages.get(user_id, set())
 
     async def records(self, changes, user_id):
@@ -340,3 +342,43 @@ async def test_disconnect_cancels_writer():
     await hub.disconnect(client)
     await asyncio.sleep(0)
     assert task.done()
+
+
+async def test_viewer_removed_after_losing_access():
+    access = FakeAccess(pages={"u1": {"p1"}, "u2": {"p1"}})
+    hub = Hub(access)
+    c1, cl1 = await join(hub, "u1", "a")
+    c2, cl2 = await join(hub, "u2", "b")
+    for cl in (cl1, cl2):
+        await hub.handle(cl, json.dumps({"type": "presence", "pageId": "p1", "data": {}}))
+    await hub.drain()
+    access.pages["u2"] = set()
+    before1, before2 = len(c1.of("presence")), len(c2.of("presence"))
+    await hub.broadcast([block("p1")], None)
+    await hub.drain()
+    assert cl2.page is None and cl2.presence is None
+    assert len(c1.of("presence")) == before1 + 1
+    assert [v["userId"] for v in c1.of("presence")[-1]["viewers"]] == ["u1"]
+    assert len(c2.of("presence")) == before2  # 빠진 사람은 더 받지 않는다
+    await hub.handle(cl1, json.dumps({"type": "presence", "pageId": "p1", "data": {"x": 1}}))
+    await hub.drain()
+    assert len(c2.of("presence")) == before2
+
+
+async def test_presence_not_rechecked_for_unrelated_tables():
+    access = FakeAccess(pages={"u1": {"p1"}})
+    hub = Hub(access)
+    _, cl1 = await join(hub, "u1")
+    await hub.handle(cl1, json.dumps({"type": "presence", "pageId": "p1", "data": {}}))
+    await hub.drain()
+    access.page_calls.clear()
+    await hub.broadcast([Change("space_view", {"id": "sv1", "version": 1, "parent_id": "u1"}, "s1")], None)
+    await hub.drain()
+    assert access.page_calls == []
+    # 관련 있는 변경이면 같은 (사용자, 페이지)는 한 번만 확인한다
+    _, cl1b = await join(hub, "u1", "c2")
+    await hub.handle(cl1b, json.dumps({"type": "presence", "pageId": "p1", "data": {}}))
+    access.page_calls.clear()
+    await hub.broadcast([block("b1"), block("b2")], None)
+    await hub.drain()
+    assert access.page_calls == [("p1", "u1")]

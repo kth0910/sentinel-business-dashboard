@@ -20,6 +20,8 @@ MAX_PRESENCE_CHARS = 4096
 MAX_SUBSCRIBE = 100
 # 클라이언트마다 보내기를 기다리는 메시지가 이만큼 쌓이면(읽지 않는 탭) 연결을 닫는다
 MAX_QUEUED = 1000
+# 권한에 영향을 줄 수 있는 테이블(블록의 permissions·parent_id·alive, collection의 permission_rules 등은 변경 내용으로 판단하지 않고 테이블로 본다)
+PERMISSION_TABLES = {"block", "collection", "space", "team"}
 
 
 class Connection(Protocol):
@@ -225,6 +227,31 @@ class Hub:
                 continue
             if visible:
                 await self._send(c, {"type": "records", "origin": origin_client_id, "records": visible})
+        # 레코드를 먼저 보낸 뒤 확인한다: 보낸 레코드는 access.records가 이미 역할로 걸렀으므로 순서는 안전에 영향이 없고,
+        # 접속자 목록 갱신은 변경 반영 뒤에 가는 편이 자연스럽다.
+        if any(ch.table in PERMISSION_TABLES for ch in changes):
+            await self._recheck_pages()
+
+    async def _recheck_pages(self) -> None:
+        """페이지를 연 접속자가 아직 그 페이지를 열 수 있는지 다시 확인하고, 잃었으면 접속자에서 뺀다."""
+        checked: dict[tuple[str, str], bool] = {}  # 같은 (사용자, 페이지)는 한 번만
+        lost: set[str] = set()
+        for c in list(self.clients):
+            if not c.open or not c.page:
+                continue
+            key = (c.user_id, c.page)
+            if key not in checked:
+                try:
+                    checked[key] = await self.access.page(c.page, c.user_id)
+                except Exception:
+                    logger.exception("접속자 접근 재확인에 실패했습니다(user=%s)", c.user_id)
+                    checked[key] = True  # 확인하지 못하면 그대로 둔다
+            if not checked[key]:
+                lost.add(c.page)
+                c.page = None
+                c.presence = None
+        for page_id in lost:
+            await self._send_presence(page_id)
 
     async def notify_user(self, user_id: str, payload: dict) -> None:
         text = json.dumps(payload)
