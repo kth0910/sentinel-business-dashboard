@@ -7,7 +7,7 @@ async def test_local_provider_checks_password(db):
     await create_user(db, "hong@example.com", "홍길동", "secret-123")
     p = LocalPasswordProvider()
     ok = await p.authenticate(db, "hong@example.com", "secret-123")
-    assert ok == Identity(email="hong@example.com", name="홍길동", external_id=None)
+    assert ok == Identity(email="hong@example.com", name="홍길동", external_id=None, local_account=True)
     assert await p.authenticate(db, "hong@example.com", "nope") is None
     assert await p.authenticate(db, "ghost@example.com", "secret-123") is None
 

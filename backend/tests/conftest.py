@@ -10,7 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 import app.auth.models  # noqa: F401  (테이블을 Base.metadata에 등록)
 import app.records.store  # noqa: F401  (레코드 테이블도 등록)
-from app.auth.providers import AuthProvider
+from app.auth.providers import AuthProvider, LocalPasswordProvider
 from app.config import get_settings
 from app.db import Base, get_db, make_engine
 from app.main import app
@@ -74,8 +74,17 @@ def pytest_asyncio_loop_factories(config, item):
     return {"selector": asyncio.SelectorEventLoop}
 
 
+@pytest.fixture(autouse=True)
+def _local_auth_provider_by_default() -> Iterator[None]:
+    """테스트는 .env의 AUTH_PROVIDER와 상관없이 로컬 비밀번호 공급자로 시작한다(사내 로그인 서버에 요청하지 않게)."""
+    original = app.state.auth_provider
+    app.state.auth_provider = LocalPasswordProvider()
+    yield
+    app.state.auth_provider = original
+
+
 @pytest.fixture
-def use_auth_provider() -> Iterator[Callable[[AuthProvider], None]]:
+def use_auth_provider(_local_auth_provider_by_default: None) -> Iterator[Callable[[AuthProvider], None]]:
     """앱이 쓰는 인증 공급자를 테스트 동안 바꿔 끼우고, 끝나면 원래대로 돌려놓는다."""
     original = app.state.auth_provider
 

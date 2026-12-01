@@ -1,5 +1,7 @@
-// CoolNotion! sign-in: email -> password -> session. Accounts are issued by an admin (later: company mail),
-// so there is no sign-up, social/passkey/SSO sign-in, login code, MFA, demo or password reset here.
+// CoolNotion! sign-in: company id -> password -> session. The server checks the id and password against the
+// company work-management system (a few local test accounts sign in with their e-mail instead), so there is no
+// sign-up, social/passkey/SSO sign-in, login code, MFA, demo or password reset here.
+// The id travels in the `email` field of checkSignInMethods/signInWithEmail (the server accepts an id or an e-mail).
 import { useEffect, useRef, useState } from 'react';
 import { api } from '../../lib/api.ts';
 import { useSession } from '../../lib/store/session.ts';
@@ -11,8 +13,10 @@ import './auth.css';
 
 type Step = 'email' | 'password';
 
-const EMAIL_RE = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
-const NOT_REGISTERED = '등록되지 않은 이메일입니다. 주소를 확인하거나 관리자에게 문의해 주세요.';
+const LOGIN_ID_RE = /^\S+$/;
+const ID_REQUIRED = '아이디를 입력해 주세요.';
+const NOT_REGISTERED = '등록되지 않은 계정입니다. 아이디를 확인하거나 관리자에게 문의해 주세요.';
+const ID_HINT = '회사 업무관리시스템 아이디와 비밀번호로 로그인합니다.';
 
 export function LoginPage() {
   const [step, setStep] = useState<Step>('email');
@@ -36,8 +40,8 @@ export function LoginPage() {
   const submitEmail = async () => {
     setError(null);
     const addr = email.trim();
-    if (!EMAIL_RE.test(addr)) {
-      setError(t('lp.auth.that_email_address_isn_t_valid', 'That email address isn’t valid.'));
+    if (!LOGIN_ID_RE.test(addr)) {
+      setError(ID_REQUIRED);
       return;
     }
     setBusy(true);
@@ -88,16 +92,19 @@ export function LoginPage() {
                   else void login();
                 }}
               >
-                <label className="nc-auth-label" htmlFor="email">{t('lp.auth.email', 'Email')}</label>
+                <label className="nc-auth-label" htmlFor="login-id">아이디</label>
                 <div className={`nc-auth-field ${step !== 'email' ? 'locked' : ''}`}>
                   <input
                     ref={emailRef}
-                    id="email"
-                    type="email"
-                    autoComplete="email"
+                    id="login-id"
+                    type="text"
+                    autoComplete="username"
+                    autoCapitalize="none"
+                    spellCheck={false}
+                    aria-describedby="login-id-hint"
                     autoFocus
                     readOnly={step !== 'email'}
-                    placeholder={t('lp.auth.type_your_email', 'Type your email...')}
+                    placeholder="아이디 입력..."
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
                   />
@@ -107,6 +114,7 @@ export function LoginPage() {
                     </div>
                   )}
                 </div>
+                <div id="login-id-hint" className="nc-auth-hint">{ID_HINT}</div>
                 {step === 'password' && (
                   <>
                     <label className="nc-auth-label second" htmlFor="password">{t('lp.auth.password', 'Password')}</label>

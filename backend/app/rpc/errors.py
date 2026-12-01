@@ -32,6 +32,11 @@ class PayloadTooLargeError(RpcError):
     name = "ValidationError"
 
 
+class ServiceUnavailableError(RpcError):
+    status = 503
+    name = "ServiceUnavailableError"
+
+
 class RateLimitedError(RpcError):
     status = 429
     name = "RateLimitedError"

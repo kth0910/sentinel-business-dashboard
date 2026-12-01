@@ -8,7 +8,7 @@ from app.auth.users import find_user_by_email, normalize_email, provision_extern
 from app.rpc.errors import UnauthorizedError
 from app.rpc.registry import RpcContext, rpc
 
-SIGN_IN_FAILED = "이메일 또는 비밀번호가 올바르지 않습니다."
+SIGN_IN_FAILED = "아이디 또는 비밀번호가 올바르지 않습니다."
 
 
 def _text(body: dict[str, Any], key: str) -> str:
@@ -28,21 +28,25 @@ async def check_sign_in_methods(ctx: RpcContext, body: dict[str, Any]) -> dict[s
 
 @rpc("signInWithEmail")
 async def sign_in_with_email(ctx: RpcContext, body: dict[str, Any]) -> dict[str, Any]:
-    email = normalize_email(_text(body, "email"))
+    # 화면은 "email" 칸에 이메일 또는 사내 아이디를 보낸다. 사내 아이디는 대소문자를 그대로 넘기도록 소문자로 바꾸지 않는다
+    # (로컬 계정 조회는 find_user_by_email이 따로 정규화한다).
+    login = _text(body, "email").strip()
     password = body.get("password")
-    if not email or not isinstance(password, str) or not password:
+    if not login or not isinstance(password, str) or not password:
         raise UnauthorizedError(SIGN_IN_FAILED)
 
     provider = ctx.auth_provider
-    identity = await provider.authenticate(ctx.db, email, password)
+    identity = await provider.authenticate(ctx.db, login, password)
     if identity is None:
         raise UnauthorizedError(SIGN_IN_FAILED)
 
     is_new = False
-    if provider.allows_provisioning:
+    if provider.allows_provisioning and not identity.local_account:
         is_new = not await _user_exists(ctx, identity.email, provider.name, identity.external_id)
         try:
-            user = await provision_external_user(ctx.db, identity, provider.name)
+            user = await provision_external_user(
+                ctx.db, identity, provider.name, link_existing=provider.links_existing_accounts
+            )
         except ValueError:
             raise UnauthorizedError(SIGN_IN_FAILED) from None
     else:

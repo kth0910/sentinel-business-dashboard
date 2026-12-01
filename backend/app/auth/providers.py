@@ -16,11 +16,16 @@ class Identity:
     email: str
     name: str
     external_id: str | None = None
+    # True: 이미 있는 계정을 로컬 비밀번호로 확인했다. 계정을 새로 만들거나 연결하지 않고 그 계정으로 로그인한다.
+    local_account: bool = False
 
 
 class AuthProvider(Protocol):
     name: str
+    # True: 외부 인증에 성공하면 계정이 없을 때 새로 만든다.
     allows_provisioning: bool
+    # True: 외부 인증 이메일과 같은 기존 계정이 다른 출처(로컬 등)여도 그 계정에 인증 방식을 더해 로그인한다(설계 0.2).
+    links_existing_accounts: bool
 
     async def authenticate(self, db: AsyncSession, email: str, password: str) -> Identity | None: ...
 
@@ -28,6 +33,7 @@ class AuthProvider(Protocol):
 class LocalPasswordProvider:
     name = "local"
     allows_provisioning = False
+    links_existing_accounts = False
 
     async def authenticate(self, db: AsyncSession, email: str, password: str) -> Identity | None:
         user = await find_user_by_email(db, email)
@@ -36,11 +42,14 @@ class LocalPasswordProvider:
             return None
         if not verify_password(user.password_hash, password):
             return None
-        return Identity(email=user.email, name=user.name, external_id=user.external_id)
+        return Identity(email=user.email, name=user.name, external_id=user.external_id, local_account=True)
 
 
 def get_auth_provider(settings: Settings) -> AuthProvider:
-    # 사내 메일 공급자는 다음 계획에서 여기에 추가한다.
     if settings.auth_provider == "local":
         return LocalPasswordProvider()
+    if settings.auth_provider == "company":
+        from app.auth.company import CompanyLoginProvider
+
+        return CompanyLoginProvider.from_settings(settings)
     raise ValueError(f"지원하지 않는 인증 공급자: {settings.auth_provider}")

@@ -48,7 +48,9 @@ async def create_user(
     return user
 
 
-async def provision_external_user(db: AsyncSession, identity: "Identity", source: str) -> User:
+async def provision_external_user(
+    db: AsyncSession, identity: "Identity", source: str, link_existing: bool = False
+) -> User:
     if identity.external_id is not None:
         user = await db.scalar(
             select(User).where(User.auth_source == source, User.external_id == identity.external_id)
@@ -58,6 +60,10 @@ async def provision_external_user(db: AsyncSession, identity: "Identity", source
     user = await find_user_by_email(db, identity.email)
     if user is not None:
         if user.auth_source != source:
+            if link_existing:
+                # 설계 0.2: 같은 이메일의 기존 계정(관리자가 발급한 로컬 계정 등)에 이 인증 방식을 더해 그대로 쓴다.
+                # 계정 ID·출처·데이터는 바꾸지 않는다.
+                return user
             # 다른 출처 계정(로컬·샘플 관리자 등)과는 이메일이 같아도 합치지 않는다.
             raise ValueError("이미 다른 방식으로 등록된 이메일입니다.")
         if user.external_id is None and identity.external_id is not None:

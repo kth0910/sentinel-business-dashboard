@@ -51,7 +51,7 @@ async def test_sign_in_wrong_password_and_unknown_email_look_the_same(client, us
     b = await call(client, "signInWithEmail", {"email": "ghost@example.com", "password": "nope"})
     for r in (a, b):
         assert r.status_code == 401
-        assert r.json()["message"] == "이메일 또는 비밀번호가 올바르지 않습니다."
+        assert r.json()["message"] == "아이디 또는 비밀번호가 올바르지 않습니다."
         assert "set-cookie" not in r.headers
 
 
@@ -59,12 +59,13 @@ async def test_code_sign_in_is_removed(client, user):
     assert (await call(client, "sendSignInCode", {"email": "hong@example.com"})).status_code == 404
     r = await call(client, "signInWithEmail", {"email": "hong@example.com", "code": "123456"})
     assert r.status_code == 401
-    assert r.json()["message"] == "이메일 또는 비밀번호가 올바르지 않습니다."
+    assert r.json()["message"] == "아이디 또는 비밀번호가 올바르지 않습니다."
 
 
 class FakeMailProvider:
     name = "mail"
     allows_provisioning = True
+    links_existing_accounts = False
 
     async def authenticate(self, db, email, password):
         return Identity(email=email, name="박영희", external_id="mail-1") if password == "mail-pw" else None
@@ -89,7 +90,7 @@ async def test_provisioning_never_merges_with_other_source(client, use_auth_prov
     use_auth_provider(FakeMailProvider())
     r = await call(client, "signInWithEmail", {"email": "hong@example.com", "password": "mail-pw"})
     assert r.status_code == 401
-    assert r.json()["message"] == "이메일 또는 비밀번호가 올바르지 않습니다."
+    assert r.json()["message"] == "아이디 또는 비밀번호가 올바르지 않습니다."
     assert "set-cookie" not in r.headers
 
 
