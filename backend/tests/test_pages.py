@@ -231,11 +231,9 @@ async def test_page_rpcs_require_login(client, name):
 
 # 화면이 시작할 때 부르지만 아직 기능이 없는 RPC: 원본 핸들러가 빈 워크스페이스에서 돌려주는 최상위 키
 STUB_KEYS = {
-    "countUnreadInbox": {"count"},
     "noteSessionDevice": {"isNew"},
     "listBacklinks": {"backlinks", "recordMap"},
     "recordPageView": {"recorded"},
-    "getInbox": {"notificationIds", "items", "updates", "unreadCount", "recordMap"},
     "getAccounts": {"accounts", "recordMap"},
     "getMySessions": {"sessions"},
     "getAccountSecurity": {"hasPassword", "mfa", "emails", "maxEmails"},

@@ -358,17 +358,6 @@ async def get_template(ctx: RpcContext, body: dict[str, Any]) -> dict[str, Any]:
     raise NotFoundError("템플릿을 찾을 수 없습니다.")
 
 
-@rpc("countUnreadInbox")
-async def count_unread_inbox(ctx: RpcContext, body: dict[str, Any]) -> dict[str, Any]:
-    _require_user(ctx)
-    return {"count": 0}
-
-
-@rpc("getInbox")
-async def get_inbox(ctx: RpcContext, body: dict[str, Any]) -> dict[str, Any]:
-    _require_user(ctx)
-    return {"notificationIds": [], "items": [], "updates": [], "unreadCount": 0, "recordMap": {"__version__": 3}}
-
 
 @rpc("noteSessionDevice")
 async def note_session_device(ctx: RpcContext, body: dict[str, Any]) -> dict[str, Any]:
