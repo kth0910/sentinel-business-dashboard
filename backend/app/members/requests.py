@@ -1,9 +1,19 @@
 """멤버 추가 요청·승인 RPC(원본 api/modules/workspace.ts requestMembers, resolveMemberRequest).
-요청은 space.settings.member_requests에 쌓이고, 관리자 받은 편지함 알림은 "댓글·알림" 계획에서 붙인다."""
+요청은 space.settings.member_requests에 쌓이고, 관리자(소유자·멤버 관리자) 받은 편지함에 알림이 간다
+(원본 notify.ts notifyWorkspaceRequest·notifyWorkspaceRequestResolved, membership.ts memberRequestResolved)."""
 from typing import Any
 
-from app.members.common import load_space, parse_invitees, require_admin, require_member, require_user, users_by_invitee
+from app.members.common import (
+    load_space,
+    parse_invitees,
+    require_admin,
+    require_member,
+    require_user,
+    space_admins,
+    users_by_invitee,
+)
 from app.members.workspace import invite_existing
+from app.notifications.notify import notifications_by_activity, push_notification, update_notification
 from app.records.permissions import Lookup
 from app.records.recordmap import RecordMapBuilder
 from app.records.serverwrite import ServerWrite
@@ -37,6 +47,11 @@ async def request_members(ctx: RpcContext, body: dict[str, Any]) -> dict[str, An
         await users_by_invitee(w.db, emails)  # 등록된 계정만(계정을 만들지 않는다)
         req = {"id": new_id(), "emails": emails, "requested_by": uid, "created_time": now_ms()}
         await w.save("space", _with_requests(space, [*_requests_of(space), req]))
+        for admin in [a for a in space_admins(space) if a != uid][:20]:
+            await push_notification(
+                w, user_id=admin, space_id=space["id"], type="space_member_requested", actor_id=uid,
+                activity={"kind": "member", "emails": emails, "request_id_ws": req["id"]},
+            )
     return {"request": req, "recordMap": await w.record_map(uid)}
 
 
@@ -56,6 +71,16 @@ async def resolve_member_request(ctx: RpcContext, body: dict[str, Any]) -> dict[
             user_ids = await invite_existing(w, space, uid, list(req.get("emails") or []), "editor")
         fresh = await w.get("space", space["id"]) or space
         await w.save("space", _with_requests(fresh, [r for r in _requests_of(fresh) if r.get("id") != request_id]))
+        status = "approved" if body.get("approve") else "denied"
+        now = now_ms()
+        for n in await notifications_by_activity(w.db, "request_id_ws", request_id):
+            await update_notification(w, n["id"], {"activity": {"status": status, "resolved_by_id": uid, "resolved_time": now}})
+        requester = req.get("requested_by")
+        if requester and requester != uid:
+            await push_notification(
+                w, user_id=requester, space_id=space["id"], type="access_granted", actor_id=uid,
+                activity={"kind": "member_request", "status": status, "emails": list(req.get("emails") or [])},
+            )
     rm = RecordMapBuilder(Lookup(w.db), uid)
     for ch in w.changes:
         await rm.add(ch.table, ch.record)
