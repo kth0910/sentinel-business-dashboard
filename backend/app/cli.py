@@ -8,7 +8,10 @@ from app.config import get_settings
 from app.db import SessionLocal, engine
 from app.dev.join_workspace import join_workspace
 from app.dev.sample_users import seed_sample_users
+from app.files.gc import collect_garbage
+from app.files.gc import report_text as gc_report_text
 from app.files.refs import reindex_all as reindex_file_refs
+from app.files.store import upload_root
 from app.records.permissions import WORKSPACE_ROLES
 from app.search.index import reindex_all
 
@@ -43,6 +46,12 @@ async def _files_reindex() -> None:
     print(f"파일 참조를 다시 채웠습니다: 레코드 {n}개")
 
 
+async def _files_gc(older_than_days: int, apply: bool) -> None:
+    async with SessionLocal() as db:
+        report = await collect_garbage(db, upload_root(), older_than_days=older_than_days, dry_run=not apply)
+    print(gc_report_text(report, dry_run=not apply))
+
+
 async def _run(coro) -> None:
     try:
         await coro
@@ -64,6 +73,11 @@ def main(argv: list[str] | None = None) -> int:
     jw.add_argument("--role", default="editor", choices=list(WORKSPACE_ROLES))
     sub.add_parser("reindex-search", help="모든 블록의 검색 색인을 다시 만든다")
     sub.add_parser("files-reindex", help="레코드에 든 파일 주소로 파일 참조(file_refs)를 다시 채운다")
+    gc = sub.add_parser("files-gc", help="쓰지 않는 업로드 파일을 정리한다(기본은 세기만, --apply일 때만 지운다)")
+    gc.add_argument("--older-than-days", type=int, default=7, help="참조 없는 파일을 이 일수보다 오래됐을 때만 지운다")
+    mode = gc.add_mutually_exclusive_group()
+    mode.add_argument("--dry-run", action="store_true", help="세기만 한다(기본)")
+    mode.add_argument("--apply", action="store_true", help="실제로 지운다")
     args = parser.parse_args(argv)
     settings = get_settings()
 
@@ -81,6 +95,13 @@ def main(argv: list[str] | None = None) -> int:
             coro = _reindex()
         elif args.command == "files-reindex":
             coro = _files_reindex()
+        elif args.command == "files-gc":
+            # 실제로 지울 때는 방금 올려 아직 넣기 전인 파일을 지우지 않도록 하루 이상만 받는다
+            minimum = 1 if args.apply else 0
+            if args.older_than_days < minimum:
+                print(f"--older-than-days는 {minimum} 이상이어야 합니다.", file=sys.stderr)
+                return 1
+            coro = _files_gc(args.older_than_days, args.apply)
         elif args.command == "join-workspace":
             coro = _join(args.email, args.space_id, args.role, settings.app_env)
         else:
