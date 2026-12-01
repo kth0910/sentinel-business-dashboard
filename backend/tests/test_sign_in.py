@@ -67,7 +67,7 @@ class FakeMailProvider:
     allows_provisioning = True
     links_existing_accounts = False
 
-    async def authenticate(self, db, email, password):
+    async def authenticate(self, db, email, password, client_ip=""):
         return Identity(email=email, name="박영희", external_id="mail-1") if password == "mail-pw" else None
 
 

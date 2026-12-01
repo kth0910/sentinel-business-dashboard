@@ -1,5 +1,6 @@
 """사내 업무관리시스템 로그인(company 공급자). 사내 서버에는 요청하지 않고 httpx.MockTransport로 응답을 흉내 낸다."""
 
+import asyncio
 import logging
 from urllib.parse import parse_qs
 
@@ -7,11 +8,13 @@ import httpx
 import pytest
 from sqlalchemy import select
 
-from app.auth.company import UNREACHABLE_MESSAGE, CompanyLoginProvider, login_succeeded
+from app.auth.company import UNREACHABLE_MESSAGE, CompanyLoginProvider, login_rejected, login_succeeded
 from app.auth.models import User
 from app.auth.providers import get_auth_provider
+from app.auth.throttle import RATE_LIMITED_MESSAGE, LoginThrottle
 from app.auth.users import create_user, find_user_by_email
 from app.config import Settings
+from app.rpc.errors import RateLimitedError, ServiceUnavailableError
 
 LOGIN_URL = "https://company.invalid/sentimgr/login"
 DOMAIN = "corp.test"
@@ -21,19 +24,23 @@ SIGN_IN_FAILED = "아이디 또는 비밀번호가 올바르지 않습니다."
 
 # 2026-12-01 가짜 아이디로 확인한 실제 실패 응답 모양
 FAILURE = (302, "/sentimgr/login.do?error=44&loginRedirect=/sentimgr/login")
-# 가정한 성공 응답 모양(로그인 화면이 아닌 곳으로 보냄)
+# 가정한 성공 응답 모양(로그인 화면이 아닌 같은 출처로 보내며 세션 쿠키를 줌)
 SUCCESS = (302, "/sentimgr/main.do")
+SESSION_COOKIE = "JSESSIONID=FAKE123; Path=/sentimgr; Secure; HttpOnly"
 
 
 class FakeCompany:
     """사내 로그인 서버 흉내. 받은 폼을 기록하고, 정해 둔 아이디·비밀번호면 성공 모양으로 답한다."""
 
-    def __init__(self, accounts: dict[str, str] | None = None, error: Exception | None = None):
+    def __init__(self, accounts: dict[str, str] | None = None, error: Exception | None = None, on_call=None):
         self.accounts = accounts or {}
         self.error = error
+        self.on_call = on_call
         self.forms: list[dict[str, list[str]]] = []
 
     def __call__(self, request: httpx.Request) -> httpx.Response:
+        if self.on_call is not None:
+            self.on_call()
         if self.error is not None:
             raise self.error
         assert request.method == "POST" and str(request.url) == LOGIN_URL
@@ -41,21 +48,23 @@ class FakeCompany:
         form = parse_qs(request.content.decode(), keep_blank_values=True)
         self.forms.append(form)
         ok = self.accounts.get(form["id"][0]) == form["password"][0]
-        status, location = SUCCESS if ok else FAILURE
-        return httpx.Response(status, headers={"location": location})
+        if ok:
+            return httpx.Response(SUCCESS[0], headers=[("location", SUCCESS[1]), ("set-cookie", SESSION_COOKIE)])
+        return httpx.Response(FAILURE[0], headers={"location": FAILURE[1]})
 
     @property
     def ids(self) -> list[str]:
         return [f["id"][0] for f in self.forms]
 
 
-def make_provider(fake: FakeCompany) -> CompanyLoginProvider:
+def make_provider(fake, **kwargs) -> CompanyLoginProvider:
     return CompanyLoginProvider(
         login_url=LOGIN_URL,
         email_domain=DOMAIN,
         local_login_emails=frozenset({"admin@example.com", "hong@example.com"}),
         timeout=1.0,
         transport=httpx.MockTransport(fake),
+        **kwargs,
     )
 
 
@@ -76,18 +85,59 @@ def assert_refused(res):
 # ── 성공 판단 규칙 ──────────────────────────────────────────────
 
 
-def test_login_succeeded_rules():
-    def resp(status, location=None):
-        return httpx.Response(status, headers={"location": location} if location else {})
+def resp(status, location=None, cookie=None):
+    headers = []
+    if location is not None:
+        headers.append(("location", location))
+    if cookie is not None:
+        headers.append(("set-cookie", cookie))
+    return httpx.Response(status, headers=headers)
 
-    assert login_succeeded(resp(*FAILURE)) is False
-    assert login_succeeded(resp(302, "https://work.example/sentimgr/login.do")) is False
-    assert login_succeeded(resp(302, "/sentimgr/login")) is False
-    assert login_succeeded(resp(302, "/sentimgr/login.do;jsessionid=ABC")) is False
-    assert login_succeeded(resp(302, "/sentimgr/main.do?error=1")) is False
-    assert login_succeeded(resp(200)) is False
-    assert login_succeeded(resp(*SUCCESS)) is True
-    assert login_succeeded(resp(302, "https://work.example/sentimgr/")) is True
+
+def test_login_succeeded_only_when_every_rule_holds():
+    assert login_succeeded(resp(*SUCCESS, cookie=SESSION_COOKIE), LOGIN_URL) is True
+    assert login_succeeded(resp(302, "https://company.invalid/sentimgr/", cookie=SESSION_COOKIE), LOGIN_URL) is True
+
+
+@pytest.mark.parametrize(
+    "response",
+    [
+        resp(*FAILURE),  # 관찰한 실제 실패
+        resp(*FAILURE, cookie=SESSION_COOKIE),
+        resp(302, cookie=SESSION_COOKIE),  # Location 없음
+        resp(302, "", cookie=SESSION_COOKIE),  # 빈 Location
+        resp(304, SUCCESS[1], cookie=SESSION_COOKIE),
+        resp(300, SUCCESS[1], cookie=SESSION_COOKIE),
+        resp(200, cookie=SESSION_COOKIE),
+        resp(302, "/sentimgr/loginFail.do", cookie=SESSION_COOKIE),
+        resp(302, "/sentimgr/login.jsp?err=44", cookie=SESSION_COOKIE),
+        resp(302, "/sentimgr/login", cookie=SESSION_COOKIE),
+        resp(302, "/sentimgr/login.do;jsessionid=ABC", cookie=SESSION_COOKIE),
+        resp(302, "/sentimgr/login%2Edo", cookie=SESSION_COOKIE),
+        resp(302, "/sentimgr/%6Cogin.do", cookie=SESSION_COOKIE),
+        resp(302, "/sentimgr/password/expired.do"),  # 쿠키 없음
+        resp(302, "https://evil.invalid/sentimgr/main.do", cookie=SESSION_COOKIE),  # 다른 호스트
+        resp(302, "//evil.invalid/sentimgr/main.do", cookie=SESSION_COOKIE),
+        resp(302, "http://company.invalid/sentimgr/main.do", cookie=SESSION_COOKIE),  # 다른 scheme
+        resp(302, "/sentimgr/main.do?error=", cookie=SESSION_COOKIE),
+        resp(302, "/sentimgr/main.do?ERR=1", cookie=SESSION_COOKIE),
+        resp(302, SUCCESS[1]),  # 성공처럼 보이지만 세션 쿠키 없음
+        resp(302, SUCCESS[1], cookie="OTHER=1; Path=/"),
+        resp(302, SUCCESS[1], cookie="JSESSIONID=; Path=/sentimgr"),
+    ],
+)
+def test_login_succeeded_fails_closed(response):
+    assert login_succeeded(response, LOGIN_URL) is False
+
+
+def test_login_rejected_only_for_error_redirect_to_login_page():
+    assert login_rejected(resp(*FAILURE), LOGIN_URL) is True
+    assert login_rejected(resp(302, "/sentimgr/login.jsp?err=44"), LOGIN_URL) is True
+    assert login_rejected(resp(302, "/sentimgr/loginFail.do"), LOGIN_URL) is False  # error 키 없음
+    assert login_rejected(resp(302, "/sentimgr/password/expired.do"), LOGIN_URL) is False
+    assert login_rejected(resp(302, "https://evil.invalid/sentimgr/login.do?error=44"), LOGIN_URL) is False
+    assert login_rejected(resp(200), LOGIN_URL) is False
+    assert login_rejected(resp(302, "/sentimgr/main.do?error=1"), LOGIN_URL) is False
 
 
 def test_company_id_accepts_id_or_company_email():
@@ -111,6 +161,20 @@ def test_get_auth_provider_company_needs_domain():
     assert p.email_domain == "corp.test"
     assert p.local_login_emails == frozenset({"a@x.com", "b@y.com"})
     assert p.login_url == Settings.model_fields["company_login_url"].default
+    with pytest.raises(ValueError):
+        get_auth_provider(
+            Settings(**base, company_email_domain="corp.test", company_login_url="http://company.invalid/login")
+        )
+
+
+def test_local_login_emails_default_depends_on_environment():
+    base = {"database_url": "x", "test_database_url": "x"}
+    dev = Settings(**base, app_env="development", local_login_emails=None)
+    assert dev.local_login_email_set() == frozenset({"admin@example.com", "hong@example.com"})
+    assert Settings(**base, app_env="production", local_login_emails=None).local_login_email_set() == frozenset()
+    explicit = Settings(**base, app_env="production", local_login_emails="hong@example.com")
+    assert explicit.local_login_email_set() == frozenset({"hong@example.com"})
+    assert Settings(**base, app_env="development", local_login_emails="").local_login_email_set() == frozenset()
 
 
 # ── 로그인 흐름 ─────────────────────────────────────────────────
@@ -119,17 +183,18 @@ def test_get_auth_provider_company_needs_domain():
 async def test_success_signs_into_existing_account(client, db, use_auth_provider):
     # 관리자가 미리 발급한 로컬 출처 계정: 새 계정을 만들지 않고 같은 계정 ID로 들어간다(설계 0.2).
     existing = await create_user(db, "lee@corp.test", "이순신", LOCAL_PASSWORD)
+    existing_id = existing.id
     fake = FakeCompany({"lee": GOOD_PASSWORD})
     use_auth_provider(make_provider(fake))
     res = await sign_in(client, "lee", GOOD_PASSWORD)
-    assert res.status_code == 200 and res.json() == {"userId": existing.id, "isNewUser": False}
+    assert res.status_code == 200 and res.json() == {"userId": existing_id, "isNewUser": False}
     assert "lit_session=" in res.headers["set-cookie"]
     assert fake.forms == [{"loginRedirect": [""], "id": ["lee"], "password": [GOOD_PASSWORD]}]
     await db.refresh(existing)
     assert existing.auth_source == "local" and existing.name == "이순신"
-    assert (await db.scalar(select(User).where(User.email == "lee@corp.test"))).id == existing.id
+    assert (await db.scalar(select(User).where(User.email == "lee@corp.test"))).id == existing_id
     data = (await call(client, "loadAccountData")).json()
-    assert data["recordMap"]["lit_user"][existing.id]["value"]["value"]["email"] == "lee@corp.test"
+    assert data["recordMap"]["lit_user"][existing_id]["value"]["value"]["email"] == "lee@corp.test"
 
 
 async def test_success_creates_account_once(client, db, use_auth_provider):
@@ -180,13 +245,13 @@ async def test_other_domain_and_bad_ids_never_reach_company(client, db, use_auth
 
 
 async def test_allowlisted_local_accounts_use_local_password(client, db, use_auth_provider):
-    hong = await create_user(db, "hong@example.com", "홍길동", LOCAL_PASSWORD)
-    admin = await create_user(db, "admin@example.com", "관리자", LOCAL_PASSWORD, is_admin=True)
+    hong = (await create_user(db, "hong@example.com", "홍길동", LOCAL_PASSWORD)).id
+    admin = (await create_user(db, "admin@example.com", "관리자", LOCAL_PASSWORD, is_admin=True)).id
     fake = FakeCompany()
     use_auth_provider(make_provider(fake))
     res = await sign_in(client, "HONG@example.com", LOCAL_PASSWORD)
-    assert res.status_code == 200 and res.json() == {"userId": hong.id, "isNewUser": False}
-    assert (await sign_in(client, "admin@example.com", LOCAL_PASSWORD)).json()["userId"] == admin.id
+    assert res.status_code == 200 and res.json() == {"userId": hong, "isNewUser": False}
+    assert (await sign_in(client, "admin@example.com", LOCAL_PASSWORD)).json()["userId"] == admin
     assert_refused(await sign_in(client, "hong@example.com", "wrong-pw"))
     assert_refused(await sign_in(client, "admin@example.com", "wrong-pw"))
     assert fake.forms == []  # 허용된 테스트 계정은 사내 서버로 보내지 않는다
@@ -219,15 +284,162 @@ async def test_unreachable_company_server(client, db, use_auth_provider, caplog,
     assert LOCAL_PASSWORD not in caplog.text  # 로컬 비밀번호로 대신 들여보내지도, 기록하지도 않는다
 
 
-async def test_company_server_error_is_unreachable(client, use_auth_provider):
-    def boom(request: httpx.Request) -> httpx.Response:
-        return httpx.Response(502)
-
-    p = make_provider(FakeCompany())
-    p._transport = httpx.MockTransport(boom)
+@pytest.mark.parametrize(
+    "response",
+    [
+        httpx.Response(502),
+        httpx.Response(500),
+        httpx.Response(403),
+        httpx.Response(404),
+        httpx.Response(429),
+        httpx.Response(200, text="<html>login</html>"),
+        httpx.Response(204),
+        httpx.Response(400),
+        httpx.Response(302),  # Location 없음
+        httpx.Response(302, headers={"location": "/sentimgr/loginFail.do"}),  # error 키 없는 로그인 화면
+        httpx.Response(302, headers={"location": SUCCESS[1]}),  # 성공 모양인데 세션 쿠키 없음
+        httpx.Response(302, headers=[("location", "https://evil.invalid/x"), ("set-cookie", SESSION_COOKIE)]),
+    ],
+)
+async def test_unrecognized_company_responses_are_unreachable(client, use_auth_provider, caplog, response):
+    p = make_provider(lambda request: response)
     use_auth_provider(p)
-    res = await sign_in(client, "lee", GOOD_PASSWORD)
+    with caplog.at_level(logging.WARNING):
+        res = await sign_in(client, "someone", GOOD_PASSWORD)
     assert res.status_code == 503 and res.json()["message"] == UNREACHABLE_MESSAGE
+    assert "set-cookie" not in res.headers
+    assert f"status={response.status_code}" in caplog.text
+    assert GOOD_PASSWORD not in caplog.text and "someone" not in caplog.text
+
+
+async def test_db_transaction_is_released_during_company_call(client, db, use_auth_provider):
+    seen: list[bool] = []
+    fake = FakeCompany({"lee": GOOD_PASSWORD}, on_call=lambda: seen.append(db.in_transaction()))
+    use_auth_provider(make_provider(fake))
+    await db.scalar(select(User.id).limit(1))  # 요청 세션에 트랜잭션이 열려 있는 상태
+    assert db.in_transaction()
+    res = await sign_in(client, "lee", GOOD_PASSWORD)
+    assert res.status_code == 200
+    assert seen == [False]
+
+
+class _NoDb:
+    def in_transaction(self) -> bool:
+        return False
+
+
+async def test_whole_company_call_is_bounded_by_total_timeout():
+    async def slow(request: httpx.Request) -> httpx.Response:
+        await asyncio.sleep(5)
+        return httpx.Response(FAILURE[0], headers={"location": FAILURE[1]})
+
+    p = make_provider(slow, total_timeout=0.05)
+    with pytest.raises(ServiceUnavailableError) as err:
+        await p.authenticate(_NoDb(), "lee", GOOD_PASSWORD)
+    assert err.value.message == UNREACHABLE_MESSAGE
+
+
+async def test_concurrent_company_calls_are_capped():
+    release = asyncio.Event()
+    active = 0
+    peak = 0
+
+    async def held(request: httpx.Request) -> httpx.Response:
+        nonlocal active, peak
+        active += 1
+        peak = max(peak, active)
+        try:
+            await release.wait()
+        finally:
+            active -= 1
+        return httpx.Response(FAILURE[0], headers={"location": FAILURE[1]})
+
+    p = make_provider(held, max_concurrent=2, total_timeout=0.3)
+    tasks = [asyncio.create_task(p.authenticate(_NoDb(), f"user{i}", GOOD_PASSWORD)) for i in range(3)]
+    await asyncio.sleep(0.1)
+    assert peak == 2  # 세 번째는 빈 자리를 기다린다
+    done = await asyncio.gather(*tasks, return_exceptions=True)
+    # 앞의 둘은 전체 시간을 넘겨, 세 번째는 빈 자리를 얻지 못해 모두 503
+    assert all(isinstance(r, ServiceUnavailableError) for r in done)
+    assert peak == 2
+    release.set()
+
+
+# ── 로그인 시도 제한 ────────────────────────────────────────────
+
+
+class Clock:
+    def __init__(self) -> None:
+        self.now = 1000.0
+
+    def __call__(self) -> float:
+        return self.now
+
+
+def assert_limited(res):
+    assert res.status_code == 429
+    assert res.json()["message"] == RATE_LIMITED_MESSAGE
+    assert "set-cookie" not in res.headers
+
+
+async def test_failures_per_id_are_limited_before_company_call(client, use_auth_provider):
+    clock = Clock()
+    fake = FakeCompany({"lee": GOOD_PASSWORD})
+    use_auth_provider(make_provider(fake, throttle=LoginThrottle(clock=clock)))
+    for login in ("lee", "LEE", "lee@corp.test", "Lee@Corp.Test", "lee"):
+        assert_refused(await sign_in(client, login, "wrong-pw"))
+    assert len(fake.forms) == 5
+    assert_limited(await sign_in(client, "lee", GOOD_PASSWORD))  # 맞는 비밀번호여도 사내 서버에 보내지 않음
+    assert_limited(await sign_in(client, "lee@corp.test", "wrong-pw"))
+    assert len(fake.forms) == 5
+    assert (await sign_in(client, "other", "wrong-pw")).status_code == 401  # 다른 아이디는 영향 없음
+    clock.now += 15 * 60 + 1
+    assert (await sign_in(client, "lee", GOOD_PASSWORD)).status_code == 200  # 15분이 지나면 다시 가능
+
+
+async def test_success_clears_id_failures(client, use_auth_provider):
+    fake = FakeCompany({"lee": GOOD_PASSWORD})
+    use_auth_provider(make_provider(fake))
+    for _ in range(4):
+        assert_refused(await sign_in(client, "lee", "wrong-pw"))
+    assert (await sign_in(client, "lee", GOOD_PASSWORD)).status_code == 200
+    await call(client, "signOut")
+    for _ in range(4):
+        assert_refused(await sign_in(client, "lee", "wrong-pw"))
+    assert (await sign_in(client, "lee", GOOD_PASSWORD)).status_code == 200
+
+
+async def test_failures_per_ip_are_limited(client, use_auth_provider):
+    fake = FakeCompany({"last": GOOD_PASSWORD})
+    use_auth_provider(make_provider(fake))
+    for i in range(20):
+        assert_refused(await sign_in(client, f"user{i}", "wrong-pw"))
+    assert len(fake.forms) == 20
+    assert_limited(await sign_in(client, "last", GOOD_PASSWORD))
+    assert len(fake.forms) == 20
+
+
+async def test_allowlisted_local_logins_are_limited_too(client, db, use_auth_provider):
+    await create_user(db, "hong@example.com", "홍길동", LOCAL_PASSWORD)
+    fake = FakeCompany()
+    use_auth_provider(make_provider(fake))
+    for _ in range(5):
+        assert_refused(await sign_in(client, "hong@example.com", "wrong-pw"))
+    assert_limited(await sign_in(client, "HONG@example.com", LOCAL_PASSWORD))
+    assert fake.forms == []
+
+
+def test_throttle_ip_limit_and_window():
+    clock = Clock()
+    t = LoginThrottle(max_per_id=5, max_per_ip=20, clock=clock)
+    for i in range(20):
+        t.check(f"id{i}", "10.0.0.1")
+        t.record_failure(f"id{i}", "10.0.0.1")
+    with pytest.raises(RateLimitedError):
+        t.check("fresh", "10.0.0.1")
+    t.check("fresh", "10.0.0.2")  # 다른 IP는 영향 없음
+    clock.now += 15 * 60 + 1
+    t.check("fresh", "10.0.0.1")
 
 
 async def test_check_sign_in_methods_with_company_provider(client, use_auth_provider):

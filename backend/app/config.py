@@ -3,6 +3,9 @@ from typing import Literal
 
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
+# 개발에서 LOCAL_LOGIN_EMAILS를 따로 정하지 않았을 때 로컬 비밀번호로 로그인하는 샘플 계정(관리자, 홍길동)
+DEV_LOCAL_LOGIN_EMAILS = "admin@example.com,hong@example.com"
+
 
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
@@ -20,13 +23,21 @@ class Settings(BaseSettings):
     company_login_url: str = "https://work.coolcheck.co.kr/sentimgr/login"
     # 사내 아이디 뒤에 붙일 메일 도메인(예: 아이디 name → name@<도메인>). company 공급자에서는 반드시 설정한다.
     company_email_domain: str | None = None
-    # 사내 로그인 서버 응답을 기다리는 최대 시간(초).
+    # 사내 로그인 서버 응답을 기다리는 최대 시간(초, 연결·읽기 각각).
     company_login_timeout: float = 5.0
+    # 사내 로그인 요청 한 건 전체(빈 자리 기다리기 포함)에 쓰는 최대 시간(초).
+    company_login_total_timeout: float = 8.0
+    # 사내 로그인 서버에 동시에 보내는 요청 수 상한.
+    company_login_max_concurrent: int = 4
     # company 공급자에서도 로컬 비밀번호로 로그인할 수 있는 테스트 계정(쉼표로 구분).
-    local_login_emails: str = "admin@example.com,hong@example.com"
+    # 비워 두면(설정하지 않으면) 개발에서는 관리자·홍길동 두 계정, 운영(APP_ENV=production)에서는 없음.
+    local_login_emails: str | None = None
 
     def local_login_email_set(self) -> frozenset[str]:
-        return frozenset(e.strip().lower() for e in self.local_login_emails.split(",") if e.strip())
+        raw = self.local_login_emails
+        if raw is None:
+            raw = "" if self.app_env == "production" else DEV_LOCAL_LOGIN_EMAILS
+        return frozenset(e.strip().lower() for e in raw.split(",") if e.strip())
 
 
 @lru_cache

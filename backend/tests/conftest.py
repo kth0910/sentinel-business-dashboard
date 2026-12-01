@@ -2,6 +2,10 @@ import asyncio
 import os
 from collections.abc import AsyncIterator, Callable, Iterator
 
+# 앱을 불러오기 전에 로컬 공급자로 고정한다. 개발자 .env가 AUTH_PROVIDER=company(도메인 비어 있음 등)여도
+# 테스트 실행이 앱 시작 단계에서 깨지지 않게 한다(환경 변수가 .env보다 우선). 실제 서버 시작은 그대로 fail-closed.
+os.environ["AUTH_PROVIDER"] = "local"
+
 import httpx
 import pytest
 import pytest_asyncio

@@ -27,7 +27,9 @@ class AuthProvider(Protocol):
     # True: 외부 인증 이메일과 같은 기존 계정이 다른 출처(로컬 등)여도 그 계정에 인증 방식을 더해 로그인한다(설계 0.2).
     links_existing_accounts: bool
 
-    async def authenticate(self, db: AsyncSession, email: str, password: str) -> Identity | None: ...
+    async def authenticate(
+        self, db: AsyncSession, email: str, password: str, client_ip: str = ""
+    ) -> Identity | None: ...
 
 
 class LocalPasswordProvider:
@@ -35,7 +37,9 @@ class LocalPasswordProvider:
     allows_provisioning = False
     links_existing_accounts = False
 
-    async def authenticate(self, db: AsyncSession, email: str, password: str) -> Identity | None:
+    async def authenticate(
+        self, db: AsyncSession, email: str, password: str, client_ip: str = ""
+    ) -> Identity | None:
         user = await find_user_by_email(db, email)
         if user is None or user.password_hash is None:
             verify_password(_DUMMY_HASH, password)

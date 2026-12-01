@@ -36,7 +36,7 @@ async def sign_in_with_email(ctx: RpcContext, body: dict[str, Any]) -> dict[str,
         raise UnauthorizedError(SIGN_IN_FAILED)
 
     provider = ctx.auth_provider
-    identity = await provider.authenticate(ctx.db, login, password)
+    identity = await provider.authenticate(ctx.db, login, password, client_ip=ctx.ip)
     if identity is None:
         raise UnauthorizedError(SIGN_IN_FAILED)
 
