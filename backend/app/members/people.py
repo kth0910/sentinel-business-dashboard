@@ -35,8 +35,8 @@ def _valid_tz(tz: Any) -> bool:
         return False
 
 
-def effective_time_zone(settings: dict) -> str:
-    """사용자 설정의 실제 시간대(원본 notify.ts effectiveTimeZone)."""
+def effective_time_zone(settings: dict, default: str = "UTC") -> str:
+    """사용자 설정의 실제 시간대(원본 notify.ts effectiveTimeZone). 설정이 없으면 default."""
     s = settings if isinstance(settings, dict) else {}
     if s.get("time_zone_auto") is False and _valid_tz(s.get("time_zone")):
         return s["time_zone"]
@@ -44,7 +44,7 @@ def effective_time_zone(settings: dict) -> str:
         return s["device_time_zone"]
     if _valid_tz(s.get("time_zone")):
         return s["time_zone"]
-    return "UTC"
+    return default
 
 
 async def role_in(db: AsyncSession, space: dict, user_id: str) -> str:

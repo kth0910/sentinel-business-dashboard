@@ -358,17 +358,6 @@ async def get_template(ctx: RpcContext, body: dict[str, Any]) -> dict[str, Any]:
     raise NotFoundError("템플릿을 찾을 수 없습니다.")
 
 
-@rpc("countUnreadInbox")
-async def count_unread_inbox(ctx: RpcContext, body: dict[str, Any]) -> dict[str, Any]:
-    _require_user(ctx)
-    return {"count": 0}
-
-
-@rpc("getInbox")
-async def get_inbox(ctx: RpcContext, body: dict[str, Any]) -> dict[str, Any]:
-    _require_user(ctx)
-    return {"notificationIds": [], "items": [], "updates": [], "unreadCount": 0, "recordMap": {"__version__": 3}}
-
 
 @rpc("noteSessionDevice")
 async def note_session_device(ctx: RpcContext, body: dict[str, Any]) -> dict[str, Any]:
@@ -469,24 +458,11 @@ async def get_membership_request_state(ctx: RpcContext, body: dict[str, Any]) ->
     return {"guest": False}
 
 
-@rpc("getMyAccessRequests")
-async def get_my_access_requests(ctx: RpcContext, body: dict[str, Any]) -> dict[str, Any]:
-    # 내가 보낸 접근 요청은 댓글·알림 계획에서 구현한다
-    _require_user(ctx)
-    return {"teamIds": [], "pageIds": []}
-
-
 @rpc("getJoinableWorkspaces")
 async def get_joinable_workspaces(ctx: RpcContext, body: dict[str, Any]) -> dict[str, Any]:
     # 이메일 도메인으로 참여하는 기능은 쓰지 않는다
     _require_user(ctx)
     return {"spaces": []}
-
-
-@rpc("requestJoinTeam")
-async def request_join_team(ctx: RpcContext, body: dict[str, Any]) -> dict[str, Any]:
-    _require_user(ctx)
-    raise PermissionDenied("닫힌 팀스페이스 참여 요청은 아직 지원하지 않습니다. 팀스페이스 소유자에게 추가를 부탁하세요.")
 
 
 @rpc("joinWorkspace")

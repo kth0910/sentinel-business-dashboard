@@ -8,6 +8,9 @@ import { t } from '../../shell/i18n.ts';
 import { Button, Group, Row, SectionPage, Switch, msg, rich } from '../ui.tsx';
 import { prefValue, savePref, saveSpaceViewFields, usePrefs } from '../userSettings.ts';
 
+// 메일 발송 수단과 Slack 연동이 없어 설정이 효과가 없다: 이메일 알림 묶음과 Slack 항목을 숨긴다(코드는 지우지 않는다).
+export const MAIL_SLACK_ENABLED = false;
+
 function connectStub(app: string) {
   useUI.getState().toast(t('lp.settings.connecting_isn_t_available_in_this', 'Connecting {app} isn’t available in this build', { app }));
 }
@@ -33,12 +36,12 @@ export function NotificationsSection() {
       </Group>
 
       <Group title={t('lp.settings.connected_apps', 'Connected apps')}>
-        <Row
+        {MAIL_SLACK_ENABLED && <Row
           leading={<AppTile name="Slack" />}
           label={t('lp.settings.slack', 'Slack')}
           description={t('lp.settings.have_slack_alert_you_to_what', 'Have Slack alert you to what’s happening across your CoolNotion! workspace')}
           control={<Button onClick={() => connectStub('Slack')}>{t('lp.settings.connect', 'Connect')}</Button>}
-        />
+        />}
         <Row
           leading={<AppTile name="Discord" />}
           label={t('lp.settings.discord', 'Discord')}
@@ -53,7 +56,7 @@ export function NotificationsSection() {
         />
       </Group>
 
-      <Group title={t('lp.settings.email_notifications', 'Email notifications')}>
+      {MAIL_SLACK_ENABLED && <Group title={t('lp.settings.email_notifications', 'Email notifications')}>
         <Row
           label={t('lp.settings.my_workspace_activity', 'My workspace activity')}
           description={t('lp.settings.receive_email_for_new_comments_and', 'Receive email for new comments and mentions, page invitations, reminders, requests for access, and changes to database properties')}
@@ -81,7 +84,7 @@ export function NotificationsSection() {
           description={t('lp.settings.occasionally_email_me_about_new_litpage', 'Occasionally email me about new CoolNotion! features')}
           control={HELP_URL ? <Button icon="arrowDiagonalUpRightSmall" onClick={() => window.open(HELP_URL!, '_blank')}>{t('lp.settings.manage_settings', 'Manage settings')}</Button> : null}
         />
-      </Group>
+      </Group>}
       {HELP_URL && <a className="nc-set-help-link" href={HELP_URL} target="_blank" rel="noreferrer">
         <Icon name="questionMarkCircleSmall" size={16} />
         {t('lp.settings.notification_guide', 'Notification guide')}

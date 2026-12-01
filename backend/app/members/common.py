@@ -48,6 +48,11 @@ def owners(space: dict) -> list[str]:
     return [p["user_id"] for p in _user_perms(space) if p.get("role") == "owner"]
 
 
+def space_admins(space: dict) -> list[str]:
+    """소유자와 멤버 관리자(멤버 추가 요청을 승인할 수 있는 사람)."""
+    return [p["user_id"] for p in _user_perms(space) if p.get("role") in ("owner", "membership_admin")]
+
+
 def member_ids(space: dict) -> list[str]:
     return [p["user_id"] for p in _user_perms(space) if p.get("role") != "none"]
 
