@@ -179,3 +179,54 @@ async def test_property_thread_hidden(client, db, dbws):
     await as_user(client, "hong@example.com")
     rm = await _load(client, d["r1"])
     assert "d-pay" in rm["discussion"] and "c-pay" in rm["comment"]
+
+
+def _lit_users(rm):
+    return set(rm.get("lit_user", {}))
+
+
+async def test_hidden_person_value_user_not_in_record_map(client, db, dbws):
+    w = dbws
+    for email in ("lee@example.com", "park@example.com"):  # lit_user 레코드는 로그인할 때 생긴다
+        await as_user(client, email)
+        await call(client, "loadAccountData")
+    await as_user(client, "hong@example.com")
+    schema = {
+        "title": {"name": "이름", "type": "title"},
+        "secret": {"name": "비공개 담당", "type": "person", "property_permissions": {"default_access": "none"}},
+        "shown": {"name": "담당", "type": "person"},
+    }
+    d = await create_database(
+        client, w["space"], w["private"], schema=schema,
+        rows=[{"title": "r1", "props": {"secret": person(w["u3"]), "shown": person(w["u4"])}}],
+    )
+    await add_permissions(db, d["block"], {"type": "user_permission", "user_id": w["u2"], "role": "reader"})
+    await as_user(client, "kim@example.com")
+    users = _lit_users(await _load(client, d["block"]))
+    assert w["u4"] in users
+    assert w["u3"] not in users
+    await as_user(client, "hong@example.com")  # 전체 권한이면 숨긴 속성도 보인다
+    assert w["u3"] in _lit_users(await _load(client, d["block"]))
+
+
+async def test_hidden_relation_target_not_in_record_map(client, db, dbws):
+    w = dbws
+    target = await create_database(client, w["space"], w["private"], rows=[{"title": "t1"}])
+    t_row = target["rows"][0]
+    await add_permissions(db, target["block"], {"type": "user_permission", "user_id": w["u2"], "role": "reader"})
+    schema = {
+        "title": {"name": "이름", "type": "title"},
+        "rel": {"name": "관계", "type": "relation", "collection_id": target["collection"],
+                "property_permissions": {"default_access": "none"}},
+    }
+    d = await create_database(
+        client, w["space"], w["private"], schema=schema,
+        rows=[{"title": "r1", "props": {"rel": [["‣", [["p", t_row]]]]}}],
+    )
+    await add_permissions(db, d["block"], {"type": "user_permission", "user_id": w["u2"], "role": "reader"})
+    await as_user(client, "kim@example.com")
+    rm = await _load(client, d["block"])
+    assert t_row not in rm["block"]
+    assert target["collection"] not in rm.get("collection", {})
+    await as_user(client, "hong@example.com")
+    assert t_row in (await _load(client, d["block"]))["block"]

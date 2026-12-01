@@ -102,7 +102,9 @@ async def _add_collection_records(
             continue
         await rm.add("block", row)
         users.update((row.get("created_by_id"), row.get("last_edited_by_id")))
-        for key, value in _dict(row.get("properties")).items():
+        # 사람·관계 대상은 이 사용자에게 가린 뒤의 행 값(rm.add가 실제로 넣은 값)에서만 고른다
+        shown = _dict(_dict(_dict(_dict(rm.map.get("block")).get(row["id"])).get("value")).get("value"))
+        for key, value in _dict(shown.get("properties")).items():
             prop_type = _dict(schema.get(key)).get("type")
             for kind, target in _annotations(value):
                 if prop_type == "person" and kind == "u":
@@ -110,7 +112,8 @@ async def _add_collection_records(
                 elif prop_type == "relation" and kind == "p":
                     await rm.add("block", await lookup.block(target))
     # 관계 대상 데이터베이스(롤업·관계 제목 표시용)
-    for prop in schema.values():
+    shown_col = _dict(_dict(_dict(_dict(rm.map.get("collection")).get(col["id"])).get("value")).get("value"))
+    for prop in _dict(shown_col.get("schema")).values():  # 가린 스키마: 접근 없는 관계 속성의 대상은 따라가지 않는다
         target_id = _dict(prop).get("collection_id")
         if _dict(prop).get("type") != "relation" or not isinstance(target_id, str) or rm.has("collection", target_id):
             continue

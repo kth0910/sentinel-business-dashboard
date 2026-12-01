@@ -11,7 +11,8 @@ from sqlalchemy import Text, cast, select
 from app.databases.access import collection_role
 from app.databases.common import owned_collections_of, require_user, rows_of
 from app.databases.rowdefaults import row_by_unique_id
-from app.databases.rules import row_people
+from app.databases.propaccess import row_value_role
+from app.databases.rules import can_see_property_values, row_people
 from app.records.permissions import Lookup, effective_role, is_space_member
 from app.records.recordmap import RecordMapBuilder
 from app.records.richtext import to_plain_text
@@ -192,6 +193,9 @@ async def get_my_tasks(ctx: RpcContext, body: dict[str, Any]) -> dict[str, Any]:
         await rm.add("block", await lookup.block(c["parent_id"]))
         for row in await rows_of(ctx.db, c["id"]):
             if uid not in row_people(row, c["schema"].get(assignee), assignee):
+                continue
+            # 값을 볼 수 없는 담당자 속성으로는 행을 고르지 않는다(숨긴 값이 내 작업으로 새지 않게)
+            if not can_see_property_values(await row_value_role(lookup, row, assignee, uid)):
                 continue
             if await effective_role(lookup, row["id"], uid) == "none":
                 continue

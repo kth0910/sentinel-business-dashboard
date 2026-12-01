@@ -187,3 +187,19 @@ async def test_resolve_unique_id(client, db, dbws):
         assert res.status_code == 404 and res.json()["message"] == "페이지를 찾을 수 없습니다."
     await as_user(client, "lee@example.com")
     assert (await call(client, "resolveUniqueId", {"uid": "TASK-2"})).status_code == 404
+
+
+async def test_my_tasks_ignores_hidden_assignee(client, db, dbws):
+    w = dbws
+    schema = {
+        "title": {"name": "이름", "type": "title"},
+        "asg": {"name": "담당", "type": "person", "property_permissions": {"default_access": "none"}},
+    }
+    fmt = {"app_config_uri": "litpage://tasks_collection", "app_uri_map": {"litpage://tasks/assign_property": "asg"}}
+    d = await create_database(client, w["space"], w["private"], schema=schema, fmt=fmt, rows=[
+        {"title": "a", "props": {"asg": person(w["u2"])}},
+    ])
+    await _share(db, d["block"], w["u2"])
+    await as_user(client, "kim@example.com")
+    body = (await call(client, "getMyTasks", {"spaceId": w["space"]})).json()
+    assert body["taskIds"] == []
