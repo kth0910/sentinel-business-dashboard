@@ -10,7 +10,7 @@
 함수들은 허락하지 않을 때 사유 문자열을 돌려준다(apply.py가 403으로 바꾼다).
 
 옮기지 않은 것(이번 범위 밖): 데이터베이스 속성 접근·행 값 검사(dbaccess.ts의 스프린트 자동화만 남았다; 나머지는
-app/databases/dbaccess.py), 댓글 권한자의 제안 편집, 워크스페이스
+app/databases/dbaccess.py), 워크스페이스
 보안 정책(policy.ts — 단, 팀 사이드바 편집 제한 teamSidebarProblem은 팀 권한의 일부라 옮겼다), 데모, 검증
 (verification), 에이전트 접근 설정.
 """
@@ -37,6 +37,7 @@ from app.records.permissions import (
     space_role_for,
 )
 from app.records.store import TABLES
+from app.records.suggest import is_suggestion_only_edit, suggestion_ids
 
 if TYPE_CHECKING:
     from app.records.apply import Change
@@ -82,6 +83,14 @@ _STRUCTURAL_KEYS = (
     "permissions", "permissions_unlinked", "parent_id", "parent_table", "membership", "settings", "space_id",
     "alive", "collection_id", "permission_rules", "properties", "schema",
 )
+
+# 댓글 권한자가 제안을 달 수 있는 블록 종류와, 제안 편집에서 바뀌어도 되는 필드(원본 authz.ts)
+SUGGESTABLE_TYPES = frozenset({
+    "text", "to_do", "header", "sub_header", "sub_sub_header", "header_4", "bulleted_list", "numbered_list",
+})
+_SUGGESTION_EDIT_KEYS = frozenset({"properties", "discussions", "last_edited_time", "last_edited_by_id", "last_edited_by_table"})
+# _suggestion_edit_problem이 "제안 편집이 아님"(일반 규칙으로 넘김)을 알리는 값(원본은 undefined)
+NOT_SUGGESTION = object()
 
 _INT64_MIN, _INT64_MAX = -(2**63), 2**63 - 1
 _MAX_ARGS_DEPTH = 40
@@ -389,6 +398,47 @@ class TxGuard:
         self.stored: dict[str, dict | None] = {}
         self._role_cache: dict[str, str] = {}
         self._structural = False
+        # 이번 호출에서 댓글 권한자가 제안으로 본문을 바꾼 블록(뒤따르는 last_edited_* 손질을 허락한다)
+        self.suggested_blocks: set[str] = set()
+
+    async def _suggestion_edit_problem(self, b: dict, a: dict, keys: set[str]) -> "str | None | object":
+        """원본 suggestionEditProblem. 제안 편집이 아니면 NOT_SUGGESTION(일반 규칙으로 넘긴다)."""
+        uid = self.user_id
+        if any(k not in _SUGGESTION_EDIT_KEYS for k in keys):
+            return NOT_SUGGESTION
+        if "properties" not in keys:
+            if b.get("id") not in self.suggested_blocks or "discussions" in keys:
+                return NOT_SUGGESTION
+            return None if a.get("last_edited_by_id") == uid or "last_edited_by_id" not in keys else "Not allowed"
+        if b.get("type") not in SUGGESTABLE_TYPES or a.get("type") != b.get("type"):
+            return "Suggestions are only possible in text, to-do, heading and list blocks"
+        if "last_edited_by_id" in keys and a.get("last_edited_by_id") != uid:
+            return "Not allowed"
+        cur: dict | None = b
+        for _ in range(60):
+            if not cur:
+                break
+            if _d(cur.get("format")).get("block_locked"):
+                return "This page is locked"
+            if cur.get("type") in ("page", "collection_view_page") or cur.get("parent_table") != "block":
+                break
+            cur = await self.get("block", cur.get("parent_id"))
+        bp, ap = _d(b.get("properties")), _d(a.get("properties"))
+        for k in {*bp, *ap}:
+            if k != "title" and not same(bp.get(k), ap.get(k)):
+                return "Commenters can only suggest text changes"
+        mine: dict[str, bool] = {}
+        for did in dict.fromkeys([*suggestion_ids(bp.get("title")), *suggestion_ids(ap.get("title"))]):
+            d = _d(await self.get("discussion", did))
+            mine[did] = d.get("created_by_id") == uid and d.get("type") == "suggestion" and d.get("parent_id") == b.get("id")
+        if not is_suggestion_only_edit(bp.get("title"), ap.get("title"), lambda i: mine.get(i, False)):
+            return "Commenters can only suggest edits"
+        if "discussions" in keys:
+            for did in [*added_ids(b.get("discussions"), a.get("discussions")), *added_ids(a.get("discussions"), b.get("discussions"))]:
+                if _d(await self.get("discussion", did)).get("created_by_id") != uid:
+                    return "Not allowed"
+        self.suggested_blocks.add(b["id"])
+        return None
 
     async def get(self, table: str, id: Any) -> dict | None:
         """호출 안의 현재 값(앞선 연산이 바꿨으면 그 값) 또는 저장된 값. 돌려받은 dict는 바꾸지 않는다."""
@@ -487,6 +537,11 @@ class TxGuard:
                         if _d(await self.get("discussion", did)).get("created_by_id") != uid:
                             return "Not allowed"
                     return None
+                # 제안 편집: 댓글 권한자는 블록 본문을 자기 제안으로만 바꿀 수 있다
+                if role_at_least(role, "comment_only") and not role_at_least(role, "read_and_write"):
+                    problem = await self._suggestion_edit_problem(b, a, keys)
+                    if problem is not NOT_SUGGESTION:
+                        return problem
                 return None if role_at_least(role, "read_and_write") else "Not allowed"
             case "collection" | "collection_view":
                 if "space_id" in keys:
