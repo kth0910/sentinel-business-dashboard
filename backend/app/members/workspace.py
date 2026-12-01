@@ -1,7 +1,11 @@
 """워크스페이스 멤버 초대·조회 RPC(원본 api/handlers.ts inviteMembers, api/modules/workspace.ts lookupInvitees).
 기존 계정만 멤버로 추가하며, 어떤 경로로도 계정을 새로 만들지 않는다."""
+import logging
 from typing import Any
 
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.auth.models import User
 from app.auth.users import find_user_by_login
 from app.config import get_settings
 from app.members.common import (
@@ -14,6 +18,8 @@ from app.records.serverwrite import ServerWrite
 from app.records.store import get_record
 from app.rpc.errors import NotFoundError, PermissionDenied, ValidationError
 from app.rpc.registry import RpcContext, rpc
+
+logger = logging.getLogger(__name__)
 
 
 async def clear_removed(w: ServerWrite, space_id: str, user_id: str) -> None:
@@ -39,6 +45,27 @@ async def invite_existing(w: ServerWrite, space: dict, actor_id: str, emails: li
             await add_member(w, space["id"], user.id, role)
         await clear_removed(w, space["id"], user.id)
     return [u.id for u in users]
+
+
+async def join_default_space(db: AsyncSession, user: User) -> None:
+    """새 계정을 기본 워크스페이스(DEFAULT_SPACE_ID)에 초대 기본 역할(editor)로 넣는다.
+    설정이 비었거나 워크스페이스가 없거나 이미 멤버면 넘어간다. 실패해도 로그인은 막지 않고 로그만 남긴다."""
+    space_id = get_settings().default_space_id
+    if not space_id:
+        return
+    user_id = user.id  # 실패로 롤백되면 user 속성을 다시 읽을 수 없다
+    try:
+        async with ServerWrite(db) as w:
+            space = await w.get("space", space_id)
+            if space is None:
+                logger.warning("기본 워크스페이스를 찾을 수 없어 넣지 않았습니다: space=%s", space_id)
+                return
+            if is_space_member(space, user_id):
+                return
+            await ensure_user_records(w.db, user)
+            await add_member(w, space_id, user_id, "editor")
+    except Exception:
+        logger.exception("기본 워크스페이스에 넣지 못했습니다: user=%s space=%s", user_id, space_id)
 
 
 @rpc("inviteMembers")

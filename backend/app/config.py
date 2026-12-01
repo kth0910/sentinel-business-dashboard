@@ -34,6 +34,8 @@ class Settings(BaseSettings):
     local_login_emails: str | None = None
     # 화면 빌드본(frontend/apps/web/dist) 경로. 정하면 API 서버가 화면도 함께 내보낸다(운영). 개발에서는 vite가 내보냄.
     web_dist: str | None = None
+    # 새 계정을 자동으로 넣을 기본 워크스페이스의 space ID(이름은 바뀔 수 있어 ID로 정한다). 비워 두면 넣지 않는다.
+    default_space_id: str | None = None
 
     def local_login_email_set(self) -> frozenset[str]:
         raw = self.local_login_emails
