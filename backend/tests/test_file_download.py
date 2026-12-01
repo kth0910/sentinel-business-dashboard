@@ -260,3 +260,26 @@ async def test_many_refs_still_checked(client, db, dbws, upload_dir):
     await as_user(client, "kim@example.com")
     res = await client.get(url)
     assert res.status_code == 200 and res.content == PNG_1PX
+
+
+async def test_notification_keeps_no_access(client, db, dbws, upload_dir):
+    # 알림(받는 사람 소유)에 댓글 미리보기로 들어간 파일 주소는 참조가 되지 않는다: 페이지 권한을 잃으면 받지 못한다
+    from sqlalchemy import select
+
+    from tests.comment_fixtures import mention
+
+    s, page = dbws["space"], dbws["private"]
+    fid, url = await uploaded(client)
+    _, res = await add_image(client, s, page, url)
+    assert res.status_code == 200, res.text
+    before = (await get_record(db, "block", page)).get("permissions")
+    await add_permissions(db, page, {"type": "user_permission", "user_id": dbws["u3"], "role": "reader"})
+    _, cid = await add_thread(client, page, s, [[f"이 파일 {url} 봐 주세요 "], *mention(dbws["u3"])])
+    res = await call(client, "notifyComment", {"commentId": cid})
+    assert res.status_code == 200 and res.json() == {"notified": 1}, res.text
+    await as_user(client, "lee@example.com")
+    assert (await client.get(url)).status_code == 200
+    await set_fields(db, "block", page, permissions=before)
+    assert_not_found(await client.get(url))
+    rows = (await db.execute(select(file_refs.c.tbl).where(file_refs.c.file_id == fid))).scalars().all()
+    assert "notification" not in rows and rows

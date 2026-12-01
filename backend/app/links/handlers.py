@@ -11,11 +11,12 @@ import logging
 import time
 import urllib.parse
 from collections import deque
-from dataclasses import asdict
+from dataclasses import asdict, fields, replace
 from typing import Any
 
 from app.config import get_settings
 from app.databases.common import apply_as_user, record_map_of, require_user
+from app.files.rules import file_ids_in
 from app.links.meta import (
     MAX_OEMBED_HTML_CHARS,
     PageMeta,
@@ -160,7 +161,7 @@ async def save_bookmark_preview(ctx: RpcContext, body: dict[str, Any]) -> dict[s
     if _enabled():
         preview_budget(uid)
         await _release_db(ctx)
-        meta = await _page_meta(url)
+        meta = _without_file_urls(await _page_meta(url))
     # 가져오는 동안 지워졌거나 권한이 바뀌었을 수 있어 다시 본다(쓰기 자체도 guard가 다시 검사한다)
     b = await _editable_block(ctx, blk.get("id"), uid)
     if b.get("type") != "bookmark":
@@ -182,6 +183,15 @@ async def save_bookmark_preview(ctx: RpcContext, body: dict[str, Any]) -> dict[s
     changes = await apply_as_user(ctx, uid, b.get("space_id"), ops)
     metadata = {k: v for k, v in asdict(meta).items() if v} if meta is not None else {}
     return {"recordMap": await record_map_of(ctx.db, uid, changes), "url": url, "metadata": metadata}
+
+
+def _without_file_urls(meta: PageMeta | None) -> PageMeta | None:
+    """외부 페이지 메타 값 중 이 서버의 `/files/<id>` 주소가 든 것을 버린다. 남의 파일일 수 있어 저장하면
+    applyChanges의 새 참조 검사가 미리보기 전체를 403으로 막고, 읽을 수 있는 파일이어도 외부 페이지가 정한 참조를
+    만들 이유가 없다."""
+    if meta is None:
+        return None
+    return replace(meta, **{f.name: None for f in fields(meta) if file_ids_in(getattr(meta, f.name))})
 
 
 def _empty_embed() -> dict[str, Any]:

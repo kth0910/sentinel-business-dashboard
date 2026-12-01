@@ -194,3 +194,21 @@ def test_gc_report_text():
     text = report_text(GcReport(2, 2048, 3, 1, 4, 5), dry_run=True)
     assert "참조 없는 파일 2개" in text and "--apply" in text
     assert "--apply" not in report_text(GcReport(0, 0, 0, 0, 0, 0), dry_run=False)
+
+
+async def test_gc_drops_notification_refs(db, upload_dir):
+    # 참조를 만들지 않는 표(알림)의 옛 참조 줄은 영구 삭제된 레코드의 참조처럼 지우고, 그 줄뿐인 파일은 고아다
+    fid = await stored(db, age_days=30)
+    nid = new_id()
+    async with ServerWrite(db) as w:
+        await w.save("notification", {"id": nid, "user_id": USER, "space_id": "s1", "type": "comment",
+                                      "activity": {"text": f"/files/{fid}/a.png"}})
+    assert await ref_count(db, fid) == 0  # 새로 쌓이지 않는다
+    await db.execute(file_refs.insert().values(file_id=fid, tbl="notification", record_id=nid, prop_id="",
+                                               space_id="s1", created_time=NOW))  # 고치기 전에 쌓인 줄
+    await db.commit()
+    report = await collect_garbage(db, upload_dir, now_ms=NOW)
+    assert report.stale_refs == 1 and report.orphan_files == 1
+    report = await collect_garbage(db, upload_dir, dry_run=False, now_ms=NOW)
+    assert report.stale_refs == 1 and report.orphan_files == 1
+    assert await ref_count(db, fid) == 0 and await file_ids(db) == set()

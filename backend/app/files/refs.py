@@ -39,11 +39,17 @@ DENIED_MESSAGE = "읽을 수 없는 파일은 넣을 수 없습니다."
 
 RefKey = tuple[str, str, str, str]  # (file_id, tbl, record_id, prop_id)
 
+# 참조를 만들지 않는 표: 한 사람 소유의 기록용 레코드로 화면이 파일을 보여 주지 않는다. 알림(`notification`)은
+# 서버가 댓글 미리보기·페이지 제목 같은 남의 글을 받는 사람 소유로 저장하므로, 참조가 되면 페이지 권한을 잃은
+# 사람도 알림을 근거로 계속 받게 된다. 방문 기록(`page_visit`)·팔로우(`follow`)도 같은 종류다.
+# 내려받기 권한(app.files.access)과 정리(app.files.gc)도 이 표의 옛 참조 줄은 없는 것으로 본다.
+NO_REF_TABLES: frozenset[str] = frozenset({"notification", "page_visit", "follow"})
+
 
 def refs_of(table: str, rec: dict) -> set[tuple[str, str]]:
-    """레코드가 담은 파일 참조 (file_id, prop_id). 데이터베이스 행(block, parent_table=collection)이면 `properties`의
+    """레코드가 담은 파일 참조 (file_id, prop_id). NO_REF_TABLES면 없음. 데이터베이스 행(block, parent_table=collection)이면 `properties`의
     `title`이 아닌 키에서 뽑은 ID는 그 키를 prop_id로, 나머지(제목·format·그 밖)는 ""."""
-    if not isinstance(rec, dict) or not file_ids_in(rec):
+    if table in NO_REF_TABLES or not isinstance(rec, dict) or not file_ids_in(rec):
         return set()
     props = rec.get("properties")
     if table != "block" or rec.get("parent_table") != "collection" or not isinstance(props, dict):

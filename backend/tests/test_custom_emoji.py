@@ -221,3 +221,26 @@ async def test_former_member_cannot_edit_or_remove(client, db, dbws, upload_dir)
     res = await call(client, "removeCustomEmoji", {"spaceId": s, "emojiId": kim["id"]})
     assert res.status_code == 403 and res.json()["message"] == "워크스페이스 멤버가 아닙니다."
     assert [e["name"] for e in await emojis(db, s)] == ["kim"]
+
+
+async def test_gc_keeps_emoji_file(client, db, dbws, upload_dir):
+    # 서버 쓰기(addCustomEmoji)로 space.settings에 넣은 이모지 파일은 오래돼도 정리 명령이 지우지 않는다
+    from sqlalchemy import update
+
+    from app.files.gc import collect_garbage
+    from app.files.rules import path_of
+    from app.files.store import files, file_row
+    from app.records.store import now_ms
+
+    s = dbws["space"]
+    fid, url = await uploaded(client)
+    orphan, _ = await uploaded(client)  # 어디에도 넣지 않은 파일(지워져야 함)
+    assert (await add(client, s, "keep", url)).status_code == 200
+    await db.execute(update(files).where(files.c.id.in_([fid, orphan])).values(created_time=1))
+    await db.commit()
+    report = await collect_garbage(db, upload_dir, dry_run=False, now_ms=now_ms())
+    assert report.orphan_files == 1
+    assert await file_row(db, orphan) is None and not path_of(upload_dir, orphan).exists()
+    assert await file_row(db, fid) is not None and path_of(upload_dir, fid).is_file()
+    await as_user(client, U2)
+    assert (await client.get(url)).status_code == 200

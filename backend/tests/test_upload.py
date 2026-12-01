@@ -282,3 +282,27 @@ async def test_no_transaction_while_receiving(client, db, mws, upload_dir):
     assert res.status_code == 200, res.text
     assert seen == [False, False, False, False]
     assert (await _row(db, res.json()["id"]))["space_id"] == mws["space"]  # 사전 검사(멤버 확인)는 그대로 됨
+
+
+async def test_fsync_off_event_loop(client, db, mws, upload_dir, monkeypatch):
+    # 50MB 파일의 fsync가 이벤트 루프를 막지 않도록 다른 스레드에서 돈다(그리고 DB 줄을 쓰기 전에 끝난다)
+    import os
+    import threading
+
+    import app.files.store as store
+
+    calls: list[tuple[bool, int]] = []
+    real = os.fsync
+
+    async def rows():
+        return await _count(db)
+
+    def spy(fd):
+        calls.append((threading.current_thread() is threading.main_thread(), fd))
+        real(fd)
+
+    monkeypatch.setattr(store.os, "fsync", spy)
+    before = await rows()
+    stored = await store_bytes(db, "a.png", PNG_1PX, mws["u1"], None, "image/png")
+    assert stored.id and await rows() == before + 1
+    assert calls and not any(on_main for on_main, _ in calls)

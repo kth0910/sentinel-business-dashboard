@@ -1,7 +1,7 @@
 """쓰지 않는 업로드 파일 정리(`python -m app.cli files-gc`). 기본은 세기만 하고 `dry_run=False`일 때만 지운다.
 
 순서:
-1. 레코드가 더는 없는(영구 삭제된) `file_refs` 줄을 지운다.
+1. 레코드가 더는 없는(영구 삭제된) `file_refs` 줄과 참조를 만들지 않는 표(refs.NO_REF_TABLES)의 옛 줄을 지운다.
 2. 참조가 하나도 없고 내보내기(`private`)가 아니며 `older_than_days`보다 오래된 `files` 줄과 디스크 파일을 지운다.
    방금 올려 아직 페이지에 넣기 전인 파일을 지우지 않도록 기간을 둔다. 1에서 참조가 사라진 파일도 같은 실행에서 지운다.
 3. DB 줄은 있는데 디스크에 없는 파일은 세기만 한다(로그). 내려받기는 그 파일을 없는 것으로 본다.
@@ -17,10 +17,10 @@ import time
 from dataclasses import dataclass
 from pathlib import Path
 
-from sqlalchemy import and_, delete, exists, select, text, tuple_
+from sqlalchemy import and_, delete, exists, or_, select, text, tuple_
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.files.refs import file_refs
+from app.files.refs import NO_REF_TABLES, file_refs
 from app.files.rules import is_file_id, path_of
 from app.files.store import files
 from app.records.apply import WRITE_LOCK_KEY
@@ -45,7 +45,11 @@ class GcReport:
 
 
 def _record_gone():
-    return ~exists().where(and_(records.c.tbl == file_refs.c.tbl, records.c.id == file_refs.c.record_id))
+    """지울 참조 줄: 레코드가 없거나, 참조를 만들지 않는 표(알림 등, 고치기 전에 쌓인 줄)의 것."""
+    return or_(
+        file_refs.c.tbl.in_(NO_REF_TABLES),
+        ~exists().where(and_(records.c.tbl == file_refs.c.tbl, records.c.id == file_refs.c.record_id)),
+    )
 
 
 def _unreferenced():
@@ -201,6 +205,7 @@ async def _dry_orphans(db: AsyncSession, cutoff: int, report: GcReport) -> set[s
     live_ref = exists().where(
         and_(
             file_refs.c.file_id == files.c.id,
+            file_refs.c.tbl.not_in(NO_REF_TABLES),
             exists().where(and_(records.c.tbl == file_refs.c.tbl, records.c.id == file_refs.c.record_id)),
         )
     )
@@ -255,7 +260,7 @@ def report_text(report: GcReport, *, dry_run: bool) -> str:
     lines = [
         head,
         f"- 참조 없는 파일 {report.orphan_files}개 ({report.orphan_bytes:,}바이트)",
-        f"- 영구 삭제된 레코드의 파일 참조 {report.stale_refs}줄",
+        f"- 영구 삭제된 레코드(와 알림 등 참조를 만들지 않는 기록)의 파일 참조 {report.stale_refs}줄",
         f"- DB에 없는 디스크 파일 {report.stray_disk_files}개",
         f"- 하루 넘게 남은 임시 파일(.part) {report.stale_parts}개",
         f"DB에는 있는데 디스크에 없는 파일 {report.missing_on_disk}개 (지우지 않음, 로그 참고)",

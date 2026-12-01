@@ -40,6 +40,8 @@ DB_URL="postgresql+psycopg://$(val DB_USER):$DB_PW_URL@127.0.0.1:5432/$(val DB_N
   echo "AUTH_PROVIDER=$(val AUTH_PROVIDER)"
   echo "COMPANY_LOGIN_URL=$(val COMPANY_LOGIN_URL)"
   echo "WEB_DIST=/opt/sentinel/app/web/dist"
+  # 업로드 파일은 코드 디렉터리(배포 때 지우고 다시 푸는 곳) 밖에 둔다
+  echo "UPLOAD_DIR=/opt/sentinel/files"
   if grep -q '^LOCAL_LOGIN_EMAILS=' "$ENV_FILE"; then echo "LOCAL_LOGIN_EMAILS=$(val LOCAL_LOGIN_EMAILS)"; fi
   if [ -n "$(val DEFAULT_SPACE_ID)" ]; then echo "DEFAULT_SPACE_ID=$(val DEFAULT_SPACE_ID)"; fi
 } > "$TMP/backend.env"
@@ -69,13 +71,16 @@ systemctl restart postgresql-17
 [ -x /usr/local/bin/uv ] || curl -LsSf https://astral.sh/uv/install.sh | env UV_INSTALL_DIR=/usr/local/bin UV_NO_MODIFY_PATH=1 sh
 id sentinel >/dev/null 2>&1 || useradd --system --home-dir /opt/sentinel --create-home --shell /sbin/nologin sentinel
 mkdir -p /opt/sentinel/app
-# DB 백업: 매일 한국 시간 02:30 pg_dump, 14일 지난 것은 지움(VM 시간대는 바꾸지 않고 cron만 한국 시간)
+install -d -o sentinel -g sentinel -m 750 /opt/sentinel/files
+# 백업: 매일 한국 시간 02:30 DB(pg_dump, postgres로)와 업로드 파일(tar, root로), 14일 지난 것은 지움
+# (VM 시간대는 바꾸지 않고 cron만 한국 시간)
 rpm -q cronie >/dev/null || dnf install -y -q cronie
 systemctl enable -q --now crond
 install -d -o postgres -g postgres -m 700 /var/backups/sentinel
 cat > /etc/cron.d/sentinel-backup <<'CRON'
 CRON_TZ=Asia/Seoul
 30 2 * * * postgres /usr/pgsql-17/bin/pg_dump -Fc -d sentinel -f /var/backups/sentinel/sentinel-$(TZ=Asia/Seoul date +\%F).dump && find /var/backups/sentinel -name 'sentinel-*.dump' -mtime +14 -delete
+30 2 * * * root tar -czf /var/backups/sentinel/files-$(TZ=Asia/Seoul date +\%F).tgz -C /opt/sentinel files && find /var/backups/sentinel -name 'files-*.tgz' -mtime +14 -delete
 CRON
 chmod 644 /etc/cron.d/sentinel-backup
 SETUP
@@ -91,6 +96,14 @@ tar -xzf /tmp/backend.tgz
 mkdir -p web && tar -xzf /tmp/web.tgz -C web
 install -m 600 /tmp/backend.env backend/.env
 rm -f /tmp/backend.tgz /tmp/web.tgz /tmp/backend.env /tmp/db.sql
+# 예전 기본 업로드 디렉터리(backend/data/files)에 파일이 있고 새 디렉터리가 비었으면 한 번만 옮긴다(옮기는 동안 서버는 멈춤)
+OLD_FILES=/opt/sentinel/app/backend/data/files
+if [ -d "$OLD_FILES" ] && [ -n "$(ls -A "$OLD_FILES")" ] && [ -z "$(ls -A /opt/sentinel/files)" ]; then
+  systemctl stop sentinel 2>/dev/null || true
+  find "$OLD_FILES" -mindepth 1 -maxdepth 1 -exec mv -t /opt/sentinel/files {} +
+  rmdir "$OLD_FILES"
+  echo "업로드 파일을 $OLD_FILES 에서 /opt/sentinel/files 로 옮겼습니다."
+fi
 chown -R sentinel:sentinel /opt/sentinel
 cd backend
 # pyproject는 시스템 Python만 쓰게 돼 있지만, VM에는 Python 3.15가 없어 uv가 받은 것을 쓴다

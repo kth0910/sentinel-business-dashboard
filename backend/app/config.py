@@ -40,7 +40,7 @@ class Settings(BaseSettings):
     web_dist: str | None = None
     # 새 계정을 자동으로 넣을 기본 워크스페이스의 space ID(이름은 바뀔 수 있어 ID로 정한다). 비워 두면 넣지 않는다.
     default_space_id: str | None = None
-    # 업로드 파일을 두는 디렉터리(상대 경로면 backend/ 기준). 운영은 Docker 볼륨(예: /data/files).
+    # 업로드 파일을 두는 디렉터리(상대 경로면 backend/ 기준). 운영(systemd VM)은 /opt/sentinel/files(deploy/deploy.sh가 정함).
     upload_dir: str = "data/files"
     # 파일 하나의 최대 크기(바이트). 원본과 같은 50MB.
     upload_max_bytes: int = 50 * 1024 * 1024

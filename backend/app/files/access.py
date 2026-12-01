@@ -11,7 +11,7 @@ from typing import Any
 from sqlalchemy import select, tuple_
 
 from app.databases.propaccess import can_see_row_value
-from app.files.refs import DENIED_MESSAGE, file_refs
+from app.files.refs import DENIED_MESSAGE, NO_REF_TABLES, file_refs
 from app.files.rules import file_ids_in
 from app.files.store import file_row
 from app.records.permissions import MAX_WALK, Lookup, record_role, role_at_least
@@ -95,7 +95,8 @@ async def _can_read(lookup: Lookup, file_id: str, user_id: str | None, row: dict
     last: tuple | None = None
     checked = 0
     while checked < MAX_REFS_CHECKED:
-        q = select(*cols).where(file_refs.c.file_id == file_id)
+        # 참조를 만들지 않는 표(알림 등)의 옛 줄은 근거가 되지 않는다
+        q = select(*cols).where(file_refs.c.file_id == file_id, file_refs.c.tbl.not_in(NO_REF_TABLES))
         if last is not None:
             q = q.where(tuple_(*cols) < tuple_(*last))
         q = q.order_by(*(c.desc() for c in cols)).limit(min(REFS_BATCH, MAX_REFS_CHECKED - checked))

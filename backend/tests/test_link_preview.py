@@ -10,6 +10,7 @@ from app.links.handlers import PREVIEW_PER_MINUTE, reset_budget
 from app.links.meta import decode_body, iframe_src, is_http_url, parse_meta, video_embed
 from app.records.store import get_record, new_id
 from tests.db_fixtures import add_permissions, as_user, call, dbws, text  # noqa: F401  (dbws는 픽스처)
+from tests.file_fixtures import upload_dir  # noqa: F401  (upload_dir는 픽스처)
 from tests.link_fixtures import responder  # noqa: F401  (responder는 픽스처)
 from tests.members_fixtures import mws  # noqa: F401
 from tests.test_apply_changes import apply, op, tx
@@ -349,3 +350,38 @@ async def test_preview_budget(client, db, mws):
     await as_user(client, U2)
     res = await call(client, "getLinkMetadata", {"url": "http://10.0.0.1/"})
     assert res.status_code == 200
+
+
+async def test_bookmark_preview_drops_file_urls(client, db, dbws, responder, upload_dir):
+    # 외부 페이지 메타에 이 서버의 /files/<id> 주소가 있으면(남의 파일일 수 있음) 그 값은 저장하지 않는다
+    # (넣으면 새 참조 검사가 403으로 미리보기 전체를 막는다)
+    from sqlalchemy import select
+
+    from app.files.refs import file_refs
+    from tests.file_fixtures import upload
+
+    await as_user(client, U2)
+    res = await upload(client)
+    assert res.status_code == 200, res.text
+    fid, furl = res.json()["id"], res.json()["url"]
+    await as_user(client, U1)
+    page_html = (
+        f'<html><head><title>보고서 {furl}</title>'
+        f'<meta name="description" content="3분기 실적">'
+        f'<meta property="og:image" content="{responder.url(furl)}">'
+        f'<link rel="icon" href="{responder.url("/files/" + fid)}"></head><body></body></html>'
+    )
+    responder.html("/leak", page_html)
+    url = responder.url("/leak")
+    s, page = dbws["space"], dbws["private"]
+    bid = await _bookmark(client, s, page, url)
+    res = await call(client, "saveBookmarkPreview", {"type": "external-bookmark", "block": {"id": bid, "spaceId": s},
+                                                     "url": url})
+    assert res.status_code == 200, res.text
+    assert res.json()["metadata"] == {"description": "3분기 실적"}
+    saved = await get_record(db, "block", bid)
+    assert saved["properties"]["description"] == [["3분기 실적"]]
+    assert "title" not in saved["properties"]
+    assert "bookmark_cover" not in (saved.get("format") or {}) and "bookmark_icon" not in (saved.get("format") or {})
+    refs = (await db.execute(select(file_refs.c.tbl).where(file_refs.c.file_id == fid))).all()
+    assert refs == []

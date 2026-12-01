@@ -5,6 +5,7 @@
 커밋 전에 실패하면 임시 파일을 지운다. 중간에 프로세스가 죽어 남은 `.part`, 줄은 있는데 파일이 없는 경우는
 정리 명령이 처리하고, 내려받기는 파일이 없으면 없는 것으로 본다. `files` 표에 쓰는 곳은 app.files 패키지뿐이다.
 """
+import asyncio
 import hashlib
 import logging
 import os
@@ -121,7 +122,8 @@ async def store_stream(
                 digest.update(chunk)
                 out.write(chunk)  # 조각이 작아(서버가 64KB 안팎으로 나눔) 이벤트 루프를 오래 막지 않는다
             out.flush()
-            os.fsync(out.fileno())
+            # 큰 파일의 fsync는 오래 걸리므로 스레드에서 기다린다(DB 줄을 쓰기 전에 디스크에 닿아야 하는 순서는 같다)
+            await asyncio.to_thread(os.fsync, out.fileno())
         mime = decide_mime(claimed_mime, clean, head)
         await db.execute(
             insert(files).values(
