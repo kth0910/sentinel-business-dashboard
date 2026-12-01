@@ -143,6 +143,12 @@ async def _apply_locked(db: AsyncSession, user_id: str, transactions: list[dict]
     await copy_marked_sources(lookup, user_id, changed)
     # 서버가 정하는 행 값(고유 ID 번호·만든 사람 기본값·지운 제한 속성 값 정리)
     await apply_row_defaults(db, user_id, changed)
+    # 데이터베이스 활동 알림(사람 속성 지정·행 구독): 같은 트랜잭션이라 거절된 호출은 알림을 남기지 않는다.
+    # 행 기본값 뒤라서 "만든 사람" 기본값으로 들어간 본인은 받지 않는다. (순환 import를 피해 함수 안에서 불러온다)
+    from app.notifications.activity import activity_notifications
+
+    for ch in await activity_notifications(lookup, user_id, changed, guard.stored):
+        changed[f"notification:{ch.record['id']}"] = ch
     for key, ch in changed.items():
         problem = record_shape_problem(ch.table, ch.record)
         if problem:
