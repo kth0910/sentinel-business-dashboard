@@ -15,7 +15,7 @@ from app.db import Base
 from app.members.common import space_admins
 from app.members.team_invite import add_to_team
 from app.notifications.notify import notifications_by_activity, push_notification, update_notification
-from app.records.permissions import _team_access_type, _team_membership, is_space_admin, is_space_member
+from app.records.permissions import _team_access_type, team_membership, is_space_admin, is_space_member
 from app.records.serverwrite import ServerWrite
 from app.records.store import new_id, now_ms
 from app.rpc.errors import NotFoundError, PermissionDenied, UnauthorizedError, ValidationError
@@ -92,7 +92,7 @@ def team_join_mode(team: dict | None, space: dict | None, user_id: str | None) -
     """원본 teamJoinMode(제한 멤버 줄은 그 개념이 생길 때): none·member·join(open)·request(closed)."""
     if not team or not user_id or not is_space_member(space, user_id) or team.get("alive") is False:
         return "none"
-    if _team_membership(team, user_id):
+    if team_membership(team, user_id):
         return "member"
     if team.get("archived_by"):
         return "none"
@@ -162,7 +162,7 @@ async def decide_access_request(ctx: RpcContext, body: dict[str, Any]) -> dict[s
         if not team or team.get("alive") is False:
             raise NotFoundError(TEAM_NOT_FOUND)
         space = await w.get("space", team.get("space_id"))
-        if (_team_membership(team, uid) or {}).get("role") != "owner" and not is_space_admin(space, uid):
+        if (team_membership(team, uid) or {}).get("role") != "owner" and not is_space_admin(space, uid):
             raise PermissionDenied("팀스페이스 소유자만 이 요청에 답할 수 있습니다.")
         if not body.get("approve"):
             await set_status(w.db, req["id"], "denied", uid, None)

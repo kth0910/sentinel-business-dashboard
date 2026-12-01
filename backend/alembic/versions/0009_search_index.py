@@ -1,7 +1,7 @@
 """search_index
 
-Revision ID: 0005_search_index
-Revises: 0004
+Revision ID: 0009_search_index
+Revises: 0008_comments_reminder_log
 Create Date: 2026-12-01
 
 기존 블록의 색인 줄은 마이그레이션 뒤 `python -m app.cli reindex-search`로 채운다
@@ -12,8 +12,8 @@ from typing import Sequence, Union
 import sqlalchemy as sa
 from alembic import op
 
-revision: str = "0005_search_index"
-down_revision: Union[str, None] = "0004"
+revision: str = "0009_search_index"
+down_revision: Union[str, None] = "0008_comments_reminder_log"
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
 
