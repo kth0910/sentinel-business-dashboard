@@ -7,6 +7,7 @@ from typing import Any
 from sqlalchemy import BigInteger, cast, select
 
 from app.auth.models import User
+from app.files.access import require_readable_files
 from app.records.apply import TransactionError, apply_transactions
 from app.records.pages import PAGE_TYPES, add_ancestors, add_outline_block, page_chunk, sidebar_children
 from app.records.permissions import Lookup, effective_role, is_space_member
@@ -136,8 +137,11 @@ async def create_workspace_rpc(ctx: RpcContext, body: dict[str, Any]) -> dict[st
     name = body.get("name")
     name = name.strip() if isinstance(name, str) else ""
     icon = body.get("icon")
+    icon = icon if isinstance(icon, str) else None
+    # 시드는 참조 기록을 검사하지 않으므로, 읽을 수 없는 파일 주소를 아이콘(이름)으로 넣어 접근을 얻지 못하게 먼저 본다
+    await require_readable_files(Lookup(ctx.db), [name, icon], user.id)
     await ensure_user_records(ctx.db, user)
-    space = await create_workspace(ctx.db, user.id, name or DEFAULT_WORKSPACE_NAME, icon if isinstance(icon, str) else None)
+    space = await create_workspace(ctx.db, user.id, name or DEFAULT_WORKSPACE_NAME, icon)
     await ctx.db.commit()
     return {"spaceId": space["id"], "recordMap": {"__version__": 3}}
 

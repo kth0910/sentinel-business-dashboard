@@ -29,10 +29,11 @@ import app.notifications.reminders  # noqa: F401  (리마인더 작업 처리기
 import app.databases.templates  # noqa: F401  (데이터베이스 템플릿 적용 RPC 등록)
 import app.search.quickfind  # noqa: F401  (빠른 찾기 검색 RPC 등록)
 import app.search.links  # noqa: F401  (백링크·동기화 블록 참조 RPC 등록)
+import app.files.refs  # noqa: F401  (file_refs 테이블 등록)
 from app.auth.providers import get_auth_provider
 from app.config import get_settings
 from app.db import SessionLocal, get_db
-from app.files.routes import router as files_router  # (업로드 경로와 files 테이블 등록)
+from app.files.routes import router as files_router  # (업로드·내려받기 경로와 files 테이블 등록)
 from app.notifications.scheduler import Scheduler
 from app.realtime.endpoint import hub
 from app.realtime.endpoint import router as ws_router
@@ -75,7 +76,7 @@ def create_app() -> FastAPI:
 
 
 def mount_web(app: FastAPI, dist: Path) -> None:
-    """화면 빌드본을 내보낸다. 있는 파일은 그대로, 나머지 경로(화면 안 주소)는 index.html. API 경로는 건드리지 않는다."""
+    """화면 빌드본을 내보낸다. 있는 파일은 그대로, 나머지 경로(화면 안 주소)는 index.html. API·파일 경로는 건드리지 않는다."""
     root = dist.resolve()
     index = root / "index.html"
     if not index.is_file():
@@ -83,7 +84,8 @@ def mount_web(app: FastAPI, dist: Path) -> None:
 
     @app.get("/{path:path}", include_in_schema=False)
     async def web(path: str) -> FileResponse:
-        if path.split("/", 1)[0] in ("api", "ws"):
+        # /files 아래 주소는 내려받기 경로가 받는다(모양이 틀린 주소도 화면 대신 404)
+        if path.split("/", 1)[0] in ("api", "ws", "files"):
             raise HTTPException(status_code=404)
         file = (root / path).resolve()
         if path and file.is_file() and file.is_relative_to(root):

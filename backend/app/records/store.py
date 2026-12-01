@@ -109,7 +109,8 @@ async def get_records(db: AsyncSession, table: str, ids: list[str]) -> dict[str,
 async def put_record(db: AsyncSession, table: str, rec: dict, *, index: bool = True) -> None:
     """레코드를 upsert하고 changes에 한 줄 남긴다. version은 호출하는 쪽이 정하고, 커밋하지 않는다.
 
-    블록이면 같은 트랜잭션에서 검색 색인도 고친다(index=False면 호출하는 쪽이 index_blocks로 묶어서 한다)."""
+    블록이면 같은 트랜잭션에서 검색 색인도 고치고, 표를 가리지 않고 파일 참조(file_refs)도 쌓는다
+    (index=False면 호출하는 쪽이 index_blocks·note_refs로 묶어서 한다)."""
     # 원본 putRecord처럼 space 레코드는 자기 자신의 공간에 속한다
     space_id = rec.get("space_id") or (rec["id"] if table == "space" else None)
     values = {
@@ -138,6 +139,11 @@ async def put_record(db: AsyncSession, table: str, rec: dict, *, index: bool = T
         from app.search.index import index_blocks  # 순환 import: store → search.index → store
 
         await index_blocks(db, [rec])
+    if index:
+        from app.files.refs import note_refs  # 순환 import: store → files.refs → files.store → store
+
+        # 서버 쓰기(ServerWrite·시드)는 검사하지 않는다. 주소가 없으면 DB를 보지 않는다
+        await note_refs(db, [(table, rec)])
 
 
 async def children_of(db: AsyncSession, table: str, parent_id: str) -> list[dict]:

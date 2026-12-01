@@ -24,4 +24,5 @@ async def test_web_dist_serves_files_spa_fallback_and_not_api(tmp_path) -> None:
         assert (await c.get("/some-page-id")).text == "<html>index</html>"
         assert (await c.get("/api/health")).json() == {"status": "ok"}
         assert (await c.get("/api/missing")).status_code == 404
+        assert (await c.get("/files/")).status_code == 404  # 파일 경로는 화면으로 넘기지 않는다
         assert "secret" not in (await c.get("/..%2Fsecret.txt")).text

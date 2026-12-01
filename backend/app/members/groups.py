@@ -5,8 +5,9 @@
 """
 from typing import Any
 
+from app.files.access import require_readable_files
 from app.members.common import load_space, member_ids, require_member, require_user
-from app.records.permissions import is_space_admin
+from app.records.permissions import Lookup, is_space_admin
 from app.records.serverwrite import ServerWrite
 from app.records.store import new_id, now_ms
 from app.rpc.errors import NotFoundError, PermissionDenied, ValidationError
@@ -71,6 +72,8 @@ async def create_group(ctx: RpcContext, body: dict[str, Any]) -> dict[str, Any]:
         if _settings(space).get("restrict_group_creation") and not is_space_admin(space, uid):
             raise PermissionDenied("워크스페이스 소유자와 멤버 관리자만 권한 그룹을 추가할 수 있습니다.")
         name = _clean_name(body.get("name"))
+        # 그룹 이름은 서버 쓰기로 space에 들어가 참조 기록을 검사하지 않는다: 읽을 수 없는 파일 주소는 먼저 거절
+        await require_readable_files(Lookup(w.db), name, uid)
         members = set(member_ids(space))
         group = {
             "id": new_id(), "name": name,
@@ -93,6 +96,7 @@ async def update_group(ctx: RpcContext, body: dict[str, Any]) -> dict[str, Any]:
         nxt = {**g}
         if body.get("name") is not None:
             nxt["name"] = _clean_name(body["name"])
+            await require_readable_files(Lookup(w.db), nxt["name"], uid)
         if isinstance(body.get("memberIds"), list):
             nxt["member_ids"] = [i for i in _ids(body["memberIds"]) if i in members]
         if isinstance(body.get("ownerIds"), list):

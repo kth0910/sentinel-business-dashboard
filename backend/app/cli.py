@@ -8,6 +8,7 @@ from app.config import get_settings
 from app.db import SessionLocal, engine
 from app.dev.join_workspace import join_workspace
 from app.dev.sample_users import seed_sample_users
+from app.files.refs import reindex_all as reindex_file_refs
 from app.records.permissions import WORKSPACE_ROLES
 from app.search.index import reindex_all
 
@@ -36,6 +37,12 @@ async def _reindex() -> None:
     print(f"검색 색인을 다시 만들었습니다: 블록 {n}개")
 
 
+async def _files_reindex() -> None:
+    async with SessionLocal() as db:
+        n = await reindex_file_refs(db)
+    print(f"파일 참조를 다시 채웠습니다: 레코드 {n}개")
+
+
 async def _run(coro) -> None:
     try:
         await coro
@@ -56,6 +63,7 @@ def main(argv: list[str] | None = None) -> int:
     jw.add_argument("space_id")
     jw.add_argument("--role", default="editor", choices=list(WORKSPACE_ROLES))
     sub.add_parser("reindex-search", help="모든 블록의 검색 색인을 다시 만든다")
+    sub.add_parser("files-reindex", help="레코드에 든 파일 주소로 파일 참조(file_refs)를 다시 채운다")
     args = parser.parse_args(argv)
     settings = get_settings()
 
@@ -71,6 +79,8 @@ def main(argv: list[str] | None = None) -> int:
             coro = _create_user(args.email, args.name, args.admin, password)
         elif args.command == "reindex-search":
             coro = _reindex()
+        elif args.command == "files-reindex":
+            coro = _files_reindex()
         elif args.command == "join-workspace":
             coro = _join(args.email, args.space_id, args.role, settings.app_env)
         else:

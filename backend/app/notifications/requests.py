@@ -12,10 +12,11 @@ from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db import Base
+from app.files.access import require_readable_files
 from app.members.common import space_admins
 from app.members.team_invite import add_to_team
 from app.notifications.notify import notifications_by_activity, push_notification, update_notification
-from app.records.permissions import _team_access_type, team_membership, is_space_admin, is_space_member
+from app.records.permissions import Lookup, _team_access_type, team_membership, is_space_admin, is_space_member
 from app.records.serverwrite import ServerWrite
 from app.records.store import new_id, now_ms
 from app.rpc.errors import NotFoundError, PermissionDenied, UnauthorizedError, ValidationError
@@ -124,6 +125,8 @@ async def request_join_team(ctx: RpcContext, body: dict[str, Any]) -> dict[str, 
         if existing:
             return {"requested": True, "requestId": existing["id"], "already": True}
         message = str(body.get("message") or "").strip()[:MAX_MESSAGE]
+        # 메시지는 서버 쓰기로 알림 레코드에 들어가 참조 기록을 검사하지 않는다: 읽을 수 없는 파일 주소는 먼저 거절
+        await require_readable_files(Lookup(w.db), message, uid)
         req = await create_request(w.db, kind="team_join", target_id=team["id"], space_id=team.get("space_id"),
                                    requester_id=uid, message=message, role="member")
         for o in [x for x in team_owners(team, space) if x != uid][:MAX_APPROVERS]:

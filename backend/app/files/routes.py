@@ -1,7 +1,8 @@
-"""업로드 경로(원본 apps/server/src/app.ts의 `POST /api/upload`).
+"""업로드·내려받기 경로(원본 apps/server/src/app.ts의 `POST /api/upload`, `GET /files/:id/:name`).
 
 화면 lib/api.ts uploadFile이 `POST /api/upload?name=&type=&spaceId=&blockId=`로 파일 바이트를 본문 그대로(multipart
 아님) 보내고 `{url, id, name, size, mime}`를 받는다. 오류 본문은 RPC와 같은 `{errorId, name, message}`.
+내려받기는 원본과 달리 로그인과 그 파일을 읽을 권한(app.files.access)이 필요하고, 거절은 모두 글자 404다.
 """
 import logging
 import re
@@ -11,15 +12,17 @@ from typing import Annotated
 from urllib.parse import urlsplit
 
 from fastapi import APIRouter, Depends, Request
-from fastapi.responses import JSONResponse, Response
+from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse, Response
 from sqlalchemy.ext.asyncio import AsyncSession
 from starlette.requests import ClientDisconnect
 
 from app.auth.sessions import user_for_token
 from app.config import get_settings
 from app.db import get_db
-from app.files.store import store_stream, too_large, upload_root, used_bytes
-from app.records.permissions import is_space_member
+from app.files.access import can_read_file
+from app.files.rules import file_headers, path_of
+from app.files.store import file_row, store_stream, too_large, upload_root, used_bytes
+from app.records.permissions import Lookup, is_space_member
 from app.records.store import get_record
 from app.rpc.errors import PayloadTooLargeError, PermissionDenied, RpcError, UnauthorizedError
 from app.rpc.router import INTERNAL_MESSAGE, SESSION_COOKIE, _error_response
@@ -31,6 +34,7 @@ router = APIRouter()
 QUOTA_MESSAGE = "올릴 수 있는 용량을 넘었습니다."
 DISK_MESSAGE = "저장 공간이 부족합니다. 관리자에게 문의하세요."
 CROSS_SITE_MESSAGE = "다른 사이트에서 보낸 요청은 받을 수 없습니다."
+NOT_FOUND_MESSAGE = "파일을 찾을 수 없습니다."
 _LOOPBACK = re.compile(r"^(127\.0\.0\.1|localhost|\[::1\])(:\d+)?$")
 
 
@@ -123,3 +127,49 @@ async def upload(request: Request, db: Annotated[AsyncSession, Depends(get_db)])
         logger.exception("업로드 처리 중 오류 (errorId=%s)", error_id)
         return _error_response(500, "InternalError", INTERNAL_MESSAGE, error_id)
     return JSONResponse({"url": stored.url, "id": stored.id, "name": stored.name, "size": stored.size, "mime": stored.mime})
+
+
+def _not_found() -> Response:
+    # 원본도 글자 404. 없는 파일과 권한 없는 파일을 구분하지 않는다(존재를 알리지 않음)
+    return PlainTextResponse(NOT_FOUND_MESSAGE, status_code=404)
+
+
+async def _serve_file(request: Request, db: AsyncSession, file_id: str) -> Response:
+    """권한을 확인하고 파일을 보낸다. 판단에 쓴 DB 트랜잭션은 응답을 흘려보내기 전에 끝낸다(연결을 붙잡지 않음)."""
+    try:
+        row = await file_row(db, file_id)
+        if row is None:
+            return _not_found()
+        user_id = await user_for_token(db, request.cookies.get(SESSION_COOKIE))
+        allowed = await can_read_file(Lookup(db), file_id, user_id, row=row)
+    finally:
+        # 읽기만 했다. FileResponse는 핸들러가 돌아간 뒤 파일을 흘려보내므로 그동안 연결을 풀에 돌려준다
+        await db.rollback()
+    if not allowed:
+        return _not_found()
+    path = path_of(upload_root(), file_id)
+    if not path.is_file():
+        return _not_found()
+    headers = file_headers(
+        row["name"], row["mime"], download=request.query_params.get("download") == "1",
+        private=row["private"], render=row["render"],
+    )
+    media_type = headers.pop("Content-Type")
+    # Range 요청(동영상 탐색)·HEAD는 Starlette FileResponse가 처리한다(206, 본문 없음)
+    return FileResponse(path, headers=headers, media_type=media_type)
+
+
+# 판단에 쓴 DB 세션은 핸들러가 끝나면 닫는다(scope="function": 응답 본문을 보내기 전에 정리)
+FileDb = Annotated[AsyncSession, Depends(get_db, scope="function")]
+
+
+@router.api_route("/files/{file_id}/{name:path}", methods=["GET", "HEAD"])
+async def download(request: Request, file_id: str, name: str, db: FileDb) -> Response:
+    """`name`은 무시한다(헤더에는 저장된 이름을 쓴다)."""
+    return await _serve_file(request, db, file_id)
+
+
+@router.api_route("/files/{file_id}", methods=["GET", "HEAD"])
+async def download_without_name(request: Request, file_id: str, db: FileDb) -> Response:
+    """이름 없는 주소(원본 fileIdFromUrl이 받는 모양)."""
+    return await _serve_file(request, db, file_id)

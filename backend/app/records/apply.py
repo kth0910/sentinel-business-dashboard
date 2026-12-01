@@ -5,7 +5,8 @@
 하나라도 거절되면 롤백해 아무것도 남지 않는다.
 
 저장 직전 단계(원본 onBeforePersist): 팀 사이드바 맞추기 → 복제 표시가 붙은 데이터 소스의 행 복사 → 행 기본값.
-저장 뒤 같은 트랜잭션에서 검색 색인을 한 번에 묶어 고친다(app.search.index).
+저장 뒤 같은 트랜잭션에서 검색 색인을 한 번에 묶어 고치고 파일 참조를 쌓는다(app.search.index, app.files.refs).
+새 파일 참조는 그 파일을 지금 읽을 수 있는 사람만 만들 수 있다(아니면 PermissionDenied로 전체 롤백).
 옮기지 않은 것: 스냅샷·활동 기록, 서버가 만드는 쓰기(client=False).
 """
 import logging
@@ -19,6 +20,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.databases.copy import copy_marked_sources
 from app.databases.rowdefaults import apply_row_defaults
+from app.files.refs import note_refs
 from app.records.guard import TxGuard, bad_string, record_shape_problem, strip_server_owned, validate_op
 from app.records.ops import apply_operation
 from app.records.permissions import Lookup
@@ -176,6 +178,9 @@ async def _apply_locked(db: AsyncSession, user_id: str, transactions: list[dict]
         await put_record(db, ch.table, ch.record, index=False)
     # 블록 수만큼 SQL이 늘지 않게 지우기·넣기를 묶어서 한다(커밋 전, 같은 트랜잭션)
     await index_blocks(db, [ch.record for ch in changed.values() if ch.table == "block"])
+    # 파일 참조도 같은 자리에서 묶어 쌓는다. 새로 생기는 참조의 파일은 이 사람이 지금 읽을 수 있어야 한다
+    # (권한을 잃은 사람이 예전 주소를 붙여 넣어 접근을 되찾지 못하게). 거절되면 호출 전체가 롤백된다
+    await note_refs(db, [(ch.table, ch.record) for ch in changed.values()], check_user=user_id, lookup=lookup)
     return list(changed.values()), [ch for key, ch in replayed.items() if key not in changed]
 
 
