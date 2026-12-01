@@ -11,7 +11,10 @@
 
 import asyncio
 import logging
-from urllib.parse import SplitResult, parse_qs, unquote, urlsplit
+import re
+from datetime import datetime, timezone
+from email.utils import parsedate_to_datetime
+from urllib.parse import SplitResult, unquote, urlsplit
 
 import httpx
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -26,13 +29,15 @@ logger = logging.getLogger(__name__)
 
 UNREACHABLE_MESSAGE = "사내 로그인 서버에 연결할 수 없습니다. 잠시 뒤에 다시 시도해 주세요."
 
-_MAX_PASSWORD_LENGTH = 256
+MAX_PASSWORD_LENGTH = 256
 
 # ── 사내 로그인 응답 판단 규칙 (이 블록 한 곳에만 둔다) ─────────────────────────────
 # 2026-12-01 가짜 아이디로 확인한 실패 응답:
 #   302, Location: /sentimgr/login.do?error=44&loginRedirect=/sentimgr/login, Set-Cookie 없음, 본문 없음
 # 성공 응답은 아직 보지 못했다. 아래 성공 규칙은 실제 로그인으로 확인해야 하는 가정이다.
-_ERROR_QUERY_KEYS = ("error", "err")
+# 쿼리(`?error=`, `?err`, 인코딩된 `error%3D`)나 경로 매개변수(`;error=`)에 error/err 키가 있으면 실패 표시로 본다.
+_ERROR_MARK_RE = re.compile(r"(?:^|[;&?])\s*(?:error|err)\s*(?:=|&|;|$)", re.IGNORECASE)
+_DELETED_COOKIE_VALUES = ("", "deleteme")
 _LOGIN_SEGMENT_PREFIX = "login"  # login, login.do, login.jsp, loginFail.do … 모두 로그인 화면으로 본다
 _SESSION_COOKIE = "JSESSIONID"
 
@@ -65,14 +70,17 @@ def _same_origin(location: SplitResult, login_url: str) -> bool:
         return False
 
 
-def _path_segments(location: SplitResult) -> list[str]:
-    path = location.path
+def _decoded(text: str) -> str:
     for _ in range(3):  # %2E, %252E 같은 인코딩을 풀어서 비교한다
-        decoded = unquote(path)
-        if decoded == path:
+        decoded = unquote(text)
+        if decoded == text:
             break
-        path = decoded
-    return [seg.split(";", 1)[0].lower() for seg in path.split("/") if seg]
+        text = decoded
+    return text
+
+
+def _path_segments(location: SplitResult) -> list[str]:
+    return [seg.split(";", 1)[0].lower() for seg in _decoded(location.path).split("/") if seg]
 
 
 def _is_login_page(location: SplitResult) -> bool:
@@ -80,14 +88,40 @@ def _is_login_page(location: SplitResult) -> bool:
 
 
 def _has_error_key(location: SplitResult) -> bool:
-    query = parse_qs(location.query, keep_blank_values=True)
-    return any(key.lower() in _ERROR_QUERY_KEYS for key in query)
+    params = ";".join(seg.split(";", 1)[1] for seg in _decoded(location.path).split("/") if ";" in seg)
+    return bool(_ERROR_MARK_RE.search(_decoded(location.query)) or _ERROR_MARK_RE.search(params))
+
+
+def _deletes_cookie(value: str, attrs: list[str]) -> bool:
+    """값이 비었거나 deleteMe, Max-Age<=0, 지난 Expires면 쿠키를 지우는 응답이다(읽을 수 없는 값도 지우는 것으로 본다)."""
+    if value.strip().strip('"').lower() in _DELETED_COOKIE_VALUES:
+        return True
+    for attr in attrs:
+        key, _, val = attr.partition("=")
+        key, val = key.strip().lower(), val.strip()
+        if key == "max-age":
+            try:
+                if int(val) <= 0:
+                    return True
+            except ValueError:
+                return True
+        elif key == "expires":
+            try:
+                when = parsedate_to_datetime(val)
+            except (TypeError, ValueError, IndexError):
+                return True
+            if when.tzinfo is None:
+                when = when.replace(tzinfo=timezone.utc)
+            if when <= datetime.now(timezone.utc):
+                return True
+    return False
 
 
 def _sets_session_cookie(response: httpx.Response) -> bool:
     for header in response.headers.get_list("set-cookie"):
-        name, _, rest = header.partition("=")
-        if name.strip() == _SESSION_COOKIE and rest.split(";", 1)[0].strip():
+        first, *attrs = header.split(";")
+        name, _, value = first.partition("=")
+        if name.strip() == _SESSION_COOKIE and not _deletes_cookie(value, attrs):
             return True
     return False
 
@@ -98,8 +132,9 @@ def login_succeeded(response: httpx.Response, login_url: str) -> bool:
     1. 3xx 리다이렉트이고 Location이 비어 있지 않다.
     2. Location이 로그인 주소와 같은 출처(상대 주소 또는 같은 scheme·host·port)다.
     3. 경로(인코딩을 푼 뒤)의 어느 부분도 login으로 시작하지 않는다(로그인 화면·실패 화면이 아님).
-    4. 쿼리에 error/err 키가 없다(값이 비어 있어도).
-    5. Set-Cookie로 JSESSIONID를 새로 받는다(관찰한 실패 응답에는 쿠키가 없었다).
+    4. 쿼리·경로 매개변수에 error/err 키가 없다(값이 비어 있거나 인코딩돼 있어도).
+    5. Set-Cookie로 JSESSIONID를 새로 받는다(관찰한 실패 응답에는 쿠키가 없었다). 쿠키를 지우는 Set-Cookie
+       (빈 값·deleteMe·Max-Age<=0·지난 Expires)는 해당하지 않는다.
     """
     location = _location(response)
     return (
@@ -178,35 +213,37 @@ class CompanyLoginProvider:
             login = local_part
         return login if COMPANY_ID_RE.fullmatch(login) else None
 
-    @staticmethod
-    def _throttle_key(login: str, company_id: str | None) -> str:
-        # name, NAME, name@<회사 도메인>을 같은 아이디로 센다. 테스트 계정 이메일은 소문자 이메일로 센다.
-        return normalize_company_id(company_id) if company_id else normalize_email(login)
-
     async def authenticate(
         self, db: AsyncSession, email: str, password: str, client_ip: str = ""
     ) -> Identity | None:
         login = email.strip()
         company_id = self.company_id(login)
-        key = self._throttle_key(login, company_id)
-        self.throttle.check(key, client_ip)  # 한도를 넘으면 사내 서버·비밀번호 확인 전에 429
-        identity = await self._authenticate(db, login, company_id, password)
-        if identity is None:
-            self.throttle.record_failure(key, client_ip)
-        else:
-            self.throttle.record_success(key)
-        return identity
-
-    async def _authenticate(
-        self, db: AsyncSession, login: str, company_id: str | None, password: str
-    ) -> Identity | None:
-        # 허용된 테스트 계정만 로컬 비밀번호로 확인한다(사내 서버에 보내지 않음).
         candidate = normalize_email(login) if "@" in login else (
             company_email(company_id, self.email_domain) if company_id else None
         )
-        if candidate is not None and candidate in self.local_login_emails:
-            return await self._local.authenticate(db, candidate, password)
-        if company_id is None or not password or len(password) > _MAX_PASSWORD_LENGTH:
+        local = candidate is not None and candidate in self.local_login_emails
+        # 같은 계정은 입력 모양과 상관없이 한 몫으로 센다: 테스트 계정은 정규화한 이메일, 사내 계정은 소문자 아이디.
+        key = candidate if local else (normalize_company_id(company_id) if company_id else normalize_email(login))
+        at = self.throttle.reserve(key, client_ip)  # 확인 전에 시도를 미리 적는다(한도를 넘으면 429)
+        try:
+            identity = await self._authenticate(db, company_id, candidate if local else None, password)
+        except BaseException:
+            # 확인하지 못한 시도(사내 서버 장애·시간 초과·빈자리 없음 등)는 아이디 한도에서 빼고 IP 한도에는 남긴다.
+            self.throttle.release_id(key, at)
+            raise
+        if identity is not None:
+            self.throttle.succeeded(key, client_ip, at)
+        return identity
+
+    async def _authenticate(
+        self, db: AsyncSession, company_id: str | None, local_email: str | None, password: str
+    ) -> Identity | None:
+        if not password or len(password) > MAX_PASSWORD_LENGTH:
+            return None
+        if local_email is not None:
+            # 허용된 테스트 계정만 로컬 비밀번호로 확인한다(사내 서버에 보내지 않음).
+            return await self._local.authenticate(db, local_email, password)
+        if company_id is None:
             return None
         # 사내 서버를 기다리는 동안 DB 연결을 쥐고 있지 않게 요청의 트랜잭션을 끝낸다(이후 조회는 새로 연결).
         if db.in_transaction():

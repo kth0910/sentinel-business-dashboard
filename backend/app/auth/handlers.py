@@ -5,10 +5,13 @@ from sqlalchemy import select
 from app.auth.models import User
 from app.auth.sessions import clear_session_cookie, create_session, destroy_session, session_cookie
 from app.auth.users import find_user_by_email, normalize_email, provision_external_user
+from app.config import get_settings
 from app.rpc.errors import UnauthorizedError
 from app.rpc.registry import RpcContext, rpc
 
 SIGN_IN_FAILED = "아이디 또는 비밀번호가 올바르지 않습니다."
+MAX_LOGIN_LENGTH = 254
+MAX_PASSWORD_LENGTH = 256
 
 
 def _text(body: dict[str, Any], key: str) -> str:
@@ -32,7 +35,11 @@ async def sign_in_with_email(ctx: RpcContext, body: dict[str, Any]) -> dict[str,
     # (로컬 계정 조회는 find_user_by_email이 따로 정규화한다).
     login = _text(body, "email").strip()
     password = body.get("password")
-    if not login or not isinstance(password, str) or not password:
+    # 길이 상한: 아이디·이메일 254자, 비밀번호 256자(시도 제한 기록과 argon2 계산이 커지지 않게)
+    if (
+        not login or len(login) > MAX_LOGIN_LENGTH
+        or not isinstance(password, str) or not password or len(password) > MAX_PASSWORD_LENGTH
+    ):
         raise UnauthorizedError(SIGN_IN_FAILED)
 
     provider = ctx.auth_provider
@@ -47,7 +54,11 @@ async def sign_in_with_email(ctx: RpcContext, body: dict[str, Any]) -> dict[str,
         is_new = not await _user_exists(ctx, identity.email, provider.name, identity.external_id)
         try:
             user = await provision_external_user(
-                ctx.db, identity, provider.name, link_existing=provider.links_existing_accounts
+                ctx.db,
+                identity,
+                provider.name,
+                link_existing=provider.links_existing_accounts,
+                keep_password_emails=get_settings().local_login_email_set(),
             )
         except ValueError:
             raise UnauthorizedError(SIGN_IN_FAILED) from None

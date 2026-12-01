@@ -94,6 +94,11 @@ def resp(status, location=None, cookie=None):
 
 def test_login_succeeded_only_when_every_rule_holds():
     assert login_succeeded(resp(*SUCCESS, cookie=SESSION_COOKIE), LOGIN_URL) is True
+    future = "JSESSIONID=ABC; Path=/sentimgr; Max-Age=1800; Expires=Fri, 01 Jan 2100 00:00:00 GMT"
+    assert login_succeeded(resp(*SUCCESS, cookie=future), LOGIN_URL) is True
+    # 다른 곳의 error 글자(경로 이름, 다른 키의 값)는 실패 표시가 아니다
+    assert login_succeeded(resp(302, "/sentimgr/main.do?next=/x/err", cookie=SESSION_COOKIE), LOGIN_URL) is True
+    assert login_succeeded(resp(302, "/sentimgr/errors/list.do?mode=errata", cookie=SESSION_COOKIE), LOGIN_URL) is True
     assert login_succeeded(resp(302, "https://company.invalid/sentimgr/", cookie=SESSION_COOKIE), LOGIN_URL) is True
 
 
@@ -122,6 +127,20 @@ def test_login_succeeded_only_when_every_rule_holds():
         resp(302, SUCCESS[1]),  # 성공처럼 보이지만 세션 쿠키 없음
         resp(302, SUCCESS[1], cookie="OTHER=1; Path=/"),
         resp(302, SUCCESS[1], cookie="JSESSIONID=; Path=/sentimgr"),
+        # 쿠키를 지우는 Set-Cookie는 세션을 받은 것이 아니다
+        resp(302, SUCCESS[1], cookie="JSESSIONID=deleteMe; Path=/sentimgr; Max-Age=0"),
+        resp(302, SUCCESS[1], cookie="JSESSIONID=ABC; Path=/sentimgr; Max-Age=0"),
+        resp(302, SUCCESS[1], cookie="JSESSIONID=ABC; Path=/sentimgr; max-age=-1"),
+        resp(302, SUCCESS[1], cookie="JSESSIONID=ABC; Expires=Thu, 01 Jan 1970 00:00:00 GMT"),
+        resp(302, SUCCESS[1], cookie="JSESSIONID=ABC; Expires=not-a-date"),
+        resp(302, SUCCESS[1], cookie='JSESSIONID=""; Path=/'),
+        resp(302, SUCCESS[1], cookie="JSESSIONID=DELETEME"),
+        # 경로 매개변수·인코딩된 error 표시
+        resp(302, "/sentimgr/main.do;error=44", cookie=SESSION_COOKIE),
+        resp(302, "/sentimgr/main.do;jsessionid=X;err", cookie=SESSION_COOKIE),
+        resp(302, "/sentimgr/main.do?error%3D44", cookie=SESSION_COOKIE),
+        resp(302, "/sentimgr/main.do?x=1%26error%3D44", cookie=SESSION_COOKIE),
+        resp(302, "/sentimgr/main.do?x=1&ERROR", cookie=SESSION_COOKIE),
     ],
 )
 def test_login_succeeded_fails_closed(response):
@@ -131,6 +150,8 @@ def test_login_succeeded_fails_closed(response):
 def test_login_rejected_only_for_error_redirect_to_login_page():
     assert login_rejected(resp(*FAILURE), LOGIN_URL) is True
     assert login_rejected(resp(302, "/sentimgr/login.jsp?err=44"), LOGIN_URL) is True
+    assert login_rejected(resp(302, "/sentimgr/login.do;error=44"), LOGIN_URL) is True
+    assert login_rejected(resp(302, "/sentimgr/login.do?error%3D44"), LOGIN_URL) is True
     assert login_rejected(resp(302, "/sentimgr/loginFail.do"), LOGIN_URL) is False  # error 키 없음
     assert login_rejected(resp(302, "/sentimgr/password/expired.do"), LOGIN_URL) is False
     assert login_rejected(resp(302, "https://evil.invalid/sentimgr/login.do?error=44"), LOGIN_URL) is False
@@ -441,13 +462,199 @@ def test_throttle_ip_limit_and_window():
     clock = Clock()
     t = LoginThrottle(max_per_id=5, max_per_ip=20, clock=clock)
     for i in range(20):
-        t.check(f"id{i}", "10.0.0.1")
-        t.record_failure(f"id{i}", "10.0.0.1")
+        t.reserve(f"id{i}", "10.0.0.1")  # 확인 전에 적은 시도는 성공하지 않는 한 실패로 남는다
     with pytest.raises(RateLimitedError):
-        t.check("fresh", "10.0.0.1")
-    t.check("fresh", "10.0.0.2")  # 다른 IP는 영향 없음
+        t.reserve("fresh", "10.0.0.1")
+    t.reserve("fresh", "10.0.0.2")  # 다른 IP는 영향 없음
     clock.now += 15 * 60 + 1
-    t.check("fresh", "10.0.0.1")
+    t.reserve("fresh", "10.0.0.1")
+
+
+def test_throttle_success_and_release():
+    clock = Clock()
+    t = LoginThrottle(max_per_id=2, max_per_ip=3, clock=clock)
+    at = t.reserve("lee", "ip")
+    t.succeeded("lee", "ip", at)  # 성공한 시도는 아이디·IP 어느 쪽에도 남지 않는다
+    for _ in range(2):
+        at = t.reserve("kim", "ip")
+        t.release_id("kim", at)  # 확인 못 한 시도: 아이디에서는 빠지고 IP에는 남는다
+    t.reserve("kim", "ip")
+    with pytest.raises(RateLimitedError):
+        t.reserve("other", "ip")  # IP 3회
+
+
+def test_throttle_keys_are_bounded():
+    t = LoginThrottle(max_per_id=5, max_per_ip=10_000_000)
+    t.reserve("x" * 100_000, "ip")
+    assert all(len(k) == 16 for k in t._by_id)  # 입력 길이와 상관없이 16바이트
+    for i in range(10_050):
+        t.reserve(f"id{i}", "ip")
+    assert len(t._by_id) <= 10_000
+
+
+async def test_concurrent_attempts_cannot_pass_the_id_limit():
+    hits = 0
+
+    async def slow(request: httpx.Request) -> httpx.Response:
+        nonlocal hits
+        hits += 1
+        await asyncio.sleep(0.05)
+        return httpx.Response(FAILURE[0], headers={"location": FAILURE[1]})
+
+    p = make_provider(slow, max_concurrent=100)
+    results = await asyncio.gather(
+        *(p.authenticate(_NoDb(), "lee", f"guess-{i}", client_ip="10.0.0.9") for i in range(30)),
+        return_exceptions=True,
+    )
+    assert hits == 5  # 동시에 30번 보내도 한도(5)만 사내 서버에 닿는다
+    assert sum(r is None for r in results) == 5
+    assert sum(isinstance(r, RateLimitedError) for r in results) == 25
+
+
+async def test_concurrent_attempts_cannot_pass_the_ip_limit():
+    hits = 0
+
+    async def slow(request: httpx.Request) -> httpx.Response:
+        nonlocal hits
+        hits += 1
+        await asyncio.sleep(0.05)
+        return httpx.Response(FAILURE[0], headers={"location": FAILURE[1]})
+
+    p = make_provider(slow, max_concurrent=100)
+    await asyncio.gather(*(p.authenticate(_NoDb(), f"user{i}", "pw", client_ip="10.0.0.9") for i in range(40)), return_exceptions=True)
+    assert hits == 20
+
+
+async def test_unreachable_and_slot_timeouts_count_for_ip_only():
+    async def slow(request: httpx.Request) -> httpx.Response:
+        await asyncio.sleep(5)
+        return httpx.Response(FAILURE[0], headers={"location": FAILURE[1]})
+
+    p = make_provider(slow, max_concurrent=1, total_timeout=0.05, throttle=LoginThrottle(max_per_id=5, max_per_ip=3))
+    results = await asyncio.gather(*(p.authenticate(_NoDb(), "lee", "pw", client_ip="10.0.0.9") for _ in range(3)), return_exceptions=True)
+    # 한 건은 사내 서버 응답 시간 초과, 두 건은 빈자리를 기다리다 시간 초과 — 모두 503
+    assert all(isinstance(r, ServiceUnavailableError) for r in results)
+    with pytest.raises(RateLimitedError):  # IP 한도(3)에는 들어갔다
+        await p.authenticate(_NoDb(), "other", "pw", client_ip="10.0.0.9")
+    # 아이디 한도에는 들어가지 않았다(서버 장애로 사람이 잠기지 않게): 다른 IP에서는 바로 시도할 수 있다
+    p._transport = httpx.MockTransport(lambda r: httpx.Response(FAILURE[0], headers={"location": FAILURE[1]}))
+    assert await p.authenticate(_NoDb(), "lee", "pw", client_ip="10.0.0.10") is None
+
+
+async def test_allowlisted_email_spellings_share_one_budget(client, db, use_auth_provider):
+    await create_user(db, "hong@example.com", "홍길동", LOCAL_PASSWORD)
+    use_auth_provider(make_provider(FakeCompany()))
+    for login in ("hong@example.com", "HONG@example.com", " Hong@Example.COM ", "hong@EXAMPLE.com", "hONG@example.com"):
+        assert_refused(await sign_in(client, login, "wrong-pw"))
+    assert_limited(await sign_in(client, "hong@example.com", LOCAL_PASSWORD))
+
+
+async def test_long_login_and_password_are_refused_before_checking(client, db, use_auth_provider):
+    await create_user(db, "hong@example.com", "홍길동", LOCAL_PASSWORD)
+    fake = FakeCompany()
+    p = make_provider(fake)
+    use_auth_provider(p)
+    assert_refused(await sign_in(client, "a" * 255, GOOD_PASSWORD))
+    assert_refused(await sign_in(client, "x" * 250 + "@example.com", GOOD_PASSWORD))
+    assert_refused(await sign_in(client, "hong@example.com", "p" * 257))
+    assert fake.forms == [] and p.throttle._by_id == {} and p.throttle._by_ip == {}  # 확인도 기록도 하지 않음
+    assert (await sign_in(client, "hong@example.com", LOCAL_PASSWORD)).status_code == 200
+
+
+async def test_allowlisted_local_path_caps_password_before_argon2(db):
+    await create_user(db, "hong@example.com", "홍길동", LOCAL_PASSWORD)
+    p = make_provider(FakeCompany())
+    calls = []
+    original = p._local.authenticate
+
+    async def spy(*args, **kwargs):
+        calls.append(args)
+        return await original(*args, **kwargs)
+
+    p._local.authenticate = spy
+    assert await p.authenticate(db, "hong@example.com", "p" * 257) is None
+    assert calls == []
+
+
+# ── 기존 계정 연결: 로컬 비밀번호·세션 정리, 동시 충돌 ───────────────────
+
+
+async def test_linking_clears_local_password_and_sessions(client, db, use_auth_provider):
+    from app.auth.models import AuthSession
+    from app.auth.sessions import create_session
+
+    existing = await create_user(db, "kim@coolcheck.co.kr", "김철수", LOCAL_PASSWORD)
+    existing_id = existing.id
+    old_token = await create_session(db, existing_id)
+    use_auth_provider(make_provider(FakeCompany({"kim": GOOD_PASSWORD})))
+    res = await sign_in(client, "kim", GOOD_PASSWORD)
+    assert res.json() == {"userId": existing_id, "isNewUser": False}
+    user = await find_company_user(db, "kim")
+    await db.refresh(user)
+    assert user.password_hash is None
+    sessions = (await db.scalars(select(AuthSession).where(AuthSession.user_id == existing_id))).all()
+    assert len(sessions) == 1  # 예전 세션은 지우고 이번 로그인 세션만 남는다
+    client.cookies.set("lit_session", old_token)
+    assert (await call(client, "loadAccountData")).status_code == 401
+
+
+async def test_linking_keeps_password_for_allowlisted_test_account(db):
+    from app.auth.providers import Identity
+    from app.auth.users import provision_external_user
+
+    await create_user(db, "hong@coolcheck.co.kr", "홍길동", LOCAL_PASSWORD)
+    ident = Identity(email="hong@coolcheck.co.kr", name="hong", external_id="hong")
+    user = await provision_external_user(
+        db, ident, "company", link_existing=True, keep_password_emails=frozenset({"hong@coolcheck.co.kr"})
+    )
+    assert user.password_hash is not None and user.external_id == "hong"
+
+
+async def test_unique_conflict_on_link_retries_lookup_instead_of_500(db, monkeypatch):
+    from app.auth import users as users_module
+    from app.auth.providers import Identity
+
+    await create_user(db, "kim@coolcheck.co.kr", "김철수", LOCAL_PASSWORD)
+    # 다른 요청이 먼저 사내 아이디 kim으로 계정을 만든 상황을 흉내 낸다: 연결 커밋이 고유 제약에 걸린다.
+    winner = await create_user(db, "kim2@coolcheck.co.kr", "kim", None, auth_source="company", external_id="kim")
+    winner_id = winner.id
+    calls = {"n": 0}
+    original = users_module._by_external_id
+
+    async def first_miss(db_, source, external_id):
+        calls["n"] += 1
+        return None if calls["n"] == 1 else await original(db_, source, external_id)
+
+    monkeypatch.setattr(users_module, "_by_external_id", first_miss)
+    ident = Identity(email="kim@coolcheck.co.kr", name="kim", external_id="kim")
+    user = await users_module.provision_external_user(db, ident, "company", link_existing=True)
+    assert user.id == winner_id
+    monkeypatch.setattr(users_module, "_by_external_id", lambda *a: _none())
+    with pytest.raises(ValueError):
+        await users_module.provision_external_user(db, ident, "company", link_existing=True)
+
+
+async def _none():
+    return None
+
+
+async def test_email_sync_conflict_keeps_signing_in(db, monkeypatch):
+    from app.auth import users as users_module
+    from app.auth.providers import Identity
+
+    user = await create_user(db, "park@old.test", "park", None, auth_source="company", external_id="park")
+    uid = user.id
+    await create_user(db, "park@coolcheck.co.kr", "다른 사람", LOCAL_PASSWORD)  # 새 주소를 이미 다른 계정이 씀
+    ident = Identity(email="park@coolcheck.co.kr", name="park", external_id="park")
+    # 확인과 커밋 사이에 다른 요청이 그 주소를 가져간 상황: 확인은 비어 있다고 답하고 커밋이 고유 제약에 걸린다.
+    original = users_module.find_user_by_email
+
+    async def says_free(db_, email):
+        return None if email == "park@coolcheck.co.kr" else await original(db_, email)
+
+    monkeypatch.setattr(users_module, "find_user_by_email", says_free)
+    got = await users_module.provision_external_user(db, ident, "company", link_existing=True)
+    assert got.id == uid and got.email == "park@old.test"
 
 
 async def test_check_sign_in_methods_with_company_provider(client, use_auth_provider):

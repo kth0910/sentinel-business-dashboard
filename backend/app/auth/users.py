@@ -88,27 +88,49 @@ async def create_user(
     return user
 
 
+async def _commit(db: AsyncSession) -> bool:
+    """커밋하고, 고유 제약에 걸리면(동시 로그인 등) 롤백한 뒤 False."""
+    try:
+        await db.commit()
+    except IntegrityError:
+        await db.rollback()
+        return False
+    return True
+
+
+async def _by_external_id(db: AsyncSession, source: str, external_id: str | None) -> User | None:
+    if external_id is None:
+        return None
+    return await db.scalar(select(User).where(User.auth_source == source, User.external_id == external_id))
+
+
 async def provision_external_user(
-    db: AsyncSession, identity: "Identity", source: str, link_existing: bool = False
+    db: AsyncSession,
+    identity: "Identity",
+    source: str,
+    link_existing: bool = False,
+    keep_password_emails: frozenset[str] = frozenset(),
 ) -> User:
     """외부 인증으로 확인된 사람의 계정. (출처, external_id)로 먼저 찾고, 없으면 이메일로 찾고, 그래도 없으면 만든다.
 
     link_existing=False(일반 공급자): 이메일이 같아도 출처가 다른 계정과는 합치지 않는다.
     link_existing=True(사내 로그인): 이메일 `<아이디>@<회사 도메인>`이 같은 기존 계정(관리자가 발급한 로컬 계정 등)을
     이 사내 아이디에 연결해 같은 users.id로 쓴다(출처를 company로, external_id를 아이디로). 그 계정이 이미 다른 사내
-    아이디에 연결돼 있으면 거절한다.
+    아이디에 연결돼 있으면 거절한다. 연결하면 로컬 비밀번호를 지우고 기존 세션을 모두 끝낸다
+    (`keep_password_emails`에 있는 로컬 로그인용 테스트 계정은 그대로 둔다).
+    고유 제약 충돌(동시 로그인 등)은 롤백하고 한 번 다시 찾는다. 그래도 없으면 ValueError.
     """
-    if identity.external_id is not None:
-        user = await db.scalar(
-            select(User).where(User.auth_source == source, User.external_id == identity.external_id)
-        )
-        if user is not None:
-            if link_existing and identity.email and user.email != normalize_email(identity.email):
-                # 회사 도메인 설정이 바뀐 경우 등: 비어 있는 주소면 맞춰 둔다(다른 계정이 쓰면 그대로 둔다)
-                if await find_user_by_email(db, identity.email) is None:
-                    user.email = normalize_email(identity.email)
-                    await db.commit()
-            return user
+    user = await _by_external_id(db, source, identity.external_id)
+    if user is not None:
+        if link_existing and identity.email and user.email != normalize_email(identity.email):
+            # 회사 도메인 설정이 바뀐 경우 등: 비어 있는 주소면 맞춰 둔다(다른 계정이 쓰면 그대로 둔다)
+            if await find_user_by_email(db, identity.email) is None:
+                user.email = normalize_email(identity.email)
+                if not await _commit(db):
+                    user = await _by_external_id(db, source, identity.external_id)
+        if user is None:
+            raise ValueError("계정을 찾을 수 없습니다.")
+        return user
     user = await find_user_by_email(db, identity.email)
     if user is not None:
         if user.auth_source != source:
@@ -117,16 +139,32 @@ async def provision_external_user(
                 raise ValueError("이미 다른 방식으로 등록된 이메일입니다.")
             if user.external_id is not None and user.external_id != identity.external_id:
                 raise ValueError("이미 다른 아이디에 연결된 계정입니다.")
+            if user.email not in keep_password_emails:
+                # 이제 사내 로그인으로만 들어온다: 남은 로컬 비밀번호와 그 비밀번호로 연 세션을 없앤다.
+                # (세션 삭제를 먼저 해야 아래 변경이 autoflush로 커밋 전에 나가지 않는다 — 충돌은 커밋에서 잡는다)
+                from app.auth.sessions import delete_user_sessions
+
+                await delete_user_sessions(db, user.id)
+                user.password_hash = None
             user.auth_source = source
             user.external_id = identity.external_id
-            await db.commit()
-            return user
-        if user.external_id is not None and user.external_id != identity.external_id:
+        elif user.external_id is not None and user.external_id != identity.external_id:
             raise ValueError("이미 다른 아이디에 연결된 계정입니다.")
-        if user.external_id is None and identity.external_id is not None:
+        elif user.external_id is None and identity.external_id is not None:
             user.external_id = identity.external_id
-            await db.commit()
-        return user
-    return await create_user(
-        db, identity.email or "", identity.name, None, auth_source=source, external_id=identity.external_id
-    )
+        else:
+            return user
+        if await _commit(db):
+            return user
+    else:
+        try:
+            return await create_user(
+                db, identity.email or "", identity.name, None, auth_source=source, external_id=identity.external_id
+            )
+        except ValueError:
+            pass
+    # 동시에 같은 계정을 만들거나 연결한 요청이 먼저 끝났다: 한 번 다시 찾는다.
+    user = await _by_external_id(db, source, identity.external_id)
+    if user is None:
+        raise ValueError("이미 등록된 계정입니다.")
+    return user

@@ -34,6 +34,11 @@ async def user_for_token(db: AsyncSession, token: str | None) -> str | None:
     )
 
 
+async def delete_user_sessions(db: AsyncSession, user_id: str) -> None:
+    """그 사람의 세션을 모두 지운다(커밋은 부르는 쪽이 한다)."""
+    await db.execute(delete(AuthSession).where(AuthSession.user_id == user_id))
+
+
 async def destroy_session(db: AsyncSession, token: str | None) -> None:
     if not token:
         return
