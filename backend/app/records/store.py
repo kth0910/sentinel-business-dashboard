@@ -9,6 +9,7 @@ from sqlalchemy import (
     Index,
     String,
     Table,
+    Text,
     func,
     select,
 )
@@ -52,6 +53,18 @@ changes = Table(
     Index("ix_changes_space_id_lsn", "space_id", "lsn"),
 )
 
+# 검색 색인(레코드가 아님): 블록마다 제목·본문·행 속성 값 줄. 쓰는 곳은 app.search.index 하나뿐이다.
+# 한국어 부분 일치용 pg_trgm GIN 색인은 마이그레이션에만 있다.
+search_index = Table(
+    "search_index",
+    Base.metadata,
+    Column("block_id", String, primary_key=True),
+    Column("kind", String, primary_key=True),
+    Column("space_id", String, nullable=True),
+    Column("text", Text, nullable=False),
+    Index("ix_search_index_space_id", "space_id"),
+)
+
 applied_tx = Table(
     "applied_tx",
     Base.metadata,
@@ -83,8 +96,10 @@ async def get_records(db: AsyncSession, table: str, ids: list[str]) -> dict[str,
     return {row.id: row.data for row in res}
 
 
-async def put_record(db: AsyncSession, table: str, rec: dict) -> None:
-    """레코드를 upsert하고 changes에 한 줄 남긴다. version은 호출하는 쪽이 정하고, 커밋하지 않는다."""
+async def put_record(db: AsyncSession, table: str, rec: dict, *, index: bool = True) -> None:
+    """레코드를 upsert하고 changes에 한 줄 남긴다. version은 호출하는 쪽이 정하고, 커밋하지 않는다.
+
+    블록이면 같은 트랜잭션에서 검색 색인도 고친다(index=False면 호출하는 쪽이 index_blocks로 묶어서 한다)."""
     # 원본 putRecord처럼 space 레코드는 자기 자신의 공간에 속한다
     space_id = rec.get("space_id") or (rec["id"] if table == "space" else None)
     values = {
@@ -109,6 +124,10 @@ async def put_record(db: AsyncSession, table: str, rec: dict) -> None:
             tbl=table, id=rec["id"], space_id=space_id, version=rec["version"], time=now_ms()
         )
     )
+    if table == "block" and index:
+        from app.search.index import index_blocks  # 순환 import: store → search.index → store
+
+        await index_blocks(db, [rec])
 
 
 async def children_of(db: AsyncSession, table: str, parent_id: str) -> list[dict]:
