@@ -1,0 +1,2 @@
+# 셸 스크립트는 Linux·Git Bash에서 돌아야 하므로 항상 LF
+*.sh text eol=lf
