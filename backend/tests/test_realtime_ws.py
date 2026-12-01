@@ -1,9 +1,12 @@
+import json
+
 import pytest
 from starlette.testclient import TestClient, WebSocketDisconnect
 
 import app.realtime.endpoint as endpoint
 from app.auth.sessions import COOKIE_NAME
 from app.main import app
+from tests.members_fixtures import mws  # noqa: F401
 
 
 @pytest.fixture
@@ -47,6 +50,30 @@ def test_ws_oversize_message_closes(ws_client):
         with pytest.raises(WebSocketDisconnect) as e:
             ws.receive_json()
         assert e.value.code == 1009
+
+
+async def test_apply_changes_broadcast_after_commit(client, db, mws, monkeypatch, test_engine):
+    # applyChanges → 커밋 뒤 훅 → 허브 방송 대기열 → DbAccess.records → 접속자에게 전송
+    from sqlalchemy.ext.asyncio import async_sessionmaker
+
+    import app.realtime.access as access_module
+    from tests.test_apply_changes import apply, op, tx
+    from tests.test_realtime_hub import FakeConn
+
+    monkeypatch.setattr(access_module, "SessionLocal", async_sessionmaker(test_engine, expire_on_commit=False))
+    hub = endpoint.hub
+    conn = FakeConn()
+    cl = await hub.connect(conn, mws["u1"], "other-tab")
+    try:
+        await hub.handle(cl, json.dumps({"type": "subscribe", "spaceIds": [mws["space"]]}))
+        res = await apply(client, tx(op("block", mws["team_home"], ["properties", "title"], "set", [["새 제목"]], space_id=mws["space"])))
+        assert res.status_code == 200, res.text
+        await hub.drain()
+        sent = [r for m in conn.of("records") for r in m["records"]]
+        assert [r["id"] for r in sent] == [mws["team_home"]]
+        assert sent[0]["value"]["properties"]["title"] == [["새 제목"]] and sent[0]["role"] != "none"
+    finally:
+        await hub.disconnect(cl)
 
 
 def test_commit_hook_is_registered_once():

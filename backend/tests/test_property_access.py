@@ -1,6 +1,7 @@
 from sqlalchemy.ext.asyncio import async_sessionmaker
 
 import app.realtime.access
+from app.records.apply import Change
 from app.records.permissions import Lookup, record_role
 from app.records.seed import save
 from tests.db_fixtures import add_permissions, create_database, dbws, person, set_fields, text  # noqa: F401
@@ -100,13 +101,61 @@ async def test_realtime_view_redacts(client, db, dbws, monkeypatch, test_engine)
     row = await get_record(db, "block", d["r1"])
     col = await get_record(db, "collection", d["collection"])
     acc = app.realtime.access.DbAccess()
-    out = await acc.view("block", row, dbws["u2"])
+
+    async def value(table, rec, uid):
+        (out,) = await acc.records([Change(table, rec, dbws["space"])], uid)
+        return out["value"]
+
+    out = await value("block", row, dbws["u2"])
     assert "pay" not in out["properties"] and "open" in out["properties"]
     assert "pay" in row["properties"]  # 받은 객체는 바뀌지 않는다
-    out = await acc.view("collection", col, dbws["u2"])
+    out = await value("collection", col, dbws["u2"])
     assert "pay" not in out["schema"] and "pay" in col["schema"]
-    assert await acc.view("block", row, dbws["u1"]) is row
-    assert await acc.view("collection", col, dbws["u1"]) is col
+    assert await value("block", row, dbws["u1"]) is row
+    assert await value("collection", col, dbws["u1"]) is col
+
+
+async def test_access_records_one_session(client, db, dbws, monkeypatch, test_engine):
+    # 레코드가 여러 개여도 클라이언트 한 명의 방송 한 번에 DB 세션은 하나만 연다
+    factory = async_sessionmaker(test_engine, expire_on_commit=False)
+    opened = []
+
+    def counting():
+        opened.append(1)
+        return factory()
+
+    monkeypatch.setattr(app.realtime.access, "SessionLocal", counting)
+    d = await _db(client, db, dbws)
+    from app.records.store import get_record
+
+    sp = dbws["space"]
+    rows = [await get_record(db, "block", rid) for rid in d["rows"]]
+    col = await get_record(db, "collection", d["collection"])
+    space = {**await get_record(db, "space", sp), "invite_link_code": "secret-code"}
+    stranger = {"id": "stranger", "version": 1, "email": "x@other.example", "name": "남"}
+    mate = await get_record(db, "lit_user", dbws["u1"])
+    changes = [Change("block", r, sp) for r in rows] + [
+        Change("collection", col, sp), Change("space", space, sp),
+        Change("lit_user", stranger, None), Change("lit_user", mate, None),
+    ]
+    acc = app.realtime.access.DbAccess()
+    opened.clear()
+    out = await acc.records(changes, dbws["u2"])
+    assert len(opened) == 1
+    by_id = {r["id"]: r for r in out}
+    assert [r["id"] for r in out] == [*d["rows"], d["collection"], sp, "stranger", dbws["u1"]]
+    for r in rows:
+        got = by_id[r["id"]]
+        assert got["table"] == "block" and got["version"] == r["version"] and got["role"] != "none"
+        assert "pay" not in got["value"]["properties"] and "open" in got["value"]["properties"]
+    assert "pay" not in by_id[d["collection"]]["value"]["schema"]
+    assert "invite_link_code" not in by_id[sp]["value"] and by_id[sp]["role"] == "read_and_write"
+    assert "email" not in by_id["stranger"]["value"]  # 다른 워크스페이스 사람의 이메일은 가린다
+    assert mate["email"] and by_id[dbws["u1"]]["value"]["email"] == mate["email"]  # 같은 워크스페이스 멤버는 본다
+    # 볼 수 없는 레코드(역할 none)는 빠진다: u4는 비공개 데이터베이스를 못 연다
+    opened.clear()
+    hidden = await acc.records([Change("block", rows[0], sp)], dbws["u4"])
+    assert hidden == [] and len(opened) == 1
 
 
 async def test_property_thread_hidden(client, db, dbws):

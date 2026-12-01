@@ -2,6 +2,8 @@
 
 원본 litpage-ref/apps/server/src/realtime.ts를 옮긴 것. 메시지 모양은 원본과 같다.
 허브는 메모리에만 산다(uvicorn 워커 하나 기준). 접근 확인은 주입받는 비동기 콜백이라 테스트에서는 가짜를 넣는다.
+레코드 방송은 요청 경로에서 떼어 냈다: broadcast는 방송 대기열에 넣고 바로 돌아오고, 방송 전담 태스크 하나가
+커밋 순서대로 클라이언트마다 접근 확인(records) 한 번으로 계산해 클라이언트별 전송 큐에 넣는다.
 옮기지 않은 것: endUserSessions·isConnected(데모 샌드박스·알림 메일 기능이 아직 없다).
 """
 import asyncio
@@ -31,11 +33,9 @@ class Access(Protocol):
     async def space(self, space_id: str, user_id: str) -> bool:
         """user_id가 워크스페이스 space_id의 멤버인가."""
 
-    async def role(self, table: str, rec: dict, user_id: str) -> str:
-        """레코드에 대한 user_id의 역할."""
-
-    async def view(self, table: str, rec: dict, user_id: str) -> dict:
-        """user_id가 볼 수 있는 모양의 레코드(예: 다른 사용자의 이메일 제거)."""
+    async def records(self, changes: list[Change], user_id: str) -> list[dict]:
+        """user_id에게 보낼 레코드 목록 {"table","id","version","value","role"}. 역할이 none인 레코드는 빼고,
+        value는 그 사람이 볼 수 있는 모양(다른 워크스페이스 사람의 이메일, 속성 권한 등을 가린 것)."""
 
 
 @dataclass(eq=False)
@@ -56,9 +56,13 @@ class Hub:
         self.access = access
         self.clients: set[Client] = set()
         self._closing: set[asyncio.Future] = set()
+        # 방송 대기열과 그것을 순서대로 처리하는 전담 태스크(처음 방송할 때 그 이벤트 루프에 만든다)
+        self._pending: asyncio.Queue | None = None
+        self._worker: asyncio.Task | None = None
+        self._loop: asyncio.AbstractEventLoop | None = None
 
     async def _writer(self, client: Client) -> None:
-        """클라이언트 하나의 전송 전담 태스크: 순서대로 보내고, 느려도 방송 쪽(요청 경로)을 붙잡지 않는다."""
+        """클라이언트 하나의 전송 전담 태스크: 순서대로 보내고, 느려도 방송 전담 태스크를 붙잡지 않는다."""
         try:
             while True:
                 data = await client.queue.get()
@@ -99,7 +103,9 @@ class Hub:
             pass
 
     async def drain(self) -> None:
-        """지금까지 큐에 넣은 메시지가 모두 전송될 때까지 기다린다(테스트용)."""
+        """지금까지 넣은 방송이 모두 처리되고, 클라이언트 큐의 메시지가 모두 전송될 때까지 기다린다(테스트용)."""
+        if self._pending is not None and self._loop is asyncio.get_running_loop():
+            await self._broadcast_queue().join()
         for c in list(self.clients):
             if c.open:
                 await c.queue.join()
@@ -164,26 +170,59 @@ class Hub:
             await self._send(c, payload)
 
     async def broadcast(self, changes: list[Change], origin_client_id: str | None) -> None:
-        if not changes:
-            return
+        """커밋 뒤 훅: 방송 대기열에 넣고 바로 돌아온다(요청이 권한 계산·전송을 기다리지 않는다).
+        실제 계산·전송은 방송 전담 태스크가 대기열 순서(= 커밋 순서)대로 한다."""
+        if not changes or not any(c.open for c in self.clients):
+            return  # 받을 사람이 없다(전에도 이 경우는 아무것도 하지 않았다)
+        self._broadcast_queue().put_nowait((list(changes), origin_client_id))
+
+    def _broadcast_queue(self) -> asyncio.Queue:
+        """방송 대기열. 전담 태스크가 없거나 끝났으면 지금 이벤트 루프에 새로 띄운다.
+        (테스트처럼 이벤트 루프가 바뀌면 이전 루프에 묶인 대기열은 버리고 새로 만든다.)"""
+        loop = asyncio.get_running_loop()
+        if self._loop is not loop or self._pending is None:
+            self._pending = asyncio.Queue()
+            self._loop = loop
+            self._worker = None
+        if self._worker is None or self._worker.done():
+            self._worker = loop.create_task(self._broadcast_worker(self._pending))
+        return self._pending
+
+    async def _broadcast_worker(self, pending: asyncio.Queue) -> None:
+        """방송 전담 태스크: 대기열 순서대로 하나씩 처리한다. 한 방송이 실패해도 기록만 하고 다음으로 간다."""
+        while True:
+            changes, origin_client_id = await pending.get()
+            try:
+                await self._deliver(changes, origin_client_id)
+            except Exception:
+                logger.exception("실시간 방송 처리에 실패했습니다")
+            finally:
+                pending.task_done()
+
+    async def _deliver(self, changes: list[Change], origin_client_id: str | None) -> None:
+        """방송 하나를 처리한다: 클라이언트마다 받을 변경을 고르고, 접근 확인 한 번(세션 하나)으로 역할·가리기를 계산해 보낸다."""
         for c in list(self.clients):
             if not c.open:
                 continue
-            visible = []
+            relevant = []
             for ch in changes:
                 rec = ch.record
                 if ch.space_id and ch.space_id not in c.spaces and ch.table != "lit_user":
                     # 사용자 소유 레코드(본인의 space_view, user_root, 설정 등)는 구독 없이도 주인에게 간다.
                     # 게스트는 호스트 공간을 구독하지 않으니, 페이지를 열고 있는 동안은 읽을 수 있는 변경을 받는다
-                    # (나머지는 아래 역할 검사가 걸러 낸다).
+                    # (나머지는 access.records의 역할 검사가 걸러 낸다).
                     owner = c.user_id in (rec.get("parent_id"), rec.get("id"), rec.get("user_id"))
                     if not owner and not c.page:
                         continue
-                role = await self.access.role(ch.table, rec, c.user_id)
-                if role == "none":
-                    continue
-                value = await self.access.view(ch.table, rec, c.user_id)
-                visible.append({"table": ch.table, "id": rec.get("id"), "version": rec.get("version"), "value": value, "role": role})
+                relevant.append(ch)
+            if not relevant:
+                continue
+            try:
+                visible = await self.access.records(relevant, c.user_id)
+            except Exception:
+                # 한 사람의 계산이 실패해도 나머지 사람에게는 보낸다
+                logger.exception("실시간 방송의 접근 확인에 실패했습니다(user=%s)", c.user_id)
+                continue
             if visible:
                 await self._send(c, {"type": "records", "origin": origin_client_id, "records": visible})
 

@@ -2,9 +2,12 @@ import copy
 import itertools
 
 from sqlalchemy import func, select
+from sqlalchemy.ext.asyncio import async_sessionmaker
 
+import app.realtime.access
 from app.auth.models import User
 from app.realtime.access import DbAccess
+from app.records.apply import Change
 from app.records.store import get_record
 from tests.members_fixtures import add_now, as_user, call, hooks, mws  # noqa: F401
 
@@ -123,7 +126,7 @@ async def test_resolve_requires_admin(client, db, mws):
     assert "요청을 찾을 수 없습니다." in res.text
 
 
-async def test_space_record_hides_requests_and_link_from_members(client, db, mws):
+async def test_space_record_hides_requests_and_link_from_members(client, db, mws, monkeypatch, test_engine):
     await _setup_request(client, db, mws)  # u2가 요청, 지금 로그인은 u2
     rm = (await call(client, "loadAccountData")).json()["recordMap"]
     value = rm["space"][mws["space"]]["value"]["value"]
@@ -132,10 +135,16 @@ async def test_space_record_hides_requests_and_link_from_members(client, db, mws
     stored = await get_record(db, "space", mws["space"])
     assert stored["invite_link_code"] and stored["settings"]["member_requests"]
     snapshot = copy.deepcopy(stored)
-    assert "invite_link_code" not in await DbAccess().view("space", stored, mws["u2"])
-    assert "member_requests" not in (await DbAccess().view("space", stored, mws["u2"]))["settings"]
+    monkeypatch.setattr(app.realtime.access, "SessionLocal", async_sessionmaker(test_engine, expire_on_commit=False))
+
+    async def view(uid):  # 실시간 방송이 보내는 모양
+        (out,) = await DbAccess().records([Change("space", stored, mws["space"])], uid)
+        return out["value"]
+
+    assert "invite_link_code" not in await view(mws["u2"])
+    assert "member_requests" not in (await view(mws["u2"]))["settings"]
     assert stored == snapshot  # 원본은 바뀌지 않는다
-    assert await DbAccess().view("space", stored, mws["u1"]) == stored
+    assert await view(mws["u1"]) == stored
     await as_user(client, "hong@example.com")
     rm = (await call(client, "loadAccountData")).json()["recordMap"]
     value = rm["space"][mws["space"]]["value"]["value"]

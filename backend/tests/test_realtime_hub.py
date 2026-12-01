@@ -32,11 +32,23 @@ class FakeAccess:
     async def page(self, page_id, user_id):
         return page_id in self.pages.get(user_id, set())
 
-    async def role(self, table, rec, user_id):
-        return self.roles.get((user_id, rec["id"]), "reader")
+    async def records(self, changes, user_id):
+        out = []
+        for ch in changes:
+            rec = ch.record
+            role = self.roles.get((user_id, rec["id"]), "reader")
+            if role != "none":
+                out.append({"table": ch.table, "id": rec.get("id"), "version": rec.get("version"), "value": rec, "role": role})
+        return out
 
-    async def view(self, table, rec, user_id):
-        return rec
+
+async def until(cond, timeout=1.0):
+    """cond()가 참이 될 때까지 이벤트 루프를 돌린다(drain을 쓸 수 없는 멈춘 클라이언트 테스트용)."""
+    async def wait():
+        while not cond():
+            await asyncio.sleep(0)
+
+    await asyncio.wait_for(wait(), timeout)
 
 
 def block(id: str, space: str = "s1", **extra) -> Change:
@@ -216,11 +228,85 @@ async def test_stuck_client_does_not_block_broadcast():
         await hub.handle(cl, json.dumps({"type": "subscribe", "spaceIds": ["s1"]}))
     await asyncio.wait_for(hub.broadcast([block("b1")], None), timeout=1)
     await asyncio.wait_for(hub.broadcast([block("b2")], None), timeout=1)
-    await asyncio.sleep(0)
-    await asyncio.sleep(0)
+    await until(lambda: len(c2.of("records")) == 2)
     assert [r["id"] for m in c2.of("records") for r in m["records"]] == ["b1", "b2"]
     await hub.disconnect(stuck)
     await hub.disconnect(cl2)
+
+
+class SlowAccess(FakeAccess):
+    """records가 오래 걸린다(id → 걸리는 초). 방송 순서·요청 경로 분리를 본다."""
+
+    def __init__(self, delays, **kw):
+        super().__init__(**kw)
+        self.delays = delays
+
+    async def records(self, changes, user_id):
+        await asyncio.sleep(max(self.delays.get(ch.record["id"], 0) for ch in changes))
+        return await super().records(changes, user_id)
+
+
+async def test_broadcast_returns_before_delivery():
+    hub = Hub(SlowAccess({"b1": 0.2}, members={"s1": {"u1"}}))
+    c1, cl1 = await join(hub, "u1")
+    await hub.handle(cl1, json.dumps({"type": "subscribe", "spaceIds": ["s1"]}))
+    await hub.drain()
+    # 방송은 대기열에 넣고 바로 돌아온다(느린 접근 확인을 기다리지 않는다)
+    await asyncio.wait_for(hub.broadcast([block("b1")], "x"), timeout=0.05)
+    assert c1.of("records") == []
+    await hub.drain()
+    assert [r["id"] for m in c1.of("records") for r in m["records"]] == ["b1"]
+    await hub.disconnect(cl1)
+
+
+async def test_broadcast_order_kept():
+    # 앞 방송이 더 느려도 뒤 방송이 앞지르지 않는다(커밋 순서 유지)
+    hub = Hub(SlowAccess({"b1": 0.05, "b2": 0}, members={"s1": {"u1", "u2"}}))
+    conns = []
+    for uid in ("u1", "u2"):
+        conn, cl = await join(hub, uid, uid)
+        await hub.handle(cl, json.dumps({"type": "subscribe", "spaceIds": ["s1"]}))
+        conns.append(conn)
+    await hub.broadcast([block("b1")], None)
+    await hub.broadcast([block("b2")], None)
+    await hub.drain()
+    for conn in conns:
+        assert [r["id"] for m in conn.of("records") for r in m["records"]] == ["b1", "b2"]
+
+
+async def test_broadcast_failure_does_not_stop_worker(caplog):
+    class Flaky(FakeAccess):
+        async def records(self, changes, user_id):
+            if changes[0].record["id"] == "bad":
+                raise RuntimeError("접근 확인 실패")
+            return await super().records(changes, user_id)
+
+    hub = Hub(Flaky(members={"s1": {"u1"}}))
+    c1, cl1 = await join(hub, "u1")
+    await hub.handle(cl1, json.dumps({"type": "subscribe", "spaceIds": ["s1"]}))
+    await hub.broadcast([block("bad")], None)
+    await hub.broadcast([block("b2")], None)
+    await hub.drain()
+    assert [r["id"] for m in c1.of("records") for r in m["records"]] == ["b2"]
+    assert any("방송" in r.getMessage() for r in caplog.records)
+
+
+async def test_broadcast_passes_only_subscribed_changes_in_one_call():
+    # 구독·소유자 판단은 허브가 하고, 통과한 변경만 클라이언트마다 records 한 번으로 넘긴다
+    calls = []
+
+    class Counting(FakeAccess):
+        async def records(self, changes, user_id):
+            calls.append((user_id, [ch.record["id"] for ch in changes]))
+            return await super().records(changes, user_id)
+
+    hub = Hub(Counting(members={"s1": {"u1"}}))
+    _, cl1 = await join(hub, "u1")
+    await join(hub, "u2")
+    await hub.handle(cl1, json.dumps({"type": "subscribe", "spaceIds": ["s1"]}))
+    await hub.broadcast([block("b1"), block("b2"), block("x", space="s2")], None)
+    await hub.drain()
+    assert calls == [("u1", ["b1", "b2"])]
 
 
 async def test_queue_overflow_closes_connection(monkeypatch):
