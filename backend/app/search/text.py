@@ -19,6 +19,7 @@ MAX_TERMS = 12
 # (그룹 ID, 공간 ID) → "@이름", 모르면 ""
 GroupName = Callable[[str, str | None], str]
 
+# 영어 월 이름은 예전 검색어("October 1")도 계속 찾도록 남긴다. 화면에 보이는 한국어 형식이 먼저다.
 _MONTHS = (
     "January", "February", "March", "April", "May", "June",
     "July", "August", "September", "October", "November", "December",
@@ -29,7 +30,10 @@ _SPACES = re.compile(r"\s+")
 
 
 def searchable_text(rt: Any, space_id: str | None = None, group_name: GroupName | None = None) -> str:
-    """원본 searchableText. 날짜 멘션은 영어·ISO·한국어 형식으로, 그룹 멘션은 `@이름`으로, 사람·페이지 멘션은 빼고 읽는다."""
+    """원본 searchableText. 날짜 멘션은 한국어·ISO·영어 형식으로, 그룹 멘션은 `@이름`으로, 사람·페이지 멘션은 빼고 읽는다.
+
+    한국어는 화면에 보이는 형식들을 모두 넣는다: "2026년 10월 1일", "10월 1일", "2026년 10월 01일", "2026.10.01."
+    """
     if not isinstance(rt, list):
         return ""
     out = []
@@ -44,7 +48,10 @@ def searchable_text(rt: Any, space_id: str | None = None, group_name: GroupName 
             y, m, dd = (int(x) for x in start.split("-"))
             if 1 <= m <= 12:
                 name = _MONTHS[m - 1]
-                out.append(f" {name} {dd}, {y} {name[:3]} {dd} {start} {y}년 {m}월 {dd}일 {m}월 {dd}일 ")
+                out.append(
+                    f" {y}년 {m}월 {dd}일 {m}월 {dd}일 {y}년 {m}월 {dd:02d}일 {y}.{m:02d}.{dd:02d}. {start}"
+                    f" {name} {dd}, {y} {name[:3]} {dd} "
+                )
                 continue
         group = next((a for a in anns if a[0] == "g"), None)
         if group is not None:

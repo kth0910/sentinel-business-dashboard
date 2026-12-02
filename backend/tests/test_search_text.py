@@ -26,7 +26,7 @@ def test_searchable_text_plain_and_mentions():
 def test_searchable_text_dates():
     rt = [["마감 "], ["‣", [["d", {"type": "date", "start_date": "2026-10-01"}]]]]
     out = clean(searchable_text(rt))
-    for s in ("October 1, 2026", "Oct 1", "2026-10-01", "2026년 10월 1일", "10월 1일"):
+    for s in ("2026년 10월 1일", "10월 1일", "2026년 10월 01일", "2026.10.01.", "2026-10-01", "October 1, 2026", "Oct 1"):
         assert s in out
     odd = clean(searchable_text([["마감 "], ["‣", [["d", {"type": "date", "start_date": "2026-10"}]]]]))
     assert "2026-10" not in odd and "October" not in odd and "10월" not in odd
