@@ -22,7 +22,7 @@ export const ACTION_META: Record<ActionType, ActionMeta> = {
   mail: { type: 'mail', label: '이메일 보내기…', title: '이메일 보내기', icon: 'gmail', description: '워크스페이스의 한 명 이상에게 이메일을 보냅니다.' },
   webhook: { type: 'webhook', label: '웹훅 보내기', title: '웹훅 보내기', icon: 'curlyBraces', description: '사용자 지정 URL로 요청을 보냅니다.' },
   confirm: { type: 'confirm', label: '확인 요청', title: '확인 요청', icon: 'questionMarkCircle', description: '계속하기 전에 확인을 요청합니다.' },
-  open: { type: 'open', label: '페이지, 폼, 링크 열기', title: '열기', icon: 'arrowDiagonalUpRight', description: '선택한 페이지, 폼, 링크를 엽니다.' },
+  open: { type: 'open', label: '페이지, 양식, 링크 열기', title: '열기', icon: 'arrowDiagonalUpRight', description: '선택한 페이지, 양식, 링크를 엽니다.' },
   agent: { type: 'agent', label: '에이전트에게 메시지 보내기', title: '에이전트에게 메시지 보내기', icon: 'chatBubble', description: '내 메시지로 에이전트 대화를 시작합니다.' },
   slack: { type: 'slack', label: 'Slack으로 알림…', title: 'Slack으로 알림', icon: 'slack', description: '사람이나 채널에 Slack 메시지를 보냅니다.' },
   define_variables: { type: 'define_variables', label: '변수 설정', title: '변수 설정', icon: 'equalSquare', description: '이후 단계에서 다시 쓸 값을 만듭니다.' },

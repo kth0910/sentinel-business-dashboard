@@ -310,10 +310,13 @@ function koItem(it: SlashItem): SlashItem {
   const ko = SLASH_KO[it.label];
   const badge = it.badge ? BADGE_KO[it.badge] ?? it.badge : undefined;
   if (!ko) return badge === it.badge ? it : { ...it, badge };
-  return { ...it, label: ko, badge, keywords: [...(it.keywords ?? []), it.label.toLowerCase()] };
+  return { ...it, label: ko, badge, keywords: [...(it.keywords ?? []), it.label.toLowerCase(), ...(SLASH_KO_ALIASES[it.label] ?? [])] };
 }
 
 const BADGE_KO: Record<string, string> = { New: '신규', Beta: '베타' };
+
+/** 한국어로 다르게 부르기도 하는 이름: 화면에는 SLASH_KO 이름을 쓰고 이것도 검색어로 남긴다. */
+const SLASH_KO_ALIASES: Record<string, string[]> = { Form: ['폼'] };
 
 const SLASH_KO: Record<string, string> = {
   'AI meeting notes': 'AI 회의록', Text: '텍스트', 'Heading 1': '제목 1', 'Heading 2': '제목 2', 'Heading 3': '제목 3', 'Heading 4': '제목 4',
@@ -323,7 +326,7 @@ const SLASH_KO: Record<string, string> = {
   'Table view': '표 보기', 'Board view': '보드 보기', 'Gallery view': '갤러리 보기', 'List view': '리스트 보기', 'Feed view': '피드 보기',
   'Dashboard view': '대시보드 보기', 'Calendar view': '캘린더 보기', 'Timeline view': '타임라인 보기', 'Map view': '지도 보기',
   'Column bar chart': '세로 막대 차트', 'Row bar chart': '가로 막대 차트', 'Line chart': '꺾은선 차트', 'Donut chart': '도넛 차트', 'Number chart': '숫자 차트',
-  Form: '폼', 'Database - Inline': '데이터베이스 - 인라인', 'Database full page': '데이터베이스 - 전체 페이지', 'Linked data source view': '연결된 데이터 소스 보기',
+  Form: '양식', 'Database - Inline': '데이터베이스 - 인라인', 'Database full page': '데이터베이스 - 전체 페이지', 'Linked data source view': '연결된 데이터 소스 보기',
   'Contents list': '목차', 'Block equation': '수학 공식 블록', Button: '버튼', Breadcrumb: '이동 경로', Tabs: '탭', 'Mirrored block': '동기화 블록',
   'Toggle heading 1': '토글 제목 1', 'Toggle heading 2': '토글 제목 2', 'Toggle heading 3': '토글 제목 3',
   '2 columns': '2개 열', '3 columns': '3개 열', '4 columns': '4개 열', '5 columns': '5개 열', 'Code - Mermaid': '코드 - Mermaid', 'AI Block': 'AI 블록',
