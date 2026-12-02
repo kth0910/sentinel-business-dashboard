@@ -339,3 +339,209 @@ async def test_legit_reorder_by_read_and_write(client, db, sws):
     ))
     assert res.status_code == 200, res.text
     assert (await get_record(db, "block", c))["parent_id"] == q
+
+
+# ---------------------------------------------------------------- 3차(보류 B1·B2·B3를 막음, 2026-12-02 사용자 결정)
+
+async def test_move_under_unlinked_page_widens_access(client, db, sws):
+    """B1: read_and_write인 u2가 자기 페이지 아래에 공유를 끊은 새 페이지 N([u2 read_and_write, u3 editor])을 만들고, 다음 호출에서
+    C를 N 아래로 옮긴다 → u3이 전체 권한을 얻고 소유자 u1이 접근을 잃는다. 자기 역할은 그대로라 예전에는 통과했다."""
+    w = sws
+    sp, p, c, u1, u2, u3 = w["space"], w["P"], w["C"], w["u1"], w["u2"], w["u3"]
+    await add_permissions(db, p, perm(u2, "read_and_write"))
+    await as_user(client, "kim@example.com")
+    m = await _own_private(client, sp, u2)
+    n = await _new_page(client, sp, m, permissions=[perm(u2, "read_and_write"), perm(u3, "editor")],
+                        permissions_unlinked=True)
+    res = await apply(client, tx(_move(sp, c, n)))
+    assert res.status_code == 403, res.text
+    assert (await get_record(db, "block", c))["parent_id"] == p
+    assert await _role(db, c, u1) == "editor" and await _role(db, c, u3) == "none"
+
+
+async def test_move_locks_owner_out(client, db, sws):
+    """B1(나): 아무도 넓어지지 않아도, 전체 권한이 있던 소유자 u1이 그 권한을 잃는 곳으로는 옮기지 못한다."""
+    w = sws
+    sp, p, c, u1, u2 = w["space"], w["P"], w["C"], w["u1"], w["u2"]
+    await add_permissions(db, p, perm(u2, "read_and_write"))
+    await as_user(client, "kim@example.com")
+    m = await _own_private(client, sp, u2)
+    n = await _new_page(client, sp, m, permissions=[perm(u2, "read_and_write")], permissions_unlinked=True)
+    res = await apply(client, tx(_move(sp, c, n)))
+    assert res.status_code == 403, res.text
+    assert await _role(db, c, u1) == "editor"
+
+
+async def test_move_under_new_unlinked_page_one_call(client, db, sws):
+    """B1의 한 호출판: 공유를 끊은 새 페이지를 만들면서 같은 호출에서 C를 그 아래로 옮긴다."""
+    w = sws
+    sp, p, c, u2, u3 = w["space"], w["P"], w["C"], w["u2"], w["u3"]
+    await add_permissions(db, p, perm(u2, "read_and_write"))
+    await as_user(client, "kim@example.com")
+    m = await _own_private(client, sp, u2)
+    n = new_id()
+    res = await apply(client, tx(
+        op("block", n, [], "set", {"id": n, "type": "page", "properties": {"title": text("N")}, "parent_id": m,
+                                   "parent_table": "block", "alive": True, "space_id": sp,
+                                   "permissions": [perm(u2, "read_and_write"), perm(u3, "editor")],
+                                   "permissions_unlinked": True}, space_id=sp),
+        _move(sp, c, n),
+    ))
+    assert res.status_code == 403, res.text
+    assert await _role(db, c, u3) == "none"
+
+
+async def test_legit_moves_without_full_access(client, db, sws):
+    """막지 않아야 하는 것(B1): 편집 권한자가 같은 접근을 물려받는 다른 페이지로 옮기기, 접근이 좁아지기만 하는(전체 권한자는
+    그대로인) 곳으로 옮기기."""
+    w = sws
+    sp, p, c, u1, u2, u3 = w["space"], w["P"], w["C"], w["u1"], w["u2"], w["u3"]
+    p2 = await _new_page(client, sp, sp, "space", permissions=[perm(u1, "editor"), perm(u2, "read_and_write")])
+    narrow = await _new_page(client, sp, p, permissions=[perm(u1, "editor"), perm(u2, "read_and_write")],
+                             permissions_unlinked=True)
+    await add_permissions(db, p, perm(u2, "read_and_write"), perm(u3, "reader"))
+    await as_user(client, "kim@example.com")
+    # u3(reader)만 접근을 잃는다: 넓어지는 사람도, 전체 권한을 잃는 사람도 없다
+    res = await apply(client, tx(_move(sp, c, narrow)))
+    assert res.status_code == 200, res.text
+    assert await _role(db, c, u3) == "none" and await _role(db, c, u1) == "editor"
+    # 다른 개인 페이지 P2(u1 editor, u2 read_and_write)로: 접근 그대로
+    res = await apply(client, tx(_move(sp, c, p2)))
+    assert res.status_code == 200, res.text
+    assert (await get_record(db, "block", c))["parent_id"] == p2
+
+
+async def test_legit_move_inside_team_by_read_and_write_member(client, db, sws):
+    """막지 않아야 하는 것(B1 주체 비교): 팀 기본 역할이 read_and_write인 팀에서 멤버 u2가 팀 페이지를 같은 팀의 다른 페이지 아래로
+    옮긴다(팀 뿌리 grant가 같다)."""
+    w = sws
+    sp, home, u2 = w["space"], w["team_home"], w["u2"]
+    x = await _new_page(client, sp, home)
+    y = await _new_page(client, sp, home)
+    team = await get_record(db, "team", w["team"])
+    await set_fields(db, "team", w["team"], settings={**(team.get("settings") or {}), "default_page_role": "read_and_write"})
+    await as_user(client, "kim@example.com")
+    assert await _role(db, x, u2) == "read_and_write"
+    res = await apply(client, tx(_move(sp, x, y)))
+    assert res.status_code == 200, res.text
+    assert (await get_record(db, "block", x))["parent_id"] == y
+
+
+async def test_guest_policy_multi_call_move_into_team(client, db, sws):
+    """B2: 팀 disable_guests=True. 팀 멤버 u2(editor, 소유자 아님)가 팀 페이지 X를 개인 페이지로 옮기고(허용), 하위 페이지에
+    게스트를 넣고(공간은 허용), 다음 호출에서 X를 팀으로 되돌린다 → 403. 워크스페이스 소유자는 된다."""
+    w = sws
+    sp, home, u2, u4 = w["space"], w["team_home"], w["u2"], w["u4"]
+    x = await _new_page(client, sp, home)
+    team = await get_record(db, "team", w["team"])
+    await set_fields(db, "team", w["team"], settings={**(team.get("settings") or {}), "disable_guests": True})
+    await as_user(client, "kim@example.com")
+    m = await _own_private(client, sp, u2)
+    assert (await apply(client, tx(_move(sp, x, m)))).status_code == 200
+    child = await _new_page(client, sp, x, permissions=[perm(u4, "reader")])
+    assert await _role(db, child, u4) == "reader"
+    res = await apply(client, tx(_move(sp, x, home)))
+    assert res.status_code == 403, res.text
+    assert (await get_record(db, "block", x))["parent_id"] == m
+
+    # 소유자 u1은 게스트가 있는 페이지를 게스트를 막은 팀으로 옮길 수 있다
+    await as_user(client, "hong@example.com")
+    y = await _own_private(client, sp, w["u1"])
+    await _new_page(client, sp, y, permissions=[perm(u4, "reader")])
+    res = await apply(client, tx(_move(sp, y, home)))
+    assert res.status_code == 200, res.text
+
+
+async def test_legit_move_inside_guest_off_team(client, db, sws):
+    """막지 않아야 하는 것(B2): 게스트가 이미 있는 팀 페이지를 같은 팀 안에서 옮기기."""
+    w = sws
+    sp, home, u4 = w["space"], w["team_home"], w["u4"]
+    x = await _new_page(client, sp, home, permissions=[perm(u4, "reader")])
+    other = await _new_page(client, sp, home)
+    team = await get_record(db, "team", w["team"])
+    await set_fields(db, "team", w["team"], settings={**(team.get("settings") or {}), "disable_guests": True})
+    await as_user(client, "kim@example.com")
+    res = await apply(client, tx(_move(sp, x, other)))
+    assert res.status_code == 200, res.text
+
+
+async def test_restrict_keeps_inherited_guest_when_guests_off(client, db, sws):
+    """B3: 게스트 금지 공간. 위(P)에서 게스트 u4를 상속한 C를 소유자가 아닌 전체 권한자 u2가 끊으면, 기존 게스트 항목을 복사하는
+    것은 새 게스트가 아니라 된다. 접근이 없던 게스트를 새로 넣는 것은 여전히 막는다."""
+    w = sws
+    sp, p, c, u2, u4 = w["space"], w["P"], w["C"], w["u2"], w["u4"]
+    await add_permissions(db, p, perm(u2, "editor"), perm(u4, "reader"))
+    await set_fields(db, "space", sp, disable_guests=True)
+    await as_user(client, "kim@example.com")
+    res = await _restrict(client, c)
+    assert res.status_code == 200, res.text
+    assert (await get_record(db, "block", c)).get("permissions_unlinked") is True
+    assert await _role(db, c, u4) == "reader"
+    m = await _own_private(client, sp, u2)
+    res = await _restrict(client, m, userId=u4, role="reader")
+    assert res.status_code == 403, res.text
+    assert "게스트" in res.text
+    assert await _role(db, m, u4) == "none"
+    # 상속받던 게스트의 역할을 올리는 것은 새로 넣는 것과 같다(소유자만)
+    d = await _new_page(client, sp, c)
+    assert await _role(db, d, u4) == "reader"
+    res = await _restrict(client, d, userId=u4, role="editor")
+    assert res.status_code == 403, res.text
+    assert await _role(db, d, u4) == "reader"
+
+
+async def test_move_under_empty_open_team_then_self_join(client, db, sws):
+    """3차 독립 검토: u2(read_and_write)가 멤버 없는 열린 팀 T와 그 아래 페이지 X([u1 editor, u2 read_and_write])를 만들고 C를 X
+    아래로 옮긴다. 지금 멤버만 보면 아무도 넓어지지 않지만, 다음 호출에서 u2가 T에 스스로 들어가면 C의 editor가 된다
+    → 옮기기에서 막는다(열린 팀은 공간 멤버 누구나의 역할로 본다)."""
+    w = sws
+    sp, p, c, u1, u2 = w["space"], w["P"], w["C"], w["u1"], w["u2"]
+    await add_permissions(db, p, perm(u2, "read_and_write"))
+    await as_user(client, "kim@example.com")
+    t, x = new_id(), new_id()
+    res = await apply(client, tx(
+        op("team", t, [], "set", {"id": t, "name": "빈 팀", "space_id": sp, "parent_id": sp, "parent_table": "space",
+                                  "alive": True, "membership": [], "team_pages": [],
+                                  "settings": {"type": "open", "default_page_role": "editor", "workspace_page_role": "none"}},
+           space_id=sp),
+        op("block", x, [], "set", {"id": x, "type": "page", "properties": {"title": text("X")}, "parent_id": t,
+                                   "parent_table": "team", "alive": True, "space_id": sp,
+                                   "permissions": [perm(u1, "editor"), perm(u2, "read_and_write")]}, space_id=sp),
+        _move(sp, c, x),
+    ))
+    assert res.status_code == 403, res.text
+    assert (await get_record(db, "block", c))["parent_id"] == p
+
+
+async def test_move_under_page_shared_with_own_empty_group(client, db, sws):
+    """3차 독립 검토(같은 길의 그룹판): u2가 멤버 없는 그룹 G를 만들고, G editor가 든 공유 끊은 페이지 N 아래로 C를 옮긴 뒤
+    G에 자기를 넣으면 editor가 된다 → 옮기기에서 막는다(그룹·팀에 준 역할이 올라가면 넓어진 것)."""
+    w = sws
+    sp, p, c, u1, u2 = w["space"], w["P"], w["C"], w["u1"], w["u2"]
+    await add_permissions(db, p, perm(u2, "read_and_write"))
+    await as_user(client, "kim@example.com")
+    res = await call(client, "createGroup", {"spaceId": sp, "name": "빈 그룹", "memberIds": []})
+    assert res.status_code == 200, res.text
+    gid = res.json()["group"]["id"]
+    m = await _own_private(client, sp, u2)
+    n = await _new_page(client, sp, m, permissions_unlinked=True, permissions=[
+        perm(u1, "editor"), perm(u2, "read_and_write"), {"type": "group_permission", "group_id": gid, "role": "editor"}])
+    res = await apply(client, tx(_move(sp, c, n)))
+    assert res.status_code == 403, res.text
+
+
+async def test_move_collection_with_guest_rows_into_guest_off_team(client, db, sws):
+    """3차 독립 검토(B2의 데이터 소스판): 팀 disable_guests=True. 팀 멤버 u2가 개인 페이지의 데이터베이스(행에 게스트)의 데이터
+    소스를 팀 안의 데이터베이스 블록 아래로 옮긴다 → 403."""
+    w = sws
+    sp, home, u2, u4 = w["space"], w["team_home"], w["u2"], w["u4"]
+    team = await get_record(db, "team", w["team"])
+    await set_fields(db, "team", w["team"], settings={**(team.get("settings") or {}), "disable_guests": True})
+    await as_user(client, "kim@example.com")
+    m = await _own_private(client, sp, u2)
+    d1 = await create_database(client, sp, m, rows=[{"title": "행"}])
+    await add_permissions(db, d1["rows"][0], perm(u4, "reader"))
+    d2 = await create_database(client, sp, home)
+    res = await apply(client, tx(op("collection", d1["collection"], [], "update", {"parent_id": d2["block"]}, space_id=sp)))
+    assert res.status_code == 403, res.text
+    assert (await get_record(db, "collection", d1["collection"]))["parent_id"] == d1["block"]

@@ -48,7 +48,8 @@ from app.sharing.policy import (
     created_sharing_problem,
     final_guest_problem,
     is_space_owner,
-    move_raises_role_problem,
+    move_problem,
+    moved_guests_problem,
     permission_change_problem,
 )
 
@@ -461,7 +462,7 @@ class TxGuard:
 
     async def call_role(self, block_id: Any) -> str:
         """호출 안의 상태로 본 블록 역할(옮긴 결과 그대로). 이번 호출에서 만든 블록은 만든 사람이 전체 권한을 가진다.
-        권한 판정에는 role을 쓴다. 이것은 옮기기 검사(move_raises_role_problem)가 옮긴 뒤 역할을 볼 때만 쓴다."""
+        권한 판정에는 role을 쓴다. 이것은 옮기기 검사(move_problem)가 옮긴 뒤 역할을 볼 때만 쓴다."""
         if not isinstance(block_id, str) or not block_id:
             return "none"
         hit = self._role_cache.get(block_id)
@@ -492,7 +493,7 @@ class TxGuard:
 
         공유 정책: 이번 호출에서 블록이나 데이터 소스를 옮겼으면, 기존 블록에 대한 역할은 저장된 상태의 역할을 넘지 않는다.
         조상을 잠깐 내 페이지로 옮겨(호출 안에서 editor) 공유·유형·규칙을 바꾸고 되돌리는 길을 막는다. 옮겨서 역할이
-        올라가는 것 자체는 finalize의 move_raises_role_problem이 본다."""
+        올라가는 것 자체는 finalize의 move_problem이 본다."""
         r = await self.call_role(block_id)
         if self.moved and f"block:{block_id}" not in self.created and RANK.get(r, 0) > 0:
             s = await self.stored_role(block_id)
@@ -576,7 +577,7 @@ class TxGuard:
                     problem = await permission_change_problem(self, a, b.get("permissions"), a.get("permissions"))
                     if problem:
                         return problem
-                # 페이지를 본문 블록으로 바꾸면 옮겨서 권한 얻기 검사(move_raises_role_problem)를 피한다: 전체 권한만
+                # 페이지를 본문 블록으로 바꾸면 옮겨서 권한 얻기 검사(move_problem)를 피한다: 전체 권한만
                 if (
                     "type" in keys and b.get("type") in OUTLINE_TYPES and a.get("type") not in OUTLINE_TYPES
                     and not role_at_least(role, "editor")
@@ -934,12 +935,17 @@ class TxGuard:
             # 클라이언트가 만든 블록(붙여 넣기·복제)은 검증된 채로 오지 않는다
             if CLIENT_WRITE.get() and key in self.created and ch.table == "block":
                 strip_verification(r)
-            # 공유 정책: 새 블록에 실은 공유, 옮겨서 자기 역할을 올리기
+            # 공유 정책: 새 블록에 실은 공유, 전체 권한 없이 옮겨 접근을 바꾸기, 게스트를 막은 곳으로 게스트 있는 페이지 들이기
             if ch.table == "block":
                 problem = (
                     await created_sharing_problem(self, ch.table, r) if key in self.created
-                    else await move_raises_role_problem(self, r)
+                    else await move_problem(self, r) or await moved_guests_problem(self, r)
                 )
+                if problem:
+                    return f"{problem} ({key})"
+            # 데이터 소스를 옮기면 그 행 전체가 새 자리를 따른다(데이터 소스 이동은 이미 데이터베이스 editor만 한다)
+            if ch.table == "collection" and key not in self.created:
+                problem = await moved_guests_problem(self, r, "collection")
                 if problem:
                     return f"{problem} ({key})"
             if r.get("space_id"):
