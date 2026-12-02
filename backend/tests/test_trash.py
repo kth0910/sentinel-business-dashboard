@@ -206,3 +206,23 @@ async def test_delete_removes_automations(client, db, hws, clock):
     await _delete(client, a)
     assert await get_record(db, "automation", aid) is None
     assert await _count(db, automation_runs, automation_runs.c.automation_id, [aid]) == 0
+
+
+async def test_delete_removes_visits_and_follows(client, db, hws, clock):
+    """영구 삭제한 페이지를 가리키는 방문 기록(page_visit)과 알림 받기 설정(follow)도 지운다."""
+    sp, p = hws["space"], hws["P"]
+    a = await add_page(client, sp, p, "방문한 문서")
+    assert (await call(client, "markPageVisited", {"block": {"id": a}})).status_code == 200
+    assert (await call(client, "setPageNotifySettings", {"pageId": a, "level": "all_comments"})).status_code == 200
+    assert (await call(client, "markPageVisited", {"block": {"id": p}})).status_code == 200
+
+    async def count(tbl, cond):
+        return (await db.execute(select(func.count()).select_from(records).where(records.c.tbl == tbl, cond))).scalar()
+
+    assert await count("page_visit", records.c.parent_id == a) == 1
+    assert await count("follow", records.c.data["navigable_block_id"].astext == a) == 1
+    await _trash(db, a)
+    await _delete(client, a)
+    assert await count("page_visit", records.c.parent_id == a) == 0
+    assert await count("follow", records.c.data["navigable_block_id"].astext == a) == 0
+    assert await count("page_visit", records.c.parent_id == p) == 1  # 다른 페이지 방문 기록은 남는다

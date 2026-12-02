@@ -204,6 +204,11 @@ async def purge(db: AsyncSession, items: list[tuple[str, str]], page_ids: list[s
         await db.execute(delete(automation_runs).where(automation_runs.c.automation_id.in_(autos[i : i + CHUNK])))
     for i in range(0, len(page_ids), CHUNK):
         ids = page_ids[i : i + CHUNK]
+        # 사람마다 남는 기록 중 지운 페이지를 가리키는 것: 방문 기록(부모가 페이지)·알림 받기 설정
+        await db.execute(delete(records).where(
+            records.c.tbl == "page_visit", records.c.parent_table == "block", records.c.parent_id.in_(ids)))
+        await db.execute(delete(records).where(
+            records.c.tbl == "follow", records.c.data["navigable_block_id"].astext.in_(ids)))
         snap_ids = select(page_snapshots.c.id).where(page_snapshots.c.page_id.in_(ids))
         await db.execute(delete(snapshot_bookmarks).where(snapshot_bookmarks.c.snapshot_id.in_(snap_ids)))
         await db.execute(delete(page_snapshots).where(page_snapshots.c.page_id.in_(ids)))
