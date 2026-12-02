@@ -315,8 +315,10 @@ async def note_history(db: AsyncSession, lookup: Lookup, user_id: str, changed: 
                     snapshotted += 1
                     await _maybe_snapshot_before(db, stored, page_id, now)
                 await _note_activity(db, user_id, page_id, n, now)
-            from app.history.retention import ensure_scheduled  # 순환 import 방지
+            from app.history import trash_retention  # 순환 import 방지
+            from app.history.retention import ensure_scheduled
 
             await ensure_scheduled(db, now)
+            await trash_retention.ensure_scheduled(db, now)
     except Exception:
         logger.exception("페이지 기록을 남기지 못했습니다(user=%s)", user_id)
