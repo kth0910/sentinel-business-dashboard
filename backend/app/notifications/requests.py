@@ -1,26 +1,34 @@
-"""접근 요청: 원본 apps/server/src/api/modules/requests.ts 중 닫힌 팀스페이스 참여 요청(team_join)만 옮긴 것.
+"""접근 요청: 원본 apps/server/src/api/modules/requests.ts 중 닫힌 팀스페이스 참여 요청(team_join)과
+페이지 접근·편집 요청(page_access·page_edit)을 옮긴 것.
 
-요청은 `access_requests` 테이블의 행이고, 승인할 사람(팀 소유자, 없으면 워크스페이스 관리자)은 받은 편지함 알림
-(`team_join_requested`)을 받는다. 승인·거절하면 그 알림들의 activity.status를 바꾸고 요청한 사람에게 알린다.
-페이지 접근·게스트 초대 요청(page_access·page_edit·guest_invite)은 공유 계획에서 더한다.
-원본의 요청 횟수 제한(hit)은 옮기지 않았다.
+요청은 `access_requests` 테이블의 행이고, 승인할 사람(팀: 팀 소유자, 없으면 워크스페이스 관리자. 페이지:
+page_approvers)은 받은 편지함 알림(`team_join_requested`·`access_requested`)을 받는다. 승인·거절하면 그 알림들의
+activity.status를 바꾸고 요청한 사람에게 알린다. 페이지 승인의 권한 쓰기는 승인한 사람으로 apply_as_user(guard 검사)를
+거치고, 요청 상태·알림은 이어서 ServerWrite로 저장한다(두 번 커밋).
+게스트 초대 요청(guest_invite)은 만들지 않는다(공유 계획 결정). 원본의 요청 횟수 제한(hit)은 옮기지 않았다.
 """
+import re
 from typing import Any
 
 from sqlalchemy import BigInteger, Column, Index, String, Table, select, update
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.databases.common import apply_as_user
 from app.db import Base
 from app.files.access import require_readable_files
 from app.members.common import space_admins
 from app.members.team_invite import add_to_team
 from app.notifications.notify import notifications_by_activity, push_notification, update_notification
-from app.records.permissions import Lookup, _team_access_type, team_membership, is_space_admin, is_space_member
+from app.records.permissions import (
+    Lookup, _team_access_type, effective_role, is_space_admin, is_space_member, role_at_least, team_membership,
+)
 from app.records.serverwrite import ServerWrite
 from app.records.store import new_id, now_ms
 from app.rpc.errors import NotFoundError, PermissionDenied, UnauthorizedError, ValidationError
 from app.rpc.registry import RpcContext, rpc
+from app.sharing.menu import PAGE_NOT_FOUND, PAGE_ROLES, block_ancestors, title_of
+from app.sharing.policy import GUESTS_OFF_MESSAGE, guests_disabled, new_guest_ids, team_of_block
 
 access_requests = Table(
     "access_requests",
@@ -44,6 +52,8 @@ access_requests = Table(
 MAX_MESSAGE = 1000
 MAX_APPROVERS = 20
 TEAM_NOT_FOUND = "팀스페이스를 찾을 수 없습니다."
+PAGE_KINDS = ("page_access", "page_edit")
+_PAGE_ID = re.compile(r"[\w-]{1,64}", re.ASCII)  # 원본 JS 정규식의 \w는 ASCII만
 
 
 def _uid(ctx: RpcContext) -> str:
@@ -138,6 +148,157 @@ async def request_join_team(ctx: RpcContext, body: dict[str, Any]) -> dict[str, 
     return {"requested": True, "requestId": req["id"]}
 
 
+# ---------------------------------------------------------------- 페이지
+async def page_approvers(lookup: Lookup, page: dict, requester_id: str) -> list[str]:
+    """원본 pageApprovers: 페이지·조상의 editor 공유자, 팀 직속이면 팀 소유자, 만든 사람 중 계정이 있고 지금 그 페이지
+    editor이고 요청자가 아닌 사람. 없으면 공간 소유자·멤버 관리자 중 같은 조건."""
+    chain = [page, *await block_ancestors(lookup, page)]
+    out: dict[str, None] = {}
+    for b in chain:
+        for p in b.get("permissions") or []:
+            if isinstance(p, dict) and p.get("type") == "user_permission" and p.get("user_id") and p.get("role") == "editor":
+                out[p["user_id"]] = None
+    root = chain[-1]
+    if root.get("parent_table") == "team":
+        for m in (await lookup.team(root.get("parent_id")) or {}).get("membership") or []:
+            if isinstance(m, dict) and m.get("role") == "owner" and m.get("user_id"):
+                out[m["user_id"]] = None
+    if page.get("created_by_id"):
+        out[page["created_by_id"]] = None
+
+    async def ok(u: Any) -> bool:
+        return (isinstance(u, str) and u != requester_id and bool(await lookup.get("lit_user", u))
+                and await effective_role(lookup, page["id"], u) == "editor")
+
+    found = [u for u in out if await ok(u)]
+    if not found:
+        found = [u for u in dict.fromkeys(space_admins(await lookup.space(page.get("space_id")) or {})) if await ok(u)]
+    return found[:MAX_APPROVERS]
+
+
+def _requests_allowed(space: dict | None) -> bool:
+    """원본 policyProblem('access_request'): 워크스페이스 밖 사람의 페이지 접근 요청을 받는가."""
+    settings = (space or {}).get("settings")
+    return not (isinstance(settings, dict) and settings.get("allow_access_requests") is False)
+
+
+async def page_access_state(lookup: Lookup, uid: str | None, page_id: str) -> dict:
+    """원본 pageAccessState: 접근 없음 화면·읽기 전용 안내·공유 메뉴가 보는 상태."""
+    page = await lookup.block(page_id)
+    if not page:
+        return {"state": "missing"}
+    role = await effective_role(lookup, page["id"], uid)
+    space = await lookup.space(page.get("space_id"))
+    member = bool(uid) and is_space_member(space, uid)
+    in_trash = page.get("alive") is False
+    if role != "none":
+        can_ask = bool(uid) and not in_trash and role in ("reader", "comment_only", "content_only_editor")
+        return {
+            "state": "ok", "role": role, "inTrash": in_trash,
+            "canRequestEdit": can_ask and bool(await page_approvers(lookup, page, uid)),
+            "editRequested": bool(uid) and bool(await pending_request(lookup.db, "page_edit", page["id"], uid)),
+        }
+    allowed = member or _requests_allowed(space)
+    return {
+        "state": "no_access", "inTrash": in_trash, "loggedIn": bool(uid), "isMember": member,
+        # 워크스페이스 이름은 멤버에게만(밖 사람은 페이지가 어디 있는지 알 수 없다)
+        "workspaceName": (space or {}).get("name") if member else None,
+        "canRequest": bool(uid) and not in_trash and allowed and bool(await page_approvers(lookup, page, uid)),
+        "requestsDisabled": bool(uid) and not allowed,
+        "requested": bool(uid) and bool(await pending_request(lookup.db, "page_access", page["id"], uid)),
+    }
+
+
+@rpc("getPageAccessState")
+async def get_page_access_state(ctx: RpcContext, body: dict[str, Any]) -> dict[str, Any]:
+    page_id = str(body.get("pageId") or "")
+    if not _PAGE_ID.fullmatch(page_id):
+        return {"state": "missing"}
+    return await page_access_state(Lookup(ctx.db), ctx.user_id, page_id)
+
+
+@rpc("requestPageAccess")
+async def request_page_access(ctx: RpcContext, body: dict[str, Any]) -> dict[str, Any]:
+    """접근 요청(접근 없음) 또는 편집 요청(보기·댓글 권한)."""
+    uid = _uid(ctx)
+    async with ServerWrite(ctx.db) as w:
+        lookup = Lookup(w.db)
+        page = await lookup.block(str(body.get("pageId") or ""))
+        if not page or page.get("alive") is False:
+            raise NotFoundError(PAGE_NOT_FOUND)
+        role = await effective_role(lookup, page["id"], uid)
+        if role == "none":
+            kind = "page_access"
+        elif body.get("kind") in ("edit", "page_edit") and not role_at_least(role, "read_and_write"):
+            kind = "page_edit"
+        else:
+            raise ValidationError("이미 이 페이지에 접근할 수 있습니다.")
+        space = await lookup.space(page.get("space_id"))
+        member = is_space_member(space, uid)
+        if kind == "page_access" and not member and not _requests_allowed(space):
+            raise PermissionDenied("워크스페이스 밖 사람은 지금 페이지 접근을 요청할 수 없습니다.")
+        existing = await pending_request(w.db, kind, page["id"], uid)
+        if existing:
+            return {"requested": True, "requestId": existing["id"], "already": True}
+        approvers = await page_approvers(lookup, page, uid)
+        if not approvers:
+            raise PermissionDenied("지금은 이 요청을 승인할 사람이 없습니다.")
+        message = str(body.get("message") or "").strip()[:MAX_MESSAGE]
+        # 메시지는 서버 쓰기로 알림 레코드에 들어가 참조 기록을 검사하지 않는다: 읽을 수 없는 파일 주소는 먼저 거절
+        await require_readable_files(lookup, message, uid)
+        req = await create_request(w.db, kind=kind, target_id=page["id"], space_id=page.get("space_id"),
+                                   requester_id=uid, message=message,
+                                   role="read_and_write" if kind == "page_edit" else "reader")
+        title = await title_of(lookup, page)
+        for a in approvers:
+            await push_notification(
+                w, user_id=a, space_id=page.get("space_id"), type="access_requested", navigable_block_id=page["id"],
+                actor_id=uid,
+                activity={"page_id": page["id"], "request_id": req["id"], "kind": kind, "message": message or None,
+                          "external": not member, "status": "pending", "requested_role": req["role"], "title": title},
+            )
+    return {"requested": True, "requestId": req["id"]}
+
+
+async def resolve_page(ctx: RpcContext, req: dict, uid: str, approve: bool, role_in: Any) -> dict:
+    """원본 resolvePage: 전체 권한이 있는 사람만. 승인은 요청자 user_permission을 승인한 사람으로 바꿔 쓴다."""
+    lookup = Lookup(ctx.db)
+    page = await lookup.block(req["target_id"])
+    if not page:
+        raise NotFoundError(PAGE_NOT_FOUND)
+    if await effective_role(lookup, page["id"], uid) != "editor":
+        raise PermissionDenied("전체 권한이 있는 사람만 이 요청에 답할 수 있습니다.")
+    if not approve:
+        async with ServerWrite(ctx.db) as w:
+            await set_status(w.db, req["id"], "denied", uid, None)
+            await mark_resolved(w, req, "denied", uid, None)
+        return {"status": "denied", "role": None}
+    role = role_in if role_in in PAGE_ROLES else "read_and_write" if req["kind"] == "page_edit" else "reader"
+    requester = req["requester_id"]
+    if await effective_role(lookup, page["id"], requester) != role:
+        perms = [p for p in page.get("permissions") or []
+                 if not (isinstance(p, dict) and p.get("type") == "user_permission" and p.get("user_id") == requester)]
+        perms.append({"type": "user_permission", "role": role, "user_id": requester, "added_timestamp": now_ms()})
+        space = await lookup.space(page.get("space_id"))
+        # guard도 같은 정책으로 거절하지만 정해진 문구로 바뀌므로, 화면에 이유를 보이려고 쓰기 전에 먼저 본다
+        if new_guest_ids(space, page.get("permissions"), perms) and guests_disabled(
+                space, await team_of_block(lookup.get, page["id"]), uid):
+            raise PermissionDenied(GUESTS_OFF_MESSAGE)
+        await apply_as_user(ctx, uid, page.get("space_id"), [{
+            "pointer": {"table": "block", "id": page["id"], "spaceId": page.get("space_id")},
+            "path": ["permissions"], "command": "set", "args": perms,
+        }])
+    async with ServerWrite(ctx.db) as w:
+        await set_status(w.db, req["id"], "approved", uid, role)
+        await mark_resolved(w, req, "approved", uid, role)
+        await push_notification(
+            w, user_id=requester, space_id=page.get("space_id"), type="access_granted",
+            navigable_block_id=page["id"], actor_id=uid,
+            activity={"page_id": page["id"], "role": role, "kind": req["kind"], "request_id_resolved": req["id"]},
+        )
+    return {"status": "approved", "role": role}
+
+
 @rpc("getMyAccessRequests")
 async def get_my_access_requests(ctx: RpcContext, body: dict[str, Any]) -> dict[str, Any]:
     uid = _uid(ctx)
@@ -153,6 +314,15 @@ async def get_my_access_requests(ctx: RpcContext, body: dict[str, Any]) -> dict[
 @rpc("decideAccessRequest")
 async def decide_access_request(ctx: RpcContext, body: dict[str, Any]) -> dict[str, Any]:
     uid = _uid(ctx)
+    req = await get_request(ctx.db, str(body.get("requestId") or ""))
+    if req and req["kind"] in PAGE_KINDS:
+        # 권한 쓰기(apply_as_user)가 따로 잠그고 커밋하므로 페이지 요청은 ServerWrite 하나로 감싸지 않는다
+        approve, role_in = bool(body.get("approve")), body.get("role")
+        # 이미 승인한 요청도 전체 권한이 있는 사람이 다른 역할로 바꿀 수 있다("Change")
+        change = req["status"] == "approved" and approve and bool(role_in) and role_in != req["role"]
+        if req["status"] == "pending" or change:
+            return {**await resolve_page(ctx, req, uid, approve, role_in), "requestId": req["id"]}
+        return {"status": req["status"], "role": req["role"], "requestId": req["id"], "already": True}
     async with ServerWrite(ctx.db) as w:
         req = await get_request(w.db, str(body.get("requestId") or ""))
         if not req:
