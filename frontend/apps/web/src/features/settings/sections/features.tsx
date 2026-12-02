@@ -591,29 +591,19 @@ function AddMcpClientBody({ close, onAdd }: { close: () => void; onAdd: (c: McpC
 // ---------------------------------------------------------------------------------------------- Verified pages
 
 export function VerifiedPagesSection() {
-  const { space, plan, owner } = useSpaceAccess();
+  const { space } = useSpaceAccess();
   if (!space) return null;
-  const business = planAtLeast(plan, 'business');
+  // 요금제 구분이 없어 모든 워크스페이스가 검증된 페이지 목록을 본다(원본은 business 이상)
   const emptyState = (
       <div className="nc-set-verified-empty">
         <Icon name="badgeCheck" size={36} style={{ color: 'var(--lp-icon-tertiary)' }} />
         <div className="ttl">{t('lp.settings.verify_every_page', 'Verify every page')}</div>
-        {business ? (
-          <div className="sub">{t('lp.settings.no_verified_pages_yet_open_a', 'No verified pages yet. Open a page’s ••• menu and choose Verify to mark it as up to date.')}</div>
-        ) : (
-          <>
-            <div className="sub">{t('lp.settings.verify_any_page_by_upgrading_to', 'Verify any page by upgrading to the Business plan')}</div>
-            <Button className="big" icon="arrowInCircleUpAnimated" onClick={() => (owner ? useUI.getState().set({ settingsSection: 'plans' }) : void requestUpgrade(space.id, 'business'))}>
-              {owner ? t('lp.settings.upgrade', 'Upgrade') : t('lp.settings.request', 'Request')}
-            </Button>
-          </>
-        )}
+        <div className="sub">{t('lp.settings.no_verified_pages_yet_open_a', 'No verified pages yet. Open a page’s ••• menu and choose Verify to mark it as up to date.')}</div>
       </div>
   );
   return (
     <SectionPage title={t('lp.settings.verified_pages', 'Verified pages')} subtitle={t('lp.settings.oversee_verified_pages_in_this_workspace', 'Oversee verified pages in this workspace')}>
-      {/* the list of verified pages on Business and above; other plans see the empty / upgrade state */}
-      {business ? <VerifiedPagesTable spaceId={space.id} onOpen={(id) => { closeSettings(); openPage(id); }} empty={emptyState} /> : emptyState}
+      <VerifiedPagesTable spaceId={space.id} onOpen={(id) => { closeSettings(); openPage(id); }} empty={emptyState} />
     </SectionPage>
   );
 }

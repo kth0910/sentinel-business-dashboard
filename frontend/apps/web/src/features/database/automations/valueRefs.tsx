@@ -47,8 +47,13 @@ export function sourceSchema(c: EditorCtx): Record<string, PropertySchema> {
 
 function userName(id: string): string {
   const u = records.get<UserRecord>('lit_user', id);
-  return u?.name || u?.email || 'Unknown';
+  return u?.name || u?.email || '알 수 없음';
 }
+
+const RELATIVE_UNITS: Record<string, string> = { hour: '시간', day: '일', week: '주', month: '개월', year: '년' };
+
+/** "From this workflow" / "From this button" section title. */
+const fromThisLabel = (c: EditorCtx) => (c.surface === 'automation' ? '이 워크플로에서' : '이 버튼에서');
 
 export function stepNumber(c: EditorCtx, stepId: string): number {
   return c.steps.findIndex((s) => s.id === stepId) + 1;
@@ -60,31 +65,31 @@ export function refLabel(ref: ValueRef, c: EditorCtx): { label: string; icon?: s
     case 'text': return { label: ref.text };
     case 'option': return { label: ref.name };
     case 'user': return { label: userName(ref.id), icon: 'person' };
-    case 'page': return { label: pageTitle(records.get<BlockRecord>('block', ref.id)) || 'Untitled', icon: 'page' };
+    case 'page': return { label: pageTitle(records.get<BlockRecord>('block', ref.id)) || '제목 없음', icon: 'page' };
     case 'date': return { label: formatDateValue(ref.date), icon: 'date' };
-    case 'checkbox': return { label: ref.checked ? 'Checked' : 'Unchecked', icon: 'checkboxChecked' };
+    case 'checkbox': return { label: ref.checked ? '체크됨' : '체크 표시 안 됨', icon: 'checkboxChecked' };
     case 'context': return { label: contextLabel(ref.key, ctxSurface(c)), icon: ref.key === 'page' ? 'page' : ref.key === 'actor' || ref.key === 'page_creator' ? 'person' : 'clock' };
     case 'relative_date': {
       const n = Math.abs(ref.amount);
-      const unit = `${ref.unit}${n === 1 ? '' : 's'}`;
-      if (ref.amount === 0) return { label: 'Today', icon: 'date' };
-      return { label: ref.amount > 0 ? `${n} ${unit} from today` : `${n} ${unit} ago`, icon: 'date' };
+      const unit = RELATIVE_UNITS[ref.unit] ?? ref.unit;
+      if (ref.amount === 0) return { label: '오늘', icon: 'date' };
+      return { label: ref.amount > 0 ? `오늘부터 ${n}${unit} 후` : `${n}${unit} 전`, icon: 'date' };
     }
     case 'property': {
       const p = sourceSchema(c)[ref.property];
-      return { label: `${contextLabel('page', ctxSurface(c))}’s ${p?.name ?? 'deleted property'}`, icon: 'page' };
+      return { label: `${contextLabel('page', ctxSurface(c))}의 ${p?.name ?? '삭제된 속성'}`, icon: 'page' };
     }
     case 'step': {
       const s = c.steps.find((x) => x.id === ref.step);
       const n = stepNumber(c, ref.step);
-      return { label: s?.type === 'edit_pages' ? `Entries from step ${n}` : `Entry created in step ${n}`, icon: 'page' };
+      return { label: s?.type === 'edit_pages' ? `${n}단계의 항목` : `${n}단계에서 만든 항목`, icon: 'page' };
     }
     case 'variable': {
       const s = c.steps.find((x) => x.id === ref.step);
       const v = s?.type === 'define_variables' ? s.variables.find((x) => x.id === ref.variable) : undefined;
-      return { label: v?.name || 'Variable', icon: 'formula' };
+      return { label: v?.name || '변수', icon: 'formula' };
     }
-    case 'formula': return { label: ref.name || 'My value' };
+    case 'formula': return { label: ref.name || '내 값' };
   }
 }
 
@@ -153,30 +158,30 @@ function MentionMenu({ c, onPick, close, kinds }: { c: EditorCtx; onPick: Mentio
     </div>
   );
   if (want('context')) {
-    section('From this workflow'.replace('automation', c.surface === 'automation' ? 'automation' : 'button'), [
+    section(fromThisLabel(c), [
       ...contextKeys(c).filter((k) => match(contextLabel(k, ctxSurface(c)))).map((k) => opt(`c-${k}`, <Icon name={refLabel({ type: 'context', key: k }, c).icon ?? 'page'} size={18} />, contextLabel(k, ctxSurface(c)), { type: 'context', key: k })),
       ...(want('steps') ? [...out.pages, ...out.variables].filter((r) => match(refLabel(r, c).label)).map((r, i) => opt(`o-${i}`, <Icon name={refLabel(r, c).icon ?? 'page'} size={18} />, refLabel(r, c).label, r)) : []),
     ]);
   }
   if (want('properties') && c.collectionId) {
-    section(`${contextLabel('page', ctxSurface(c))} properties`, props.filter(([, p]) => match(p.name)).slice(0, 30).map(([id, p]) => opt(`p-${id}`, <PropertyIcon prop={p} size={16} />, p.name, { type: 'property', property: id })));
+    section(`${contextLabel('page', ctxSurface(c))} 속성`, props.filter(([, p]) => match(p.name)).slice(0, 30).map(([id, p]) => opt(`p-${id}`, <PropertyIcon prop={p} size={16} />, p.name, { type: 'property', property: id })));
   }
-  if (want('people')) section('People', workspaceMembers().filter((u) => match(`${u.name ?? ''} ${u.email ?? ''}`)).slice(0, 8).map((u) => opt(`u-${u.id}`, <UserAvatar userId={u.id} size={20} />, u.name || u.email, { type: 'user', id: u.id })));
-  if (want('pages')) section('Pages', pages.map((id) => opt(`g-${id}`, <PageIcon block={records.get<BlockRecord>('block', id)} size={18} />, pageTitle(records.get<BlockRecord>('block', id)) || 'Untitled', { type: 'page', id })));
+  if (want('people')) section('사람', workspaceMembers().filter((u) => match(`${u.name ?? ''} ${u.email ?? ''}`)).slice(0, 8).map((u) => opt(`u-${u.id}`, <UserAvatar userId={u.id} size={20} />, u.name || u.email, { type: 'user', id: u.id })));
+  if (want('pages')) section('페이지', pages.map((id) => opt(`g-${id}`, <PageIcon block={records.get<BlockRecord>('block', id)} size={18} />, pageTitle(records.get<BlockRecord>('block', id)) || '제목 없음', { type: 'page', id })));
   if (want('dates')) {
     const today = new Date();
     const iso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-    section('Date', [
-      ...(match('today') ? [opt('d-today', <Icon name="clock" size={18} />, 'Today', { type: 'date', date: { type: 'date', start_date: iso(today), date_format: 'relative' } }, 'fixed date')] : []),
-      ...(match('tomorrow') ? [opt('d-tom', <Icon name="clock" size={18} />, 'Tomorrow', { type: 'date', date: { type: 'date', start_date: iso(new Date(today.getTime() + 864e5)), date_format: 'relative' } }, 'fixed date')] : []),
+    section('날짜', [
+      ...(match('오늘') || match('today') ? [opt('d-today', <Icon name="clock" size={18} />, '오늘', { type: 'date', date: { type: 'date', start_date: iso(today), date_format: 'relative' } }, '고정 날짜')] : []),
+      ...(match('내일') || match('tomorrow') ? [opt('d-tom', <Icon name="clock" size={18} />, '내일', { type: 'date', date: { type: 'date', start_date: iso(new Date(today.getTime() + 864e5)), date_format: 'relative' } }, '고정 날짜')] : []),
     ]);
   }
   return (
     <PopoverSurface width={300} className="nc-auto-pop" maxHeight="50vh">
       <div className="nc-auto-pop-search" style={{ paddingTop: 8 }} data-menu-keys="ignore">
-        <div className="nc-input focused"><input autoFocus placeholder="Type to find…" value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => { if (e.key === 'Escape') { e.preventDefault(); close(); } }} /></div>
+        <div className="nc-input focused"><input autoFocus placeholder="검색어 입력…" value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => { if (e.key === 'Escape') { e.preventDefault(); close(); } }} /></div>
       </div>
-      <div className="nc-auto-pop-list">{rows.length ? rows : <div className="nc-auto-pop-section">No results</div>}</div>
+      <div className="nc-auto-pop-list">{rows.length ? rows : <div className="nc-auto-pop-section">결과 없음</div>}</div>
     </PopoverSurface>
   );
 }
@@ -296,7 +301,7 @@ export function RefsField({ value, onChange, c, placeholder, multiline, ariaLabe
   };
   const formula = (e: React.MouseEvent) => {
     const rg = caretRange();
-    openAutomationFormula(e.currentTarget as HTMLElement, { c, initial: '', onSave: (src) => { if (src.trim()) insertRef({ type: 'formula', formula: src, name: 'My value' }, rg); } });
+    openAutomationFormula(e.currentTarget as HTMLElement, { c, initial: '', onSave: (src) => { if (src.trim()) insertRef({ type: 'formula', formula: src, name: '내 값' }, rg); } });
   };
   return (
     <div className="nc-auto-input nc-auto-refs" data-menu-keys="ignore">
@@ -333,8 +338,8 @@ export function RefsField({ value, onChange, c, placeholder, multiline, ariaLabe
         }}
       />
       <div className="nc-auto-refs-tools">
-        <span role="button" className="nc-auto-refs-tool" aria-label="Mention" data-tooltip="Mention a value" onMouseDown={(e) => e.preventDefault()} onClick={() => openAt(false)}>@</span>
-        <span role="button" className="nc-auto-refs-tool" aria-label="Custom formula" data-tooltip="Custom formula" onMouseDown={(e) => e.preventDefault()} onClick={formula}>∑</span>
+        <span role="button" className="nc-auto-refs-tool" aria-label="언급" data-tooltip="값 언급" onMouseDown={(e) => e.preventDefault()} onClick={() => openAt(false)}>@</span>
+        <span role="button" className="nc-auto-refs-tool" aria-label="사용자 지정 수식" data-tooltip="사용자 지정 수식" onMouseDown={(e) => e.preventDefault()} onClick={formula}>∑</span>
       </div>
     </div>
   );
@@ -342,7 +347,7 @@ export function RefsField({ value, onChange, c, placeholder, multiline, ariaLabe
 
 // ------------------------------------------------------------------ property edits
 
-export const OP_LABELS: Record<EditOp, string> = { set: 'Replace with', add: 'Add', remove: 'Remove', toggle: 'Toggle', clear: 'Clear' };
+export const OP_LABELS: Record<EditOp, string> = { set: '다음으로 바꾸기', add: '추가', remove: '제거', toggle: '전환', clear: '지우기' };
 const LIST_TYPES = new Set(['multi_select', 'person', 'relation']);
 
 export function opsFor(prop: PropertySchema | undefined): EditOp[] {
@@ -354,15 +359,15 @@ export function opsFor(prop: PropertySchema | undefined): EditOp[] {
 
 /** Sentence for one edit: "Set Status to Done", "Add Bug to Tags", or "Clear Due". */
 export function editSentence(prop: PropertySchema | undefined, e: PropertyEdit, c: EditorCtx): { before: string; values: ValueRef[]; after: string } {
-  const name = prop?.name ?? 'a deleted property';
-  if (e.op === 'clear') return { before: `Clear ${name}`, values: [], after: '' };
-  if (e.op === 'toggle' && prop?.type === 'checkbox') return { before: `Toggle ${name}`, values: [], after: '' };
-  if (e.op === 'add') return { before: 'Add', values: e.values, after: `to ${name}` };
-  if (e.op === 'remove') return { before: 'Remove', values: e.values, after: `from ${name}` };
-  if (e.op === 'toggle') return { before: 'Toggle', values: e.values, after: `in ${name}` };
-  if (prop && LIST_TYPES.has(prop.type)) return { before: `Replace ${name} with`, values: e.values, after: '' };
+  const name = prop?.name ?? '삭제된 속성';
+  if (e.op === 'clear') return { before: `${name} 지우기`, values: [], after: '' };
+  if (e.op === 'toggle' && prop?.type === 'checkbox') return { before: `${name} 전환`, values: [], after: '' };
+  if (e.op === 'add') return { before: `${name}에`, values: e.values, after: '추가' };
+  if (e.op === 'remove') return { before: `${name}에서`, values: e.values, after: '제거' };
+  if (e.op === 'toggle') return { before: `${name}에서`, values: e.values, after: '전환' };
+  if (prop && LIST_TYPES.has(prop.type)) return { before: `${name}을(를)`, values: e.values, after: '(으)로 바꾸기' };
   void c;
-  return { before: `Set ${name} to`, values: e.values, after: '' };
+  return { before: `${name}을(를)`, values: e.values, after: '(으)로 설정' };
 }
 
 function sameRef(a: ValueRef, b: ValueRef) {
@@ -410,33 +415,33 @@ function ValuePicker({ c, prop, collectionId, edit, onChange, close }: { c: Edit
   };
   const t = prop.type;
   if (t === 'select' || t === 'multi_select' || t === 'status') {
-    sec('Options', (prop.options ?? []).map((o) => opt(o.id, t === 'status' ? <StatusPill option={o} /> : <OptionPill option={o} />, '', { type: 'option', name: o.value }, o.value)));
+    sec('옵션', (prop.options ?? []).map((o) => opt(o.id, t === 'status' ? <StatusPill option={o} /> : <OptionPill option={o} />, '', { type: 'option', name: o.value }, o.value)));
   } else if (t === 'person') {
-    sec('From this workflow', [opt('actor', <Icon name="person" size={18} />, contextLabel('actor', ctxSurface(c)), { type: 'context', key: 'actor' }), ...(c.surface === 'automation' ? [opt('creator', <Icon name="person" size={18} />, 'Page creator', { type: 'context', key: 'page_creator' })] : [])]);
-    sec('People', workspaceMembers().map((u) => opt(u.id, <UserAvatar userId={u.id} size={20} />, u.name || u.email, { type: 'user', id: u.id }, `${u.name} ${u.email}`)));
+    sec(fromThisLabel(c), [opt('actor', <Icon name="person" size={18} />, contextLabel('actor', ctxSurface(c)), { type: 'context', key: 'actor' }), ...(c.surface === 'automation' ? [opt('creator', <Icon name="person" size={18} />, '페이지 생성자', { type: 'context', key: 'page_creator' })] : [])]);
+    sec('사람', workspaceMembers().map((u) => opt(u.id, <UserAvatar userId={u.id} size={20} />, u.name || u.email, { type: 'user', id: u.id }, `${u.name} ${u.email}`)));
   } else if (t === 'relation') {
     const sameDb = prop.collection_id === c.collectionId;
-    sec('From this workflow', [
+    sec(fromThisLabel(c), [
       ...(sameDb ? [opt('page', <Icon name="page" size={18} />, contextLabel('page', ctxSurface(c)), { type: 'context', key: 'page' })] : []),
       ...out.pages.map((r, i) => opt(`st${i}`, <Icon name="page" size={18} />, refLabel(r, c).label, r)),
     ]);
-    sec('Pages', pages.slice(0, 50).map((p) => opt(p.id, <PageIcon block={p} size={18} />, toPlainText(p.properties?.title) || 'Untitled', { type: 'page', id: p.id })));
+    sec('페이지', pages.slice(0, 50).map((p) => opt(p.id, <PageIcon block={p} size={18} />, toPlainText(p.properties?.title) || '제목 없음', { type: 'page', id: p.id })));
   } else if (t === 'checkbox') {
-    sec('Value', [
-      opt('on', <Icon name="checkboxChecked" size={18} />, 'Checked', { type: 'checkbox', checked: true }),
-      opt('off', <Icon name="checkbox" size={18} />, 'Unchecked', { type: 'checkbox', checked: false }),
+    sec('값', [
+      opt('on', <Icon name="checkboxChecked" size={18} />, '체크됨', { type: 'checkbox', checked: true }),
+      opt('off', <Icon name="checkbox" size={18} />, '체크 표시 안 됨', { type: 'checkbox', checked: false }),
     ]);
   } else if (t === 'date') {
-    sec('From this workflow', [
+    sec(fromThisLabel(c), [
       opt('today', <Icon name="date" size={18} />, contextLabel('today', ctxSurface(c)), { type: 'context', key: 'today' }),
       opt('now', <Icon name="clock" size={18} />, contextLabel('now', ctxSurface(c)), { type: 'context', key: 'now' }),
     ]);
-    sec('Relative', [
-      opt('tomorrow', <Icon name="date" size={18} />, 'Tomorrow', { type: 'relative_date', amount: 1, unit: 'day' }),
-      opt('yesterday', <Icon name="date" size={18} />, 'Yesterday', { type: 'relative_date', amount: -1, unit: 'day' }),
-      opt('week', <Icon name="date" size={18} />, 'One week from today', { type: 'relative_date', amount: 1, unit: 'week' }),
-      opt('weekago', <Icon name="date" size={18} />, 'A week ago', { type: 'relative_date', amount: -1, unit: 'week' }),
-      opt('month', <Icon name="date" size={18} />, 'One month from today', { type: 'relative_date', amount: 1, unit: 'month' }),
+    sec('상대 날짜', [
+      opt('tomorrow', <Icon name="date" size={18} />, '내일', { type: 'relative_date', amount: 1, unit: 'day' }),
+      opt('yesterday', <Icon name="date" size={18} />, '어제', { type: 'relative_date', amount: -1, unit: 'day' }),
+      opt('week', <Icon name="date" size={18} />, '오늘부터 1주 후', { type: 'relative_date', amount: 1, unit: 'week' }),
+      opt('weekago', <Icon name="date" size={18} />, '1주 전', { type: 'relative_date', amount: -1, unit: 'week' }),
+      opt('month', <Icon name="date" size={18} />, '오늘부터 1개월 후', { type: 'relative_date', amount: 1, unit: 'month' }),
     ]);
   }
   const fixedDate = e.values.find((r) => r.type === 'date') as Extract<ValueRef, { type: 'date' }> | undefined;
@@ -444,12 +449,12 @@ function ValuePicker({ c, prop, collectionId, edit, onChange, close }: { c: Edit
   const ops = opsFor(prop);
   return (
     <PopoverSurface width={300} className="nc-auto-pop" maxHeight="60vh">
-      <div className="nc-auto-pop-head"><PropertyIcon prop={prop} size={14} />{e.op === 'set' && !multi ? `Set ${prop.name} to` : `Edit ${prop.name}`}</div>
+      <div className="nc-auto-pop-head"><PropertyIcon prop={prop} size={14} />{e.op === 'set' && !multi ? `${prop.name} 설정` : `${prop.name} 편집`}</div>
       {ops.length > 1 && (
         <div className="nc-auto-pop-tabs" role="tablist">
           {ops.map((op) => (
             <span key={op} role="tab" aria-selected={e.op === op} className={`nc-auto-pop-tab ${e.op === op ? 'on' : ''}`} onClick={() => update({ ...e, op, values: op === 'clear' || (op === 'toggle' && t === 'checkbox') ? [] : e.values })}>
-              {op === 'set' && !multi ? 'Set to' : OP_LABELS[op]}
+              {op === 'set' && !multi ? '설정' : OP_LABELS[op]}
             </span>
           ))}
         </div>
@@ -458,31 +463,31 @@ function ValuePicker({ c, prop, collectionId, edit, onChange, close }: { c: Edit
         <>
           {typed ? (
             <div style={{ padding: '0 8px 8px' }}>
-              <RefsField c={c} value={e.values} onChange={(v) => update({ ...e, op: 'set', values: v })} placeholder={t === 'number' ? 'Number or ∑ formula' : 'Type a value, @ to mention'} ariaLabel={`${prop.name} value`} multiline={t === 'text'} />
+              <RefsField c={c} value={e.values} onChange={(v) => update({ ...e, op: 'set', values: v })} placeholder={t === 'number' ? '숫자 또는 ∑ 수식' : '값 입력, @로 언급'} ariaLabel={`${prop.name} 값`} multiline={t === 'text'} />
             </div>
           ) : (
             <>
               {['select', 'multi_select', 'status', 'person', 'relation'].includes(t) && (
-                <div className="nc-auto-pop-search" data-menu-keys="ignore"><div className="nc-input focused"><input autoFocus placeholder="Search…" value={q} onChange={(ev) => setQ(ev.target.value)} /></div></div>
+                <div className="nc-auto-pop-search" data-menu-keys="ignore"><div className="nc-input focused"><input autoFocus placeholder="검색…" value={q} onChange={(ev) => setQ(ev.target.value)} /></div></div>
               )}
               <div className="nc-auto-pop-list">{rows}</div>
               {t === 'date' && (
                 <div style={{ padding: '0 4px 4px' }} data-menu-keys="ignore">
-                  <div className="nc-auto-pop-section">Specific date</div>
+                  <div className="nc-auto-pop-section">특정 날짜</div>
                   <DatePicker simple value={fixedDate?.date ?? null} onChange={(d: DateValue | null) => update({ ...e, op: 'set', values: d ? [{ type: 'date', date: d }] : [] })} />
                 </div>
               )}
             </>
           )}
           <div className="nc-auto-pop-foot" style={{ justifyContent: 'space-between' }}>
-            <span role="button" className="nc-auto-link" onClick={(ev) => openAutomationFormula(ev.currentTarget as HTMLElement, { c, initial: (e.values.find((v) => v.type === 'formula') as any)?.formula ?? '', onSave: (src) => { if (src.trim()) update({ ...e, op: e.op === 'clear' ? 'set' : e.op, values: [{ type: 'formula', formula: src, name: 'My value' }] }); } })}>
-              <span style={{ fontWeight: 600 }}>∑</span> Custom formula
+            <span role="button" className="nc-auto-link" onClick={(ev) => openAutomationFormula(ev.currentTarget as HTMLElement, { c, initial: (e.values.find((v) => v.type === 'formula') as any)?.formula ?? '', onSave: (src) => { if (src.trim()) update({ ...e, op: e.op === 'clear' ? 'set' : e.op, values: [{ type: 'formula', formula: src, name: '내 값' }] }); } })}>
+              <span style={{ fontWeight: 600 }}>∑</span> 사용자 지정 수식
             </span>
-            <span role="button" className="nc-btn primary" onClick={close}>Done</span>
+            <span role="button" className="nc-btn primary" onClick={close}>완료</span>
           </div>
         </>
       )}
-      {(e.op === 'clear' || (e.op === 'toggle' && t === 'checkbox')) && <div className="nc-auto-pop-foot"><span role="button" className="nc-btn primary" onClick={close}>Done</span></div>}
+      {(e.op === 'clear' || (e.op === 'toggle' && t === 'checkbox')) && <div className="nc-auto-pop-foot"><span role="button" className="nc-btn primary" onClick={close}>완료</span></div>}
       {void collectionId}
     </PopoverSurface>
   );
@@ -494,7 +499,7 @@ export function openValuePicker(anchor: HTMLElement, opts: { c: EditorCtx; prop:
 
 /** Chips showing the values of an edit. */
 export function ValueChips({ values, c, prop }: { values: ValueRef[]; c: EditorCtx; prop?: PropertySchema }) {
-  if (!values.length) return <span className="nc-auto-pill placeholder"><span>Empty</span></span>;
+  if (!values.length) return <span className="nc-auto-pill placeholder"><span>비어 있음</span></span>;
   return (
     <>
       {values.map((r, i) => {

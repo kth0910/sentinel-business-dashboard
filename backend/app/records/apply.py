@@ -25,6 +25,7 @@ from app.files.refs import note_refs
 from app.history.record import note_history
 from app.records.guard import TxGuard, bad_string, record_shape_problem, strip_server_owned, validate_op
 from app.records.ops import apply_operation
+from app.records.pages import PAGE_TYPES
 from app.records.permissions import Lookup
 from app.records.teamsync import team_sidebar_changes
 from app.records.store import applied_tx, get_record, now_ms, put_record
@@ -93,6 +94,21 @@ def _validate(transactions: Any) -> None:
 
 async def _tx_seen(db: AsyncSession, tx_id: str) -> bool:
     return (await db.execute(select(applied_tx.c.id).where(applied_tx.c.id == tx_id))).first() is not None
+
+
+def _stamp_trash_time(prev: dict, rec: dict, now: int) -> None:
+    """휴지통에 들어간 시각(`deleted_time`)은 서버가 정한다: 휴지통 자동 비우기(app.history.trash_retention)가 이 값으로
+    30일을 센다. 페이지가 휴지통에 들어가는 순간(이전 값이 휴지통에 든 페이지가 아님: 살아 있었거나, 휴지통에 든 다른
+    종류 블록이 페이지로 바뀜) 서버 시각으로 덮어쓰고, 이미 휴지통에 있던 페이지는 이전 값을 지킨다(화면이 보낸 옛 시각으로
+    자동 영구 삭제를 앞당기지 못하게)."""
+    if rec.get("alive") is not False or rec.get("type") not in PAGE_TYPES:
+        return
+    if prev.get("alive") is not False or prev.get("type") not in PAGE_TYPES:
+        rec["deleted_time"] = now
+    elif "deleted_time" in prev:
+        rec["deleted_time"] = prev["deleted_time"]
+    else:
+        rec.pop("deleted_time", None)
 
 
 async def _apply_locked(db: AsyncSession, user_id: str, transactions: list[dict]) -> tuple[list[Change], list[Change]]:
@@ -183,6 +199,8 @@ async def _apply_locked(db: AsyncSession, user_id: str, transactions: list[dict]
         await db.execute(delete(applied_tx).where(applied_tx.c.at < now - APPLIED_TX_TTL_MS))
     for key, ch in changed.items():
         prev = await get_record(db, ch.table, ch.record["id"]) or {}
+        if ch.table == "block":
+            _stamp_trash_time(prev, ch.record, now)
         ch.record["version"] = (prev.get("version") or 0) + 1
         # 서버 관리: 이 레코드에 마지막으로 적용된 트랜잭션들(클라이언트가 같은 대기 연산을 지운다)
         prev_ids = [x for x in prev.get("applied_tx_ids") or [] if isinstance(x, str)]

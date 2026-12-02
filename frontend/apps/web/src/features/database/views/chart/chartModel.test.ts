@@ -56,7 +56,7 @@ describe('chart model', () => {
     expect(data.rowCount).toBe(6);
     expect(data.total).toBe(8);
     expect(data.points.map((p) => p.label)).toEqual(['Web', 'No Tags', 'Backend', 'Bug', 'Docs', 'Planning', 'UI']);
-    expect(data.caption).toBe('Total');
+    expect(data.caption).toBe('전체');
   });
 
   it('number chart counts all rows with Litpage\'s default title', () => {
@@ -64,7 +64,7 @@ describe('chart model', () => {
     expect(num.dataConfig).toEqual({ type: 'number_reducer', aggregationConfig: { aggregation: { aggregator: 'count' } } });
     const data = computeChart(rows, num, schema, ctx);
     expect(data.number?.value).toBe(6);
-    expect(data.number?.title).toBe('Count all');
+    expect(data.number?.title).toBe('모두 세기');
   });
 
   it('sums a number property per group and omits zero groups', () => {
@@ -74,7 +74,7 @@ describe('chart model', () => {
     const data = computeChart(rows, sum, schema, ctx);
     expect(data.points.find((p) => p.label === 'Web')?.value).toBe(3);
     expect(data.integer).toBe(false);
-    expect(data.yName).toBe('Estimate (Sum)');
+    expect(data.yName).toBe('Estimate (합계)');
   });
 
   it('stacks series by a second property', () => {

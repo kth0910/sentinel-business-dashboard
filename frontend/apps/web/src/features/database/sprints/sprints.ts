@@ -45,7 +45,7 @@ export function turnOnSprints(tasks: CollectionRecord, settings: Partial<SprintS
   let out: { sprintsCollectionId: string; boardId: string } | null = null;
   run('sprints.turnOn', (tx) => {
     // --- Sprints database
-    const db = createDatabaseIn(tx, { ...spot, inline: false, viewType: 'table', name: 'Sprints', setupPanel: false, list: spot.list });
+    const db = createDatabaseIn(tx, { ...spot, inline: false, viewType: 'table', name: '스프린트', setupPanel: false, list: spot.list });
     const sc = db.collectionId;
     const schema: Record<string, unknown> = { title: true };
     const pid = () => {
@@ -61,30 +61,32 @@ export function turnOnSprints(tasks: CollectionRecord, settings: Partial<SprintS
     const donePid = pid();
     const sprintRel = newPropertyId(tasks.schema);
     const ptr = (id: string) => ({ id, table: 'collection', spaceId: tasks.space_id });
-    tx.update('collection', sc, ['schema', 'title'], { name: 'Sprint name' });
+    tx.update('collection', sc, ['schema', 'title'], { name: '스프린트 이름' });
+    // option values stay English: shared sprintStatusOf / planSprintCompletion / sprint filter variables match them by name
     tx.set('collection', sc, ['schema', statusPid], {
-      name: 'Sprint status', type: 'select', description: 'Track whether a sprint is active.',
+      name: '스프린트 상태', type: 'select', description: '스프린트가 진행 중인지 추적합니다.',
       options: [
         { id: newId(), value: 'Current', color: 'blue' }, { id: newId(), value: 'Next', color: 'green' }, { id: newId(), value: 'Last', color: 'gray' },
         { id: newId(), value: 'Past', color: 'default' }, { id: newId(), value: 'Future', color: 'purple' },
       ],
     } as PropertySchema);
-    tx.set('collection', sc, ['schema', datesPid], { name: 'Dates', type: 'date' } as PropertySchema);
-    tx.set('collection', sc, ['schema', idPid], { name: 'Sprint ID', type: 'auto_increment_id', prefix: '' } as PropertySchema);
-    tx.set('collection', sc, ['schema', tasksRel], { name: 'Tasks', type: 'relation', collection_id: tasks.id, collection_pointer: ptr(tasks.id), property: sprintRel, version: 'v2', autoRelate: { enabled: false } } as PropertySchema);
-    tx.set('collection', tasks.id, ['schema', sprintRel], { name: 'Sprint', type: 'relation', collection_id: sc, collection_pointer: ptr(sc), property: tasksRel, version: 'v2', limit: 1, autoRelate: { enabled: false } } as PropertySchema);
+    tx.set('collection', sc, ['schema', datesPid], { name: '날짜', type: 'date' } as PropertySchema);
+    tx.set('collection', sc, ['schema', idPid], { name: '스프린트 ID', type: 'auto_increment_id', prefix: '' } as PropertySchema);
+    tx.set('collection', sc, ['schema', tasksRel], { name: '작업', type: 'relation', collection_id: tasks.id, collection_pointer: ptr(tasks.id), property: sprintRel, version: 'v2', autoRelate: { enabled: false } } as PropertySchema);
+    tx.set('collection', tasks.id, ['schema', sprintRel], { name: '스프린트', type: 'relation', collection_id: sc, collection_pointer: ptr(sc), property: tasksRel, version: 'v2', limit: 1, autoRelate: { enabled: false } } as PropertySchema);
     const statusTask = rolePropertyOf(tasks, TASK_ROLES.status) ?? 'title';
-    tx.set('collection', sc, ['schema', totalPid], { name: 'Total tasks', type: 'rollup', relation_property: tasksRel, target_property: 'title', target_property_type: 'title', aggregation: 'count' } as PropertySchema);
-    tx.set('collection', sc, ['schema', donePid], { name: 'Completed tasks', type: 'rollup', relation_property: tasksRel, target_property: statusTask, target_property_type: tasks.schema[statusTask]?.type ?? 'status', aggregation: { operator: 'count_per_group', groupName: 'Complete' } } as unknown as PropertySchema);
+    tx.set('collection', sc, ['schema', totalPid], { name: '전체 작업', type: 'rollup', relation_property: tasksRel, target_property: 'title', target_property_type: 'title', aggregation: 'count' } as PropertySchema);
+    tx.set('collection', sc, ['schema', donePid], { name: '완료된 작업', type: 'rollup', relation_property: tasksRel, target_property: statusTask, target_property_type: tasks.schema[statusTask]?.type ?? 'status', aggregation: { operator: 'count_per_group', groupName: 'Complete' } } as unknown as PropertySchema);
     tx.update('collection', sc, ['format'], {
       app_config_uri: SPRINTS_COLLECTION_URI,
       app_uri_map: { [SPRINT_ROLES.status]: statusPid, [SPRINT_ROLES.dates]: datesPid, [SPRINT_ROLES.id]: idPid, [SPRINT_ROLES.tasks]: tasksRel, [SPRINT_ROLES.total]: totalPid, [SPRINT_ROLES.completed]: donePid },
     });
-    tx.update('collection_view', db.viewId, [], { name: 'All sprints' });
+    tx.update('collection_view', db.viewId, [], { name: '모든 스프린트' });
     tx.update('collection_view', db.viewId, ['format'], { table_properties: ['title', statusPid, datesPid, idPid, donePid, totalPid, tasksRel].map((p) => ({ property: p, visible: true, width: p === 'title' ? 280 : 160 })) });
-    const tl = createViewIn(tx, db.blockId, 'timeline', sc, { name: 'Timeline', extraQuery: { timeline_by: datesPid }, extraFormat: { timeline_preference: { zoomLevel: 'month', centerTimestamp: Date.now() }, timeline_show_table: false, timeline_table_properties: [{ property: 'title', visible: true, width: 280 }], timeline_properties: [{ property: statusPid, visible: true }] } });
+    const tl = createViewIn(tx, db.blockId, 'timeline', sc, { name: '타임라인', extraQuery: { timeline_by: datesPid }, extraFormat: { timeline_preference: { zoomLevel: 'month', centerTimestamp: Date.now() }, timeline_show_table: false, timeline_table_properties: [{ property: 'title', visible: true, width: 280 }], timeline_properties: [{ property: statusPid, visible: true }] } });
     tx.listAfter('block', db.blockId, ['view_ids'], tl, db.viewId);
     // Sprint 1 (current, this week's start day), 2 (next), 3 (future)
+    // row names stay "Sprint N" to match shared nextSprintName(), which names later sprints the same way
     const start = nextWeekday(dayIndex(todayStr()) - 6, s.start_day);
     ['Current', 'Next', 'Future'].forEach((st, i) => {
       const span = sprintSpan(start + i * s.duration_weeks * 7, s);
@@ -97,13 +99,13 @@ export function turnOnSprints(tasks: CollectionRecord, settings: Partial<SprintS
       sprint_settings: { ...s, sprints_collection_id: sc, board_block_id: boardId },
     });
     // --- Sprint board page with linked Tasks views
-    createBlockIn(tx, { id: boardId, type: 'page', parentId: spot.parentId, parentTable: spot.parentTable, after: db.blockId, title: [['Sprint board']], format: { page_icon: '🏃' }, list: spot.list ? { ...spot.list } : undefined });
+    createBlockIn(tx, { id: boardId, type: 'page', parentId: spot.parentId, parentTable: spot.parentTable, after: db.blockId, title: [['스프린트 보드']], format: { page_icon: '🏃' }, list: spot.list ? { ...spot.list } : undefined });
     const linkedId = newId();
     const pointer = ptr(tasks.id);
     createBlockIn(tx, { id: linkedId, type: 'collection_view', parentId: boardId, parentTable: 'block', format: { collection_pointer: pointer } as never, extra: { collection_id: tasks.id, view_ids: [] } });
     const statusProp = tasks.schema[statusTask];
     const current = createViewIn(tx, linkedId, 'board', tasks.id, {
-      name: 'Current sprint', linkedCollection: true,
+      name: '현재 스프린트', linkedCollection: true,
       extraFormat: {
         sprint_view: 'current',
         property_filters: [{ id: newId(), filter: leaf(sprintRel, 'relation_contains', [{ type: 'relative', value: 'current_sprint' }]) }],
@@ -112,18 +114,18 @@ export function turnOnSprints(tasks: CollectionRecord, settings: Partial<SprintS
       extraQuery: statusProp ? { group_by: statusTask } : {},
     });
     const planning = createViewIn(tx, linkedId, 'table', tasks.id, {
-      name: 'Sprint planning', linkedCollection: true,
-      extraFormat: { sprint_view: 'planning', collection_group_by: { ...defaultGroupBy({ name: 'Sprint', type: 'relation' } as PropertySchema, sprintRel), hideEmptyGroups: false } },
+      name: '스프린트 계획', linkedCollection: true,
+      extraFormat: { sprint_view: 'planning', collection_group_by: { ...defaultGroupBy({ name: '스프린트', type: 'relation' } as PropertySchema, sprintRel), hideEmptyGroups: false } },
       extraQuery: { filter: { operator: 'or', filters: [leaf(sprintRel, 'relation_contains', [{ type: 'relative', value: 'current_sprint' }]), leaf(sprintRel, 'relation_contains', [{ type: 'relative', value: 'next_sprint' }]), leaf(sprintRel, 'is_empty')] } },
     });
     const backlog = createViewIn(tx, linkedId, 'table', tasks.id, {
-      name: 'Backlog', linkedCollection: true,
+      name: '백로그', linkedCollection: true,
       extraFormat: { sprint_view: 'backlog', property_filters: [{ id: newId(), filter: leaf(sprintRel, 'is_empty') }] },
     });
     for (const v of [current, planning, backlog]) tx.listAfter('block', linkedId, ['view_ids'], v);
     out = { sprintsCollectionId: sc, boardId };
   });
-  if (out) useUI.getState().toast('Sprints turned on · Sprint board and Sprints database added');
+  if (out) useUI.getState().toast('스프린트를 켰습니다 · 스프린트 보드와 스프린트 데이터베이스를 추가했습니다');
   return out;
 }
 
