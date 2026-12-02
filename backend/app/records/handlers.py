@@ -9,12 +9,13 @@ from sqlalchemy import BigInteger, cast, select
 from app.auth.models import User
 from app.files.access import require_readable_files
 from app.records.apply import TransactionError, apply_transactions
+from app.records.guard import CLIENT_WRITE
 from app.records.pages import PAGE_TYPES, add_ancestors, add_outline_block, page_chunk, sidebar_children
 from app.records.permissions import Lookup, effective_role, is_space_member
 from app.records.recordmap import RecordMapBuilder
 from app.records.seed import create_workspace, ensure_user_records, save
 from app.records.store import TABLES, changes, current_lsn, get_record, now_ms, records, records_in_space
-from app.rpc.errors import NotFoundError, PayloadTooLargeError, PermissionDenied, UnauthorizedError, ValidationError
+from app.rpc.errors import PayloadTooLargeError, PermissionDenied, UnauthorizedError, ValidationError
 from app.rpc.registry import RpcContext, rpc
 
 logger = logging.getLogger(__name__)
@@ -222,6 +223,7 @@ async def apply_changes(ctx: RpcContext, body: dict[str, Any]) -> dict[str, Any]
     n_ops = sum(len(t["operations"]) for t in transactions if isinstance(t, dict) and isinstance(t.get("operations"), list))
     if n_ops > MAX_OPERATIONS:
         raise PayloadTooLargeError("한 번에 보낼 수 있는 변경이 너무 많습니다.")
+    client_write = CLIENT_WRITE.set(True)  # 클라이언트가 보낸 연산: 서버만 쓰는 데이터(검증)를 막는다
     try:
         changes = await apply_transactions(ctx.db, uid, transactions, ctx.client_id)
     except TransactionError as e:
@@ -233,6 +235,8 @@ async def apply_changes(ctx: RpcContext, body: dict[str, Any]) -> dict[str, Any]
             # 화면 복제에 원본 행을 더하다 상한을 넘었다(databases.copy)
             raise PayloadTooLargeError("너무 커서 복제할 수 없습니다.") from None
         raise ValidationError(BAD_REQUEST_MESSAGE) from None
+    finally:
+        CLIENT_WRITE.reset(client_write)
     # 서버가 확정한 값을 돌려줘 클라이언트가 대기 중인 연산을 바로 다시 얹게 한다
     rm = RecordMapBuilder(Lookup(ctx.db), uid)
     for ch in changes:
@@ -355,14 +359,6 @@ async def get_shared_with_me(ctx: RpcContext, body: dict[str, Any]) -> dict[str,
 # 원본 핸들러가 데이터가 하나도 없는 워크스페이스에서 돌려주는 것과 같은 모양의 빈 응답을 돌려준다.
 # 기능을 만들 때 이 임시 처리를 실제 구현으로 바꾼다.
 
-@rpc("getTemplate")
-async def get_template(ctx: RpcContext, body: dict[str, Any]) -> dict[str, Any]:
-    # 템플릿 갤러리가 아직 없으므로 원본의 "없는 템플릿"(404)과 같다. 온보딩은 이 실패를 무시한다.
-    _require_user(ctx)
-    raise NotFoundError("템플릿을 찾을 수 없습니다.")
-
-
-
 @rpc("noteSessionDevice")
 async def note_session_device(ctx: RpcContext, body: dict[str, Any]) -> dict[str, Any]:
     _require_user(ctx)
@@ -400,21 +396,6 @@ async def get_accounts(ctx: RpcContext, body: dict[str, Any]) -> dict[str, Any]:
 async def get_passkeys(ctx: RpcContext, body: dict[str, Any]) -> dict[str, Any]:
     _require_user(ctx)
     return {"passkeys": []}
-
-
-@rpc("getAutomations")
-async def get_automations(ctx: RpcContext, body: dict[str, Any]) -> dict[str, Any]:
-    # 자동화는 자동화 계획에서 실제로 구현한다(화면이 열자마자 부르므로 응답 모양만 맞춘다)
-    uid = _require_user(ctx)
-    lookup = Lookup(ctx.db)
-    collection_id = body.get("collectionId")
-    collection = await lookup.collection(collection_id if isinstance(collection_id, str) else None)
-    parent = collection.get("parent_id") if collection else None
-    role = await effective_role(lookup, parent, uid) if isinstance(parent, str) else "none"
-    return {
-        "automationIds": [], "canEdit": False, "editProblem": "자동화는 아직 지원하지 않습니다.", "role": role,
-        "webhooksAllowed": False, "recordMap": {"__version__": 3},
-    }
 
 
 @rpc("getFeedViews")

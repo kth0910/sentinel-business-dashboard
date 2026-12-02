@@ -13,10 +13,12 @@
 
 옮기지 않은 것(이번 범위 밖): 데이터베이스 속성 접근·행 값 검사(dbaccess.ts의 스프린트 자동화만 남았다; 나머지는
 app/databases/dbaccess.py), 워크스페이스 보안 정책의 나머지(policy.ts — 팀 사이드바 편집 제한 teamSidebarProblem은
-팀 권한의 일부라 옮겼다), 데모, 검증(verification), 에이전트 접근 설정.
+팀 권한의 일부라 옮겼다), 데모, 에이전트 접근 설정. 검증(verificationGuard.ts)은 클라이언트 쓰기(`CLIENT_WRITE`)에만
+적용한다(app/records/verification.py).
 """
 import json
 import math
+from contextvars import ContextVar
 from typing import TYPE_CHECKING, Any
 
 from app.databases.dbaccess import (
@@ -41,6 +43,7 @@ from app.records.permissions import (
 )
 from app.records.store import TABLES
 from app.records.suggest import is_suggestion_only_edit, suggestion_ids
+from app.records.verification import strip_verification, verification_edit_problem
 from app.sharing.policy import (
     created_sharing_problem,
     final_guest_problem,
@@ -53,6 +56,9 @@ if TYPE_CHECKING:
     from app.records.apply import Change
 
 TABLE_SET = frozenset(TABLES)
+# 연산이 클라이언트에서 곧바로 왔는가(원본 TxGuard의 client). applyChanges가 켠다. 서버가 만든 쓰기
+# (apply_as_user 등)는 꺼진 채라 검증 값처럼 서버만 쓰는 데이터를 쓸 수 있다.
+CLIENT_WRITE: ContextVar[bool] = ContextVar("client_write", default=False)
 # 서버가 관리하는 필드: 클라이언트 연산으로는 절대 받지 않는다
 SERVER_OWNED = frozenset({"version", "applied_tx_ids"})
 MAX_ID = 200
@@ -558,6 +564,11 @@ class TxGuard:
                     return "Blocks cannot change workspace"
                 if "created_by_id" in keys or "created_time" in keys:
                     return "Authorship can't be changed"
+                # 페이지 검증과 검증 속성 값은 서버가 쓴다(app/wiki/verify.py: 소유자·요금제 규칙)
+                if CLIENT_WRITE.get():
+                    problem = await verification_edit_problem(lambda cid: self.get("collection", cid), b, a, keys)
+                    if problem:
+                        return problem
                 sharing_keys = ("permissions", "permissions_unlinked", "permissions_pre_unlink")
                 if any(k in keys for k in sharing_keys) and not role_at_least(role, "editor"):
                     return "Only people with full access can change sharing"
@@ -920,6 +931,9 @@ class TxGuard:
                     return f"{problem} ({key})"
             if key in self.created and ch.table in _ATTACHED and not await self._anchored(ch.table, r):
                 return f"Record is not attached to a page ({key})"
+            # 클라이언트가 만든 블록(붙여 넣기·복제)은 검증된 채로 오지 않는다
+            if CLIENT_WRITE.get() and key in self.created and ch.table == "block":
+                strip_verification(r)
             # 공유 정책: 새 블록에 실은 공유, 옮겨서 자기 역할을 올리기
             if ch.table == "block":
                 problem = (

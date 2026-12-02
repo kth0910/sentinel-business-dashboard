@@ -238,7 +238,6 @@ STUB_KEYS = {
     "getAccountSecurity": {"hasPassword", "mfa", "emails", "maxEmails"},
     "getPasskeys": {"passkeys"},
     "getJoinableWorkspaces": {"spaces"},
-    "getAutomations": {"automationIds", "canEdit", "editProblem", "role", "webhooksAllowed", "recordMap"},
     "getFeedViews": {"views", "recordMap"},
 }
 
@@ -263,10 +262,10 @@ async def test_stub_record_page_view_anonymous(client):
 
 
 async def test_stub_get_template_not_found(client, u1):
-    # 템플릿 갤러리가 없으므로 원본의 "없는 템플릿"과 같이 404를 돌려준다(온보딩은 실패를 무시한다)
+    # 없는 템플릿은 원본과 같이 404(온보딩은 실패를 무시한다). 갤러리 자체는 test_template_gallery.py
     await sign_in(client, "hong@example.com")
     space_id, _ = await _workspace(client)
-    res = await call(client, "getTemplate", {"templateId": "meeting-notes", "spaceId": space_id})
+    res = await call(client, "getTemplate", {"templateId": "없는-템플릿", "spaceId": space_id})
     assert res.status_code == 404
     # 등록되지 않은 RPC의 404("알 수 없는 요청입니다.")와 구별한다
     assert res.json()["message"] == "템플릿을 찾을 수 없습니다."
