@@ -21,6 +21,7 @@ import { useSettingsFocus } from '../searchIndex.ts';
 import { canCreateTeamspace, planAtLeast, policyTooltip, retentionDurationLabel, saveSpace, saveSpaceSettings, spaceApi, spaceSetting, useSpaceAccess, type PlanType } from '../spaceSettings.ts';
 import { PUBLIC_WEB_ENABLED } from '../../page/publicWeb.ts';
 import { WORKSPACE_DELETION_ENABLED, WORKSPACE_EXPORT_ENABLED } from '../accountFeatures.ts';
+import { RETAINED_PAGES_ENABLED } from '../adminFeatures.ts';
 import { purgeRetentionDays, trashRetentionDays } from '@nc/shared/retention.ts';
 
 const NAME_MAX = 65;
@@ -929,7 +930,7 @@ function RetentionTab({ space, plan }: { space: SpaceRecord; plan: PlanType }) {
         )}
         control={<Dropdown disabled={!ent} value={String(trashRetentionDays(space))} options={opts} onChange={(v) => saveSpaceSettings(space.id, { trash_retention_days: Number(v) })} />}
       />
-      <Row
+      {RETAINED_PAGES_ENABLED && <Row
         id="purge-retention"
         label={t('lp.settings.how_long_deleted_pages_and_ai', 'How long deleted pages and AI chats are kept')}
         description={(
@@ -939,7 +940,7 @@ function RetentionTab({ space, plan }: { space: SpaceRecord; plan: PlanType }) {
           </>
         )}
         control={<Dropdown disabled={!ent} value={String(purgeRetentionDays(space))} options={opts} onChange={(v) => saveSpaceSettings(space.id, { purge_retention_days: Number(v) })} />}
-      />
+      />}
       {HELP_URL && <a className="nc-set-help-link" href={HELP_URL} target="_blank" rel="noreferrer">
         <Icon name="questionMarkCircleSmall" size={16} />
         {t('lp.settings.learn_about_litpage_data_retention', 'Learn about CoolNotion! data retention')}

@@ -26,6 +26,7 @@ const GATED: [string, string][] = [
   ['features/settings/sections/account.tsx', 'ACCOUNT_DELETION_ENABLED'],
   ['features/settings/sections/workspace.tsx', 'WORKSPACE_DELETION_ENABLED'],
   ['features/settings/sections/workspace.tsx', 'WORKSPACE_EXPORT_ENABLED'],
+  ['features/settings/sections/workspace.tsx', 'RETAINED_PAGES_ENABLED'],
   ['features/auth/OnboardingPage.tsx', 'ADD_PASSWORD_ENABLED'],
   ['features/shell/sidebar/WorkspaceMenu.tsx', 'MULTI_ACCOUNT_ENABLED'],
   ['features/shell/access/NoAccessPage.tsx', 'MULTI_ACCOUNT_ENABLED'],
@@ -45,7 +46,7 @@ describe('제외한 계정·관리자·개발자 기능 숨기기', () => {
     for (const v of [
       account.PASSKEYS_ENABLED, account.TWO_STEP_ENABLED, account.SECONDARY_EMAILS_ENABLED, account.REMOVE_PASSWORD_ENABLED,
       account.ADD_PASSWORD_ENABLED, account.MULTI_ACCOUNT_ENABLED, admin.ADMIN_TOOLS_ENABLED, admin.DEVELOPER_CONNECTIONS_ENABLED,
-      account.ACCOUNT_DELETION_ENABLED, account.WORKSPACE_DELETION_ENABLED, account.WORKSPACE_EXPORT_ENABLED,
+      account.ACCOUNT_DELETION_ENABLED, account.WORKSPACE_DELETION_ENABLED, account.WORKSPACE_EXPORT_ENABLED, admin.RETAINED_PAGES_ENABLED,
     ]) expect(v).toBe(false);
   });
 
@@ -72,7 +73,7 @@ describe('제외한 계정·관리자·개발자 기능 숨기기', () => {
     // 남겨 둔 행은 그대로 있다
     for (const id of ['password', 'logout-all']) expect(index.some((h) => h.id === id), id).toBe(true);
     // 막은 삭제·전체 내보내기 행도 검색에 없다
-    for (const id of ['delete-account', 'delete-workspace', 'export-content']) expect(index.some((h) => h.id === id), id).toBe(false);
+    for (const id of ['delete-account', 'delete-workspace', 'export-content', 'purge-retention']) expect(index.some((h) => h.id === id), id).toBe(false);
     expect(searchIndex.searchSettings('sessions', () => true).some((h) => h.id === 'logout-all')).toBe(true);
   });
 

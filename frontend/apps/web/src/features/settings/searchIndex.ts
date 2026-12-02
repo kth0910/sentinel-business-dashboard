@@ -6,7 +6,7 @@ import { t } from '../shell/i18n.ts';
 import { AI_ENABLED } from '../ai/enabled.ts';
 import { PUBLIC_WEB_ENABLED } from '../page/publicWeb.ts';
 import { DOMAIN_JOIN_ENABLED } from './memberFeatures.ts';
-import { hiddenAdminSection } from './adminFeatures.ts';
+import { hiddenAdminSection, RETAINED_PAGES_ENABLED } from './adminFeatures.ts';
 import {
   ACCOUNT_DELETION_ENABLED, PASSKEYS_ENABLED, SECONDARY_EMAILS_ENABLED, TWO_STEP_ENABLED, WORKSPACE_DELETION_ENABLED, WORKSPACE_EXPORT_ENABLED,
 } from './accountFeatures.ts';
@@ -39,7 +39,8 @@ export function settingsIndex(): SettingsHit[] {
     .filter((h) => DOMAIN_JOIN_ENABLED || !h.id?.startsWith('allowed-email-domains'))
     .filter((h) => !hiddenAdminSection(h.section))
     .filter((h) => h.section !== 'account' || !HIDDEN_ACCOUNT_ROWS.includes(h.id ?? ''))
-    .filter((h) => h.section !== 'general' || !HIDDEN_GENERAL_ROWS.includes(h.id ?? ''));
+    .filter((h) => h.section !== 'general' || !HIDDEN_GENERAL_ROWS.includes(h.id ?? ''))
+    .filter((h) => RETAINED_PAGES_ENABLED || h.id !== 'purge-retention');
 }
 
 /** 막은 워크스페이스 기능의 설정 행(accountFeatures.ts). */
