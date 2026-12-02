@@ -1,6 +1,8 @@
 """계정 삭제 미리 보기와 계정 삭제(원본 account.ts getAccountDeletionPreview·deleteAccount)."""
+import pytest
 from sqlalchemy import func, select
 
+from app.account import deletion
 from app.auth.models import AuthSession, User
 from app.config import get_settings
 from app.notifications.notify import push_notification
@@ -12,6 +14,12 @@ from app.files.store import files
 from tests.db_fixtures import add_permissions, set_fields
 from tests.file_fixtures import PNG_1PX, upload, upload_dir  # noqa: F401  (upload_dir는 픽스처)
 from tests.members_fixtures import PASSWORD, add_now, as_user, call, mws  # noqa: F401
+
+
+@pytest.fixture(autouse=True)
+def _deletion_enabled(monkeypatch):
+    """삭제는 사용자 결정으로 막혀 있다(test_deletion_disabled). 여기서는 다시 열 때를 위해 삭제 경로 자체를 검사한다."""
+    monkeypatch.setattr(deletion, "DELETION_ENABLED", True)
 from tests.test_account_sessions import connect_sockets, disconnect_all
 from tests.test_company_login import GOOD_PASSWORD, FakeCompany, make_provider
 

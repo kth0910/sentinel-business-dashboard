@@ -20,6 +20,7 @@ import { saveSpaceViewSetting } from '../userSettings.ts';
 import { useSettingsFocus } from '../searchIndex.ts';
 import { canCreateTeamspace, planAtLeast, policyTooltip, retentionDurationLabel, saveSpace, saveSpaceSettings, spaceApi, spaceSetting, useSpaceAccess, type PlanType } from '../spaceSettings.ts';
 import { PUBLIC_WEB_ENABLED } from '../../page/publicWeb.ts';
+import { WORKSPACE_DELETION_ENABLED, WORKSPACE_EXPORT_ENABLED } from '../accountFeatures.ts';
 import { purgeRetentionDays, trashRetentionDays } from '@nc/shared/retention.ts';
 
 const NAME_MAX = 65;
@@ -110,7 +111,7 @@ export function GeneralSection() {
           description={t('lp.settings.leaving_removes_your_account_from_the', 'Leaving removes your account from the workspace and cuts off access to everything in it, even pages you created.')}
           control={<Button variant="danger" onClick={leave}>{t('lp.settings.leave_workspace', 'Leave workspace')}</Button>}
         />
-        {owner && (
+        {owner && WORKSPACE_DELETION_ENABLED && (
           <Row
             id="delete-workspace"
             label={t('lp.settings.delete_workspace', 'Delete workspace')}
@@ -352,14 +353,14 @@ function ExportGroup({ space }: { space: SpaceRecord }) {
   const exportMembers = () => { void exportMembersCsv(space); };
   return (
     <Group title={t('lp.settings.export_f3e4', 'Export')}>
-      <Row
+      {WORKSPACE_EXPORT_ENABLED && <Row
         id="export-content"
         label={t('lp.settings.workspace_content', 'Workspace content')}
         description={rich(msg('lp.settings.export_every_page_in_larger_workspaces', 'Export every page in {spaceName}. Larger workspaces may take longer. <inlinelink>Learn more</inlinelink>'), { spaceName: space.name }, {
           inlinelink: (c) => HELP_URL ? <a href={HELP_URL} target="_blank" rel="noreferrer">{c}</a> : c,
         })}
         control={<Button onClick={() => openExportWorkspaceDialog(space)}>{t('lp.settings.export_f3e4', 'Export')}</Button>}
-      />
+      />}
       <Row
         id="export-members"
         label={t('lp.settings.members', 'Members')}

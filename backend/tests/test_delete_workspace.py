@@ -1,8 +1,10 @@
 """워크스페이스 영구 삭제(원본 workspace.ts deleteWorkspace — 원본은 표시만, 여기서는 데이터를 지운다)."""
 from pathlib import Path
 
+import pytest
 from sqlalchemy import func, insert, select
 
+from app.account import deletion
 from app.config import get_settings
 from app.databases.rowdefaults import auto_increment_counters
 from app.files.refs import file_refs
@@ -19,6 +21,12 @@ from tests.comment_fixtures import add_thread
 from tests.db_fixtures import add_permissions, create_database, text
 from tests.file_fixtures import PNG_1PX, upload, upload_dir  # noqa: F401  (upload_dir는 픽스처)
 from tests.members_fixtures import add_now, as_user, call, hooks, mws  # noqa: F401
+
+
+@pytest.fixture(autouse=True)
+def _deletion_enabled(monkeypatch):
+    """삭제는 사용자 결정으로 막혀 있다(test_deletion_disabled). 여기서는 다시 열 때를 위해 삭제 경로 자체를 검사한다."""
+    monkeypatch.setattr(deletion, "DELETION_ENABLED", True)
 from tests.test_file_refs import add_image
 
 NAME = "영업팀"

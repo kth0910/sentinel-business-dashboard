@@ -243,9 +243,17 @@ def _title_of(snap, b: dict | None) -> str:
     return Renderer(snap, Options()).title(b)
 
 
+# 사용자 결정(2026-12-03): 워크스페이스 전체 내보내기는 화면에서 숨기고 아무도 못 하게 한다(페이지별 내보내기는 그대로).
+# 경로는 남겨 두고 테스트는 이 값을 켜서 돌린다.
+WORKSPACE_EXPORT_ENABLED = False
+WORKSPACE_EXPORT_DISABLED = "워크스페이스 전체 내보내기는 사용할 수 없습니다. 페이지별로 내보내세요."
+
+
 @rpc("exportWorkspace")
 async def export_workspace(ctx: RpcContext, body: dict[str, Any]) -> dict[str, Any]:
     uid = require_user(ctx)
+    if not WORKSPACE_EXPORT_ENABLED:
+        raise PermissionDenied(WORKSPACE_EXPORT_DISABLED)
     lookup = Lookup(ctx.db)
     space = await lookup.space(_str(body.get("spaceId")))
     if not space or not is_space_member(space, uid):

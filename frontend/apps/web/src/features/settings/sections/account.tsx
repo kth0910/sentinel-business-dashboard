@@ -16,7 +16,8 @@ import {
 } from './accountSecurity.tsx';
 import { addPasskeyFlow, loadPasskeys, openManagePasskeys, type PasskeyInfo } from '../passkeys.tsx';
 import {
-  ADD_PASSWORD_ENABLED, COMPANY_PASSWORD_NOTICE, PASSKEYS_ENABLED, REMOVE_PASSWORD_ENABLED, SECONDARY_EMAILS_ENABLED, TWO_STEP_ENABLED,
+  ACCOUNT_DELETION_ENABLED, ADD_PASSWORD_ENABLED, COMPANY_PASSWORD_NOTICE, PASSKEYS_ENABLED, REMOVE_PASSWORD_ENABLED, SECONDARY_EMAILS_ENABLED,
+  TWO_STEP_ENABLED,
 } from '../accountFeatures.ts';
 
 function saveUser(patch: Partial<UserRecord>) {
@@ -164,12 +165,14 @@ export function AccountSection() {
           description={t('lp.settings.give_litpage_support_temporary_account_a', 'Give CoolNotion! support temporary account access to troubleshoot issues or recover content for you. You can revoke access at any time.')}
           control={<Switch label="Support access" checked={prefValue(prefs, 'support_access')} onChange={(v) => savePrefs({ support_access: v, support_access_granted_time: v ? Date.now() : null })} />}
         />
-        <Row
-          id="delete-account"
-          label={t('lp.settings.delete_account', 'Delete account')}
-          description={t('lp.settings.delete_your_account_permanently_you_ll', 'Delete your account permanently. You’ll lose access to your pages and every workspace you belong to.')}
-          control={<Button variant="danger" onClick={() => void startDeleteAccount(user)}>{t('lp.settings.delete_account', 'Delete account')}</Button>}
-        />
+        {ACCOUNT_DELETION_ENABLED && (
+          <Row
+            id="delete-account"
+            label={t('lp.settings.delete_account', 'Delete account')}
+            description={t('lp.settings.delete_your_account_permanently_you_ll', 'Delete your account permanently. You’ll lose access to your pages and every workspace you belong to.')}
+            control={<Button variant="danger" onClick={() => void startDeleteAccount(user)}>{t('lp.settings.delete_account', 'Delete account')}</Button>}
+          />
+        )}
       </Group>
 
       <Group title={t('lp.settings.devices', 'Devices')} help={t('lp.settings.this_can_take_several_hours', 'This can take several hours.')}>

@@ -19,6 +19,12 @@ from tests.test_move_to_space import _page
 
 
 @pytest.fixture(autouse=True)
+def _workspace_export_enabled(monkeypatch):
+    """워크스페이스 전체 내보내기는 사용자 결정으로 막혀 있다(test_deletion_disabled). 여기서는 경로 자체를 검사한다."""
+    monkeypatch.setattr(exports, "WORKSPACE_EXPORT_ENABLED", True)
+
+
+@pytest.fixture(autouse=True)
 def _fresh_limits():
     limits.reset_limits()
     yield

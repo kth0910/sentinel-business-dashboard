@@ -2,6 +2,9 @@
 
 원본과 다른 점(계획 문서의 결정): 워크스페이스 삭제는 데이터를 영구히 지우고(app.account.purge), 서버 설정의
 기본 워크스페이스(`DEFAULT_SPACE_ID`)는 지우지 않는다.
+
+사용자 결정(2026-12-03): 계정이 사내 계정과 연동되므로 워크스페이스 삭제·계정 삭제는 막는다(`DELETION_ENABLED`).
+삭제 경로는 나중에 다시 열 수 있게 남겨 두고 테스트는 이 값을 켜서 돌린다.
 """
 from dataclasses import dataclass
 from typing import Any
@@ -34,6 +37,13 @@ DEFAULT_SPACE_WITH_ACCOUNT = (
     "기본 워크스페이스 “{name}”은(는) 계정과 함께 지울 수 없습니다. 다른 멤버를 소유자로 지정한 뒤 다시 시도하세요."
 )
 DELETED_USER_NAME = "삭제된 사용자"
+DELETION_ENABLED = False
+DELETION_DISABLED = "사내 계정과 연동되어 있어 워크스페이스와 계정은 삭제할 수 없습니다. 관리자에게 문의하세요."
+
+
+def _require_deletion_enabled() -> None:
+    if not DELETION_ENABLED:
+        raise PermissionDenied(DELETION_DISABLED)
 
 
 def is_default_space(space_id: str) -> bool:
@@ -55,6 +65,7 @@ async def delete_space(w: ServerWrite, space: dict) -> list[str]:
 @rpc("deleteWorkspace")
 async def delete_workspace(ctx: RpcContext, body: dict[str, Any]) -> dict[str, Any]:
     uid = require_user(ctx)
+    _require_deletion_enabled()
     space_id = body.get("spaceId")
     confirm = body.get("confirmName")
     async with ServerWrite(ctx.db) as w:
@@ -129,6 +140,7 @@ async def get_account_deletion_preview(ctx: RpcContext, body: dict[str, Any]) ->
 async def delete_account(ctx: RpcContext, body: dict[str, Any]) -> dict[str, Any]:
     """원본 deleteAccount. 다른 점: users 줄을 지운다(같은 사내 아이디로 다시 로그인하면 새 계정 ID). 계획 문서 결정 참고."""
     user = await login_user(ctx)
+    _require_deletion_enabled()
     uid = user.id
     email = body.get("email")
     if not isinstance(email, str) or email.strip().lower() != user.email.lower():
