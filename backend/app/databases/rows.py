@@ -35,8 +35,11 @@ class CsvTooLarge(Exception):
     """parse_csv가 한도를 넘어 해석을 도중에 멈췄다."""
 
 
-def parse_csv(text: str, max_rows: int | None = None, max_cols: int | None = None) -> list[list[str]]:
+def parse_csv(
+    text: str, max_rows: int | None = None, max_cols: int | None = None, delimiter: str = ","
+) -> list[list[str]]:
     """RFC 4180 비슷한 CSV 해석기(따옴표, `""`, CRLF). 모두 빈 줄은 버린다(원본 parseCsv).
+    `delimiter`는 칸 구분자(가져오기가 `;`·탭을 넘긴다).
     `max_rows`(비지 않은 줄 수)를 넘기거나 첫 줄(머리글)이 `max_cols`열을 넘으면 `CsvTooLarge`로 바로 멈춘다.
     머리글 아래 줄의 넘치는 열은 어차피 쓰지 않으므로 담지 않는다."""
     rows: list[list[str]] = []
@@ -74,7 +77,7 @@ def parse_csv(text: str, max_rows: int | None = None, max_cols: int | None = Non
                 cell.append(ch)
         elif ch == '"':
             quoted = True
-        elif ch == ",":
+        elif ch == delimiter:
             push_cell()
             cell = []
         elif ch in "\r\n":
