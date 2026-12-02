@@ -3,6 +3,7 @@
 // collection.format.app_uri_map {"litpage://tasks/status_property": pid, …}; a Sprints database uses
 // "litpage://sprints_collection". Sprint state lives in collection.format.sprint_settings.
 import type { CollectionRecord, PropertySchema } from '../records.ts';
+import { findStatusGroup } from './schema.ts';
 
 export const TASKS_COLLECTION_URI = 'litpage://tasks_collection';
 export const SPRINTS_COLLECTION_URI = 'litpage://sprints_collection';
@@ -57,9 +58,25 @@ export function taskDatabaseInfo(c: FormatHolder): TaskDatabaseInfo | null {
 
 // ------------------------------------------------------------------ sprints
 
-/** Sprint status option names. */
+/** Sprint status roles (internal keys; the option names stored in a Sprints database are SPRINT_STATUS_NAMES). */
 export const SPRINT_STATUSES = ['Current', 'Next', 'Last', 'Past', 'Future'] as const;
 export type SprintStatus = (typeof SPRINT_STATUSES)[number];
+
+/** "Sprint status" option names of a new Sprints database. Databases made before the translation use the English role names. */
+export const SPRINT_STATUS_NAMES: Record<SprintStatus, string> = { Current: '현재', Next: '다음', Last: '지난', Past: '이전', Future: '예정' };
+
+/** The role of a "Sprint status" option name (English or Korean). */
+export function sprintStatusRole(name: string | undefined): SprintStatus | null {
+  const v = String(name ?? '').trim().toLowerCase();
+  if (!v) return null;
+  return SPRINT_STATUSES.find((s) => s.toLowerCase() === v || SPRINT_STATUS_NAMES[s] === v) ?? null;
+}
+
+/** Option name to write for a sprint status role: the database's own option (old English or new Korean), else the Korean name. */
+export function sprintStatusName(statusProp: PropertySchema | undefined, role: SprintStatus): string {
+  const opt = statusProp?.options?.find((o) => sprintStatusRole(o.value) === role);
+  return opt?.value ?? SPRINT_STATUS_NAMES[role];
+}
 
 export interface SprintSettings {
   /** Sprints database (data source) linked to this Tasks database */
@@ -82,13 +99,13 @@ export function sprintSettingsOf(c: FormatHolder): SprintSettings | null {
   return { ...DEFAULT_SPRINT_SETTINGS, ...s };
 }
 
-/** Tasks whose status is in the "Complete" group count as done (sprint summary / incomplete tasks). */
+/** Tasks whose status is in the complete group ("완료", or "Complete" in older data) count as done (sprint summary / incomplete tasks). */
 export function isCompleteStatus(prop: PropertySchema | undefined, value: string | undefined): boolean {
   if (!prop || !value) return false;
   if (prop.type === 'checkbox') return value === 'Yes';
   const opt = prop.options?.find((o) => o.value.toLowerCase() === value.toLowerCase());
-  const groups = (prop.groups ?? []) as { name: string; optionIds?: string[] }[];
-  return !!opt && groups.some((g) => g.name === 'Complete' && g.optionIds?.includes(opt.id));
+  const complete = findStatusGroup((prop.groups ?? []) as { name: string; optionIds?: string[] }[], 'complete');
+  return !!opt && !!complete?.optionIds?.includes(opt.id);
 }
 
 export type { CollectionRecord };

@@ -38,7 +38,7 @@ export function openLanguagePicker(blockIds: string[], anchor: HTMLElement | DOM
   const current = b ? languageOf(b) : '';
   return openMenu(anchor as any, {
     search: '언어 찾기…', width: 240, maxHeight: '50vh',
-    sections: [{ items: CODE_LANGUAGES.map((l) => ({ label: languageLabel(l), checked: l === current, onSelect: () => setLanguage(blockIds, l) })) }],
+    sections: [{ items: CODE_LANGUAGES.map((l) => ({ label: languageLabel(l), keywords: [l], checked: l === current, onSelect: () => setLanguage(blockIds, l) })) }],
   }, { placement, offset: 8 });
 }
 
@@ -255,7 +255,7 @@ registerBlockMenu(['code'], ({ ids, block, turnInto }) => {
       label: '언어', icon: 'curlyBraces',
       submenu: () => ({
         search: '언어 찾기…', width: 240, maxHeight: '50vh',
-        sections: [{ items: CODE_LANGUAGES.map((l) => ({ label: languageLabel(l), checked: l === languageOf(block), onSelect: () => setLanguage(ids, l) })) }],
+        sections: [{ items: CODE_LANGUAGES.map((l) => ({ label: languageLabel(l), keywords: [l], checked: l === languageOf(block), onSelect: () => setLanguage(ids, l) })) }],
       }),
     },
     { label: '코드 서식 정리', icon: 'lightning', onSelect: () => formatCode(block.id) },

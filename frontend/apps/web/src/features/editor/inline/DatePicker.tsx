@@ -5,6 +5,7 @@ import { HELP_URL } from '@nc/shared/brand.ts';
 // The calendar body (DateCalendar) is generic so database date properties can reuse it.
 import { useEffect, useRef, useState } from 'react';
 import { annotationsOf, deleteRange, MENTION_CHAR, type Annotation, type DateValue, type RichText } from '@nc/shared/richtext.ts';
+import { parseTimeInput } from '@nc/shared/database/dates.ts';
 import { openOverlay } from '../../../components/overlay.tsx';
 import { openMenu } from '../../../components/Menu.tsx';
 import { Icon } from '../../../components/Icon.tsx';
@@ -31,17 +32,7 @@ export interface DateCalendarProps {
   showReminder?: boolean;
 }
 
-function parseTimeInput(s: string): string | null {
-  const m = /^\s*(\d{1,2})(?::(\d{2}))?\s*(am|pm|a|p)?\s*$/i.exec(s);
-  if (!m) return null;
-  let h = Number(m[1]);
-  const min = m[2] ? Number(m[2]) : 0;
-  const ap = m[3]?.toLowerCase();
-  if (ap?.startsWith('p') && h < 12) h += 12;
-  if (ap?.startsWith('a') && h === 12) h = 0;
-  if (h > 23 || min > 59) return null;
-  return `${String(h).padStart(2, '0')}:${String(min).padStart(2, '0')}`;
-}
+// time field text: "오후 3:30" (as shown), "15:30", "3:30 PM" (shared parseTimeInput reads Korean and English)
 
 export function DateCalendar({ value, onChange, onClear, showReminder = true }: DateCalendarProps) {
   const start = parseIso(value.start_date);

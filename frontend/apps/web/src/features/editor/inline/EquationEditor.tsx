@@ -201,7 +201,7 @@ function EquationEditor({ blockId, property, offset, initial, close, from }: { b
         />
         <span style={{ alignSelf: 'flex-start' }}>
           <div role="button" className="nc-equation-done" onMouseDown={(e) => e.preventDefault()} onClick={() => close('commit')}>
-            Done
+            완료
             <Icon name="arrowTurnDownLeftSmall" size={14} />
           </div>
         </span>

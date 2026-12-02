@@ -255,9 +255,9 @@ describe('groups', () => {
       ['In progress', 2, false, '2'],
     ]);
   });
-  it('status grouped by group (To-do / In progress / Complete)', () => {
+  it('status grouped by group: old English group names (To-do / In progress / Complete) show in Korean', () => {
     const v = view({ format: { collection_group_by: { type: 'status', property: 'st', groupBy: 'group', sort: { type: 'ascending' } } } });
-    expect(runQuery(rows, collection, v, ctx).groups!.map((g) => [g.label, g.color, g.rows.length])).toEqual([['To-do', 'gray', 3], ['In progress', 'blue', 2], ['Complete', 'green', 1]]);
+    expect(runQuery(rows, collection, v, ctx).groups!.map((g) => [g.label, g.color, g.rows.length])).toEqual([['할 일', 'gray', 3], ['진행 중', 'blue', 2], ['완료', 'green', 1]]);
   });
   it('multi-select puts rows in several groups; uncategorized "No Tags" first; hideEmptyGroups', () => {
     const v = view({ format: { collection_group_by: { type: 'multi_select', property: 'tags', sort: { type: 'manual' }, hideEmptyGroups: true } } });
@@ -296,7 +296,7 @@ describe('groups', () => {
   });
   it('group assignment for new rows / drags', () => {
     const g = computeGroups(rows, { type: 'status', property: 'st', groupBy: 'group', sort: { type: 'ascending' } }, schema, ctx);
-    expect(groupAssignment(g.find((x) => x.label === 'Complete')!, status)).toEqual({ kind: 'status', value: 'Done' });
+    expect(groupAssignment(g.find((x) => x.label === '완료')!, status)).toEqual({ kind: 'status', value: 'Done' });
   });
 });
 
@@ -384,6 +384,17 @@ describe('formatting & parsing', () => {
     expect(parseDateInput('tomorrow', NOW)).toBe('2026-10-21');
     expect(parseTimeInput('4:30 PM')).toBe('16:30');
     expect(parseTimeInput('09:05')).toBe('09:05');
+    // the time field shows "오후 4:30"; Korean input reads back
+    expect(parseTimeInput('오후 4:30')).toBe('16:30');
+    expect(parseTimeInput('오전 12:10')).toBe('00:10');
+    expect(parseTimeInput('오후 3시')).toBe('15:00');
+    expect(parseTimeInput('9시 반')).toBe('09:30');
+    expect(parseTimeInput('오전 9시 5분')).toBe('09:05');
+    expect(parseTimeInput('4pm')).toBe('16:00');
+    expect(parseTimeInput('오후')).toBeNull();
+    // the date field shows "2026년 10월 5일"
+    expect(parseDateInput('2026년 10월 5일', NOW)).toBe('2026-10-05');
+    expect(formatDateRange({ startMs: ymdToMs('2026-10-05'), hasTime: false, isRange: false } as never)).toBe('2026년 10월 5일');
   });
 });
 

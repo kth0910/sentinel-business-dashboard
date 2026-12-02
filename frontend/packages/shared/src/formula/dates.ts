@@ -495,24 +495,25 @@ export function parseISODate(text: string, userTz?: string | null): LitDate | un
 }
 
 // ---------------------------------------------------------------- formatting
-const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
-const WEEKDAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
+// Names follow moment's Korean locale ("ko"): month "8월" (MMMM and MMM), weekday "수요일" / "수" / "수", 오전/오후,
+// ordinals "30일" / "8월" / "35주". Format tokens themselves are unchanged, so numeric formats ("YYYY-MM-DD") print as before.
+const WEEKDAYS = ['월요일', '화요일', '수요일', '목요일', '금요일', '토요일', '일요일'];
 
-export function monthName(m: number, short = false): string {
-  const n = MONTHS[(m - 1 + 12) % 12];
-  return short ? n.slice(0, 3) : n;
+export function monthName(m: number, _short = false): string {
+  return `${((m - 1 + 12) % 12) + 1}월`;
 }
 
 export function weekdayName(isoWeekday: number, style: 'long' | 'short' | 'min' = 'long'): string {
   const n = WEEKDAYS[(isoWeekday - 1 + 7) % 7];
-  return style === 'long' ? n : style === 'short' ? n.slice(0, 3) : n.slice(0, 2);
+  return style === 'long' ? n : n.slice(0, 1);
 }
 
-export function ordinalSuffix(n: number): string {
-  const s = ['th', 'st', 'nd', 'rd'];
-  const v = n % 100;
-  return n + (s[(v - 20) % 10] || s[v] || s[0]);
+/** Korean ordinal of a token: day / day of year "일", month "월", week "주", others the bare number. */
+export function ordinalSuffix(n: number, unit: '일' | '월' | '주' | '' = ''): string {
+  return `${n}${unit}`;
 }
+
+const ampm = (h: number) => (h < 12 ? '오전' : '오후');
 
 function hour12(h: number) {
   const x = h % 12;
@@ -561,32 +562,31 @@ export function formatMoment(d: DT, fmt: string): string {
       case 'Q': out += String(d.quarter); break;
       case 'Qo': out += ordinalSuffix(d.quarter); break;
       case 'M': out += String(d.month); break;
-      case 'Mo': out += ordinalSuffix(d.month); break;
+      case 'Mo': out += ordinalSuffix(d.month, '월'); break;
       case 'MM': out += pad(d.month, 2); break;
       case 'MMM': out += monthName(d.month, true); break;
       case 'MMMM': out += monthName(d.month); break;
       case 'D': out += String(d.day); break;
-      case 'Do': out += ordinalSuffix(d.day); break;
+      case 'Do': out += ordinalSuffix(d.day, '일'); break;
       case 'DD': out += pad(d.day, 2); break;
       case 'DDD': out += String(d.ordinal); break;
-      case 'DDDo': out += ordinalSuffix(d.ordinal); break;
+      case 'DDDo': out += ordinalSuffix(d.ordinal, '일'); break;
       case 'DDDD': out += pad(d.ordinal, 3); break;
       case 'd': case 'e': out += String(d.weekday % 7); break;
-      case 'do': out += ordinalSuffix(d.weekday % 7); break;
+      case 'do': out += ordinalSuffix(d.weekday % 7, '일'); break;
       case 'dd': out += weekdayName(d.weekday, 'min'); break;
       case 'ddd': out += weekdayName(d.weekday, 'short'); break;
       case 'dddd': out += weekdayName(d.weekday); break;
       case 'E': out += String(d.weekday); break;
       case 'w': out += String(localeWeek(d)); break;
-      case 'wo': out += ordinalSuffix(localeWeek(d)); break;
+      case 'wo': out += ordinalSuffix(localeWeek(d), '주'); break;
       case 'ww': out += pad(localeWeek(d), 2); break;
       case 'W': out += String(d.weekNumber); break;
-      case 'Wo': out += ordinalSuffix(d.weekNumber); break;
+      case 'Wo': out += ordinalSuffix(d.weekNumber, '주'); break;
       case 'WW': out += pad(d.weekNumber, 2); break;
       case 'gg': case 'GG': out += pad(d.weekYear % 100, 2); break;
       case 'gggg': case 'GGGG': out += pad(d.weekYear, 4); break;
-      case 'A': out += d.hour < 12 ? 'AM' : 'PM'; break;
-      case 'a': out += d.hour < 12 ? 'am' : 'pm'; break;
+      case 'A': case 'a': out += ampm(d.hour); break;
       case 'H': out += String(d.hour); break;
       case 'HH': out += pad(d.hour, 2); break;
       case 'h': out += String(hour12(d.hour)); break;
@@ -605,16 +605,15 @@ export function formatMoment(d: DT, fmt: string): string {
       case 'z': case 'zz': out += zoneAbbr(d); break;
       case 'X': out += String(Math.floor(d.ts / 1000)); break;
       case 'x': out += String(d.ts); break;
-      case 'LT': out += formatMoment(d, 'h:mm A'); break;
-      case 'LTS': out += formatMoment(d, 'h:mm:ss A'); break;
-      case 'L': out += formatMoment(d, 'MM/DD/YYYY'); break;
-      case 'l': out += formatMoment(d, 'M/D/YYYY'); break;
-      case 'LL': out += formatMoment(d, 'MMMM D, YYYY'); break;
-      case 'll': out += formatMoment(d, 'MMM D, YYYY'); break;
-      case 'LLL': out += formatMoment(d, 'MMMM D, YYYY h:mm A'); break;
-      case 'lll': out += formatMoment(d, 'MMM D, YYYY h:mm A'); break;
-      case 'LLLL': out += formatMoment(d, 'dddd, MMMM D, YYYY h:mm A'); break;
-      case 'llll': out += formatMoment(d, 'ddd, MMM D, YYYY h:mm A'); break;
+      // localized formats of moment's "ko" locale
+      case 'LT': out += formatMoment(d, 'A h:mm'); break;
+      case 'LTS': out += formatMoment(d, 'A h:mm:ss'); break;
+      case 'L': out += formatMoment(d, 'YYYY.MM.DD.'); break;
+      case 'l': out += formatMoment(d, 'YYYY.M.D.'); break;
+      case 'LL': case 'll': out += formatMoment(d, 'YYYY년 MMMM D일'); break;
+      case 'LLL': case 'lll': out += formatMoment(d, 'YYYY년 MMMM D일 A h:mm'); break;
+      case 'LLLL': out += formatMoment(d, 'YYYY년 MMMM D일 dddd A h:mm'); break;
+      case 'llll': out += formatMoment(d, 'YYYY년 MMMM D일 ddd A h:mm'); break;
       default:
         if (/^S{4,9}$/.test(t)) out += pad(d.millisecond, 3);
         else out += t.replace(/\\/g, '');
@@ -626,34 +625,36 @@ export function formatMoment(d: DT, fmt: string): string {
 /** Date display formats stored on date properties. */
 export const DATE_FORMATS = ['ll', 'MMM d', 'MM/DD/YYYY', 'DD/MM/YYYY', 'YYYY/MM/DD', 'MMM DD, YYYY', 'relative'] as const;
 
+// Keys of the stored date_format (DATE_FORMATS) stay as they are; they display in Korean like the database cells
+// (database/dates.ts formatDay): "2026년 10월 20일", "10월 20일", "오늘", "지난 월요일".
 function formatDay(d: DT, dateFormat: string | undefined, now: DT): string {
   switch (dateFormat) {
-    case 'MMM d': return d.year === now.year ? `${monthName(d.month, true)} ${d.day}` : `${monthName(d.month, true)} ${d.day}, ${d.year}`;
+    case 'MMM d': return d.year === now.year ? formatMoment(d, 'M월 D일') : formatMoment(d, 'YYYY년 M월 D일');
     case 'MM/DD/YYYY': return formatMoment(d, 'MM/DD/YYYY');
     case 'DD/MM/YYYY': return formatMoment(d, 'DD/MM/YYYY');
     case 'YYYY/MM/DD': return formatMoment(d, 'YYYY/MM/DD');
-    case 'MMM DD, YYYY': return formatMoment(d, 'MMM DD, YYYY');
+    case 'MMM DD, YYYY': return formatMoment(d, 'YYYY년 M월 DD일');
     case 'relative': {
       const days = Math.round((Date.UTC(d.year, d.month - 1, d.day) - Date.UTC(now.year, now.month - 1, now.day)) / 864e5);
-      if (days === 0) return 'Today';
-      if (days === 1) return 'Tomorrow';
-      if (days === -1) return 'Yesterday';
-      if (days > 1 && days < 7) return weekdayName(d.weekday);
-      if (days < -1 && days > -7) return `Last ${weekdayName(d.weekday)}`;
-      return formatMoment(d, 'MMMM D, YYYY');
+      if (days === 0) return '오늘';
+      if (days === 1) return '내일';
+      if (days === -1) return '어제';
+      if (days > 1 && days < 7) return `다음 ${weekdayName(d.weekday)}`;
+      if (days < -1 && days > -7) return `지난 ${weekdayName(d.weekday)}`;
+      return formatMoment(d, 'YYYY년 M월 D일');
     }
-    default: return formatMoment(d, 'MMMM D, YYYY');
+    default: return formatMoment(d, 'YYYY년 M월 D일');
   }
 }
 
 function formatTime(d: DT, timeFormat: string | undefined): string {
   if (timeFormat === ' ' || timeFormat === 'hidden') return '';
   if (timeFormat === 'H:mm') return formatMoment(d, 'H:mm');
-  if (timeFormat === 'A h:mm') return formatMoment(d, 'A h:mm');
-  return formatMoment(d, 'h:mm A');
+  // Korean puts 오전/오후 first for both 12-hour formats ('h:mm A' and 'A h:mm')
+  return formatMoment(d, 'A h:mm');
 }
 
-/** Human display of a date value ("October 20, 2026 5:55 PM → 6:30 PM"). */
+/** Human display of a date value ("2026년 10월 20일 오후 5:55 → 오후 6:30"). */
 export function formatLitDate(v: LitDate, opts?: { dateFormat?: string; timeFormat?: string; tz?: string | null; nowMs?: number }): string {
   const iv = dateInterval(v, opts?.tz);
   if (!iv.start.isValid) return '';

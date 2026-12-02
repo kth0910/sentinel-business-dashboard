@@ -40,7 +40,7 @@ function writeSelected(blockId: string, tabId: string) {
 }
 
 export function tabLabel(tab: BlockRecord, index: number): string {
-  return toPlainText(tab.properties?.title as RichText | undefined) || `Tab ${index + 1}`;
+  return toPlainText(tab.properties?.title as RichText | undefined) || `탭 ${index + 1}`;
 }
 
 function addTab(blockId: string): string {
@@ -74,7 +74,7 @@ function TabPill({ tab, index, selected, readOnly, onSelect, blockId }: { tab: B
   const ref = useRef<HTMLDivElement>(null);
   const icon = tab.format?.page_icon as string | undefined;
   const startRename = () => {
-    setV(toPlainText(tab.properties?.title as RichText | undefined) || `Tab ${index + 1}`);
+    setV(toPlainText(tab.properties?.title as RichText | undefined) || `탭 ${index + 1}`);
     setEditing(true);
   };
   useEffect(() => {
@@ -85,7 +85,7 @@ function TabPill({ tab, index, selected, readOnly, onSelect, blockId }: { tab: B
   const commit = () => {
     setEditing(false);
     const cur = toPlainText(tab.properties?.title as RichText | undefined);
-    if (v !== cur && !(v === `Tab ${index + 1}` && !cur)) run('tabBlockActions.renameTab', (tx) => setTitle(tx, tab.id, v ? [[v]] : []));
+    if (v !== cur && !(v === `탭 ${index + 1}` && !cur)) run('tabBlockActions.renameTab', (tx) => setTitle(tx, tab.id, v ? [[v]] : []));
   };
   return (
     <div className="nc-tab-pill-wrap" role="presentation">

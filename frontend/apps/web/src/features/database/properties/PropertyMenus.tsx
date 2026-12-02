@@ -28,7 +28,7 @@ import { OptionPill, StatusPill } from './ValueView.tsx';
 import { ColorSwatch } from './editors/SelectEditor.tsx';
 import { Toggle, reminderLabel } from './editors/DatePicker.tsx';
 import { propertyConfigRegistry, propertyCreatedHooks } from './editorRegistry.ts';
-import { REMINDER_OPTIONS_DATE, canRestrictProperty, hasPropertyRule, subitemConfigOf } from '@nc/shared/database/index.ts';
+import { REMINDER_OPTIONS_DATE, canRestrictProperty, hasPropertyRule, statusGroupLabel, subitemConfigOf } from '@nc/shared/database/index.ts';
 import './properties.css';
 import { openNestedMenu } from '../menus.ts';
 import { autofillMenuItems, createAutofillProperty } from '../../ai/autofillUi.tsx';
@@ -115,8 +115,8 @@ export function calculateMenuDef(prop: PropertySchema, current: string, pick: (a
       id: 'per_group', label: '그룹별', submenu: () => ({
         width: 250,
         sections: [
-          { title: '그룹별 개수', items: groups.map((g) => ({ id: `c:${g.id}`, label: g.name, onSelect: () => pick({ operator: 'count_per_group', groupName: g.name }) })) },
-          { title: '그룹별 비율', items: groups.map((g) => ({ id: `p:${g.id}`, label: g.name, onSelect: () => pick({ operator: 'percent_per_group', groupName: g.name }) })) },
+          { title: '그룹별 개수', items: groups.map((g) => ({ id: `c:${g.id}`, label: statusGroupLabel(g.name), onSelect: () => pick({ operator: 'count_per_group', groupName: g.name }) })) },
+          { title: '그룹별 비율', items: groups.map((g) => ({ id: `p:${g.id}`, label: statusGroupLabel(g.name), onSelect: () => pick({ operator: 'percent_per_group', groupName: g.name }) })) },
         ],
       }),
     });
@@ -278,7 +278,7 @@ export function optionEditMenuDef(collectionId: string, propId: string, prop: Pr
             { id: 'default', label: '기본으로 설정', icon: 'flag', disabled: prop.defaultOption === option.value, onSelect: () => updateProperty(collectionId, propId, { defaultOption: option.value }) },
             {
               id: 'group', label: '그룹', icon: 'checkmarkSquare', right: <span className="nc-menu-value">{curGroup?.name ?? ''}</span>,
-              submenu: () => ({ width: 200, sections: [{ items: groups.map((g) => ({ id: g.id, label: g.name, checked: g.id === curGroup?.id, onSelect: () => {
+              submenu: () => ({ width: 200, sections: [{ items: groups.map((g) => ({ id: g.id, label: statusGroupLabel(g.name), checked: g.id === curGroup?.id, onSelect: () => {
                 const next = groups.map((x) => ({ ...x, optionIds: (x.optionIds ?? []).filter((id) => id !== option.id) }));
                 next.find((x) => x.id === g.id)!.optionIds.push(option.id);
                 updateProperty(collectionId, propId, { groups: next });
@@ -367,7 +367,7 @@ function OptionsFlyout({ collectionId, propId, prop }: { collectionId: string; p
         {groups.map((g, gi) => (
           <div key={g.id} className={`nc-menu-section ${gi ? 'with-divider' : ''}`}>
             <div className="nc-menu-section-title nc-options-title">
-              <span>{g.name}</span>
+              <span>{statusGroupLabel(g.name)}</span>
               <span role="button" className="nc-options-add" aria-label="옵션 만들기" onClick={() => { setAdding(g.id); setNewName(''); }}><Icon name="plus" size={14} /></span>
             </div>
             {adder(g.id)}

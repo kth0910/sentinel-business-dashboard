@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import type { BlockRecord, CollectionRecord, PropertySchema } from '../records.ts';
 import {
   evaluateFormula, formulaResultType, typeLabel, LIBRARY, MENU_ORDER, plainText, sourceToCode, codeToSource, resolvePropCalls, formatFormulaValue,
-  formatMoment, DT, parseZone, encodeToken, FUNCTION_DOCS, type FValue, type FormulaContext,
+  formatMoment, formatLitDate, DT, parseZone, encodeToken, FUNCTION_DOCS, type FValue, type FormulaContext,
 } from './index.ts';
 import { computeRollup, getRelationTargets, planRelationChange, encodeRelation, relationSchemas, aggregate } from '../relation/index.ts';
 
@@ -165,8 +165,8 @@ describe('generic', () => {
     expect(val('1234.format()')).toBe('1234');
     expect(val('format(true)')).toBe('true');
     expect(val('format([1, 2, 3])')).toBe('1,2,3');
-    expect(val('format(parseDate("2023-07-10"))')).toBe('July 10, 2023');
-    expect(val('format(now())')).toBe('August 30, 2023 5:55 PM');
+    expect(val('format(parseDate("2023-07-10"))')).toBe('2023년 7월 10일');
+    expect(val('format(now())')).toBe('2023년 8월 30일 오후 5:55');
   });
   it('equal / unequal', () => {
     expect(val('equal(1, 1)')).toBe(true);
@@ -396,16 +396,18 @@ describe('date', () => {
     expect(val('1689024900000.fromTimestamp()')).toEqual({ type: 'datetime', start_date: '2023-07-10', start_time: '14:35', time_zone: TZ });
   });
   it('formatDate tokens and time zones', () => {
-    expect(val('formatDate(now(), "MMMM D, Y")')).toBe('August 30, 2023');
+    // names follow moment's Korean locale; numeric tokens print as before
+    expect(val('formatDate(now(), "MMMM D, Y")')).toBe('8월 30, 2023');
+    expect(val('formatDate(now(), "YYYY년 M월 D일 dddd")')).toBe('2023년 8월 30일 수요일');
     expect(val('formatDate(now(), "YYYY-MM-DD HH:mm")')).toBe('2023-08-30 17:55');
     expect(val('formatDate(now(), "MM/DD/YYYY")')).toBe('08/30/2023');
-    expect(val('formatDate(now(), "h:mm A")')).toBe('5:55 PM');
-    expect(val('formatDate(now(), "h:mm A", "UTC+1")')).toBe('1:55 AM');
+    expect(val('formatDate(now(), "h:mm A")')).toBe('5:55 오후');
+    expect(val('formatDate(now(), "h:mm A", "UTC+1")')).toBe('1:55 오전');
     expect(val('formatDate(now(), "HH:mm", "Asia/Seoul")')).toBe('09:55');
-    expect(val('formatDate(now(), "dddd, Do [of] MMMM")')).toBe('Wednesday, 30th of August');
-    expect(val('formatDate(now(), "ddd D MMM YY Q W")')).toBe('Wed 30 Aug 23 3 35');
-    expect(val('formatDate(parseDate("2023-07-10"), "LL")')).toBe('July 10, 2023');
-    expect(val('formatDate(parseDate("2023-07-10"), "dddd", "Asia/Seoul")')).toBe('Monday');
+    expect(val('formatDate(now(), "dddd, Do [of] MMMM")')).toBe('수요일, 30일 of 8월');
+    expect(val('formatDate(now(), "ddd D MMM YY Q W")')).toBe('수 30 8월 23 3 35');
+    expect(val('formatDate(parseDate("2023-07-10"), "LL")')).toBe('2023년 7월 10일');
+    expect(val('formatDate(parseDate("2023-07-10"), "dddd", "Asia/Seoul")')).toBe('월요일');
     expect(val('now().formatDate("YYYY-MM-DD HH:mm")')).toBe('2023-08-30 17:55');
   });
   it('parseDate', () => {
@@ -507,7 +509,7 @@ describe('operators & semantics', () => {
     expect(val('"a" + 1')).toBe('a1');
     expect(val('1 + "a"')).toBe('1a');
     expect(val('true + "x"')).toBe('truex');
-    expect(val('"Due " + prop("Due")')).toBe('Due September 7, 2023');
+    expect(val('"Due " + prop("Due")')).toBe('Due 2023년 9월 7일');
     expect(err('"a" - 1')?.type).toBe('CannotDoMathOnType');
     expect(err('-"a"')?.type).toBe('UnaryMinusOnNonNumber');
     expect(err('1 < "a"')?.type).toBe('CannotRelativelyCompareTypes');
@@ -665,12 +667,23 @@ describe('types', () => {
   it('formats values for display', () => {
     expect(formatFormulaValue({ type: 'number', value: 1234.5 }, { schema: { name: 'x', type: 'formula', number_format: 'dollar' } })).toBe('$1,234.50');
     expect(formatFormulaValue({ type: 'number', value: 0.25 }, { percent: true })).toBe('25%');
-    expect(formatFormulaValue({ type: 'date', value: { type: 'datetimerange', start_date: '2023-01-01', start_time: '09:00', end_date: '2023-01-01', end_time: '10:30', time_zone: TZ } }, { ctx: { timeZone: TZ } })).toBe('January 1, 2023 9:00 AM → 10:30 AM');
+    expect(formatFormulaValue({ type: 'date', value: { type: 'datetimerange', start_date: '2023-01-01', start_time: '09:00', end_date: '2023-01-01', end_time: '10:30', time_zone: TZ } }, { ctx: { timeZone: TZ } })).toBe('2023년 1월 1일 오전 9:00 → 오전 10:30');
+  });
+  it('date display formats and relative dates in Korean', () => {
+    const now = Date.UTC(2023, 7, 30, 12); // Wed
+    const day = (d: string, dateFormat?: string) => formatLitDate({ type: 'date', start_date: d }, { tz: 'UTC', dateFormat, nowMs: now });
+    expect(day('2023-08-30')).toBe('2023년 8월 30일');
+    expect(['2023-08-30', '2023-08-31', '2023-08-29', '2023-09-01', '2023-08-28', '2023-10-01'].map((d) => day(d, 'relative'))).toEqual(['오늘', '내일', '어제', '다음 금요일', '지난 월요일', '2023년 10월 1일']);
+    expect(day('2023-08-03', 'MMM d')).toBe('8월 3일');
+    expect(day('2022-08-03', 'MMM d')).toBe('2022년 8월 3일');
+    expect(day('2023-08-03', 'MMM DD, YYYY')).toBe('2023년 8월 03일');
+    expect(day('2023-08-03', 'YYYY/MM/DD')).toBe('2023/08/03');
+    expect(formatLitDate({ type: 'datetime', start_date: '2023-08-03', start_time: '16:05', time_zone: 'UTC' }, { tz: 'UTC', timeFormat: 'H:mm', nowMs: now })).toBe('2023년 8월 3일 16:05');
   });
   it('moment-style formatter edge tokens', () => {
     const d = new DT(Date.UTC(2023, 0, 1, 0, 5, 9, 45), parseZone('UTC')!);
     expect(formatMoment(d, 'YYYY-MM-DDTHH:mm:ss.SSS[Z]')).toBe('2023-01-01T00:05:09.045Z');
-    expect(formatMoment(d, 'k:mm a X')).toBe('24:05 am 1672531509');
+    expect(formatMoment(d, 'k:mm a X')).toBe('24:05 오전 1672531509');
     expect(formatMoment(d, 'Z ZZ')).toBe('+00:00 +0000');
   });
 });

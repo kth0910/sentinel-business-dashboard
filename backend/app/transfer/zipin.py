@@ -210,7 +210,7 @@ def zip_specs(data: bytes, budget: list[int], zb: ZipBudget | None = None) -> tu
     zb = zb or ZipBudget()
     entries = read_zip(data, zb)
     inner = [e for e in entries if e.name.lower().endswith(".zip")]
-    # 내보내기는 "Export-….zip"을 한 겹 더 싼다: 한 단계만 푼다
+    # 내보내기는 "내보내기-….zip"(예전 이름 "Export-….zip")을 한 겹 더 싼다: 한 단계만 푼다
     if inner and all(e.name.lower().endswith(".zip") or not PAGE_EXT.search(e.name) for e in entries):
         entries = [x for e in inner for x in read_zip(e.data, zb)]
     tops = {e.name.split("/")[0] for e in entries}

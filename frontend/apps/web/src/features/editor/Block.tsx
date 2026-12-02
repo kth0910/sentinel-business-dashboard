@@ -24,7 +24,7 @@ export function registerBlock(types: string[], comp: ComponentType<BlockProps>) 
 }
 
 function UnknownBlock({ block }: BlockProps) {
-  return <div className="nc-unsupported-block">Unsupported block type: {block.type}</div>;
+  return <div className="nc-unsupported-block">지원하지 않는 블록 형식입니다: {block.type}</div>;
 }
 
 export const Block = memo(function Block({ id, depth, readOnly, index, siblings, prevId, nextId }: { id: string; depth: number; readOnly: boolean; index: number; siblings: string[]; prevId?: string; nextId?: string }) {

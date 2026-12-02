@@ -227,14 +227,19 @@ export function isEmptyValue(v: PropertyValue): boolean {
   }
 }
 
-/** Plain text of a value (search, CSV export, text comparisons). */
+export const CHECKED_TEXT = '체크됨';
+export const UNCHECKED_TEXT = '체크 해제됨';
+/** Text that reads as a checked box when converting or pasting into a checkbox (English and Korean). */
+const CHECKED_WORDS = new Set(['yes', 'true', 'checked', '1', 'x', '✓', '✅', '예', '네', '체크', '체크됨']);
+
+/** Plain text of a value (text display, "Change type" to text, text comparisons). Checkboxes read 체크됨 / 체크 해제됨 like their group labels; the stored value stays "Yes"/"No". */
 export function valueToText(v: PropertyValue, prop?: PropertySchema, ctx?: QueryContext): string {
   switch (v.kind) {
     case 'text': return v.text;
     case 'number':
       if (prop?.type === 'auto_increment_id') return v.number === null ? '' : `${prop.prefix ? `${prop.prefix}-` : ''}${v.number}`;
       return formatNumber(v.number, prop?.number_format as string | undefined, prop?.number_precision as string | undefined);
-    case 'checkbox': return v.checked ? 'Yes' : 'No';
+    case 'checkbox': return v.checked ? CHECKED_TEXT : UNCHECKED_TEXT;
     case 'select': return v.options.map((o) => o.value).join(', ');
     case 'status': return v.option?.value ?? '';
     case 'date':
@@ -304,7 +309,8 @@ function optionRank(prop: PropertySchema | undefined, o: SelectOption): number {
   return i < 0 ? 9_999 : i;
 }
 
-const collator = new Intl.Collator('en', { sensitivity: 'base', numeric: true });
+// Korean collation (가나다순): Hangul sorts before Latin letters; Latin stays case-insensitive A→Z among itself.
+const collator = new Intl.Collator('ko', { sensitivity: 'base', numeric: true });
 
 /**
  * Compare two values of the same property (ascending). Empty values compare as `null`
@@ -397,7 +403,7 @@ export function encodeValueAs(v: PropertyValue, target: PropertySchema, ctx?: Qu
     case 'checkbox': {
       if (v.kind === 'checkbox') return encodeCheckbox(v.checked);
       const t = valueToText(v, undefined, ctx).trim().toLowerCase();
-      return encodeCheckbox(t === 'yes' || t === 'true' || t === 'checked' || t === '1');
+      return encodeCheckbox(CHECKED_WORDS.has(t));
     }
     case 'select':
     case 'multi_select':

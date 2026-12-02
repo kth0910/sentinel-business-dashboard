@@ -8,7 +8,7 @@ export type Schema = Record<string, PropertySchema>;
 
 export interface StatusGroup {
   id: string;
-  name: string; // stored English literal: "To-do" | "In progress" | "Complete"
+  name: string; // "할 일" | "진행 중" | "완료" (data made before the translation: "To-do" | "In progress" | "Complete"); see statusGroupRole
   color: string;
   optionIds: string[];
 }

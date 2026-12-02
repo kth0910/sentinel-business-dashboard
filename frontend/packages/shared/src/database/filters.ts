@@ -2,6 +2,8 @@
 // (simple filter chips). Operators per value type: FILTER_OPERATORS in schema.ts.
 import type { BlockRecord, PropertySchema } from '../records.ts';
 import { addDays, msToYmd, relativeDay, relativeRange, startOfDay, ymdToMs } from './dates.ts';
+import { statusGroupMatches } from './schema.ts';
+import { sprintStatusRole, type SprintStatus } from './tasks.ts';
 import type { FilterGroup, FilterNode, FilterValue, PropertyFilterLeaf, PropertyValue, QueryContext, Schema } from './types.ts';
 import { getPropertyValue, isEmptyValue, pageTitle, userName, valueToNumber, valueToText } from './values.ts';
 
@@ -147,7 +149,7 @@ export function evaluateOperator(
     const group = value.kind === 'status' ? value.group : null;
     const any = vals.some((v) => {
       const t = String(v.value).trim().toLowerCase();
-      if (v.type === 'is_group') return !!group && (group.name.toLowerCase() === t || group.id === v.value);
+      if (v.type === 'is_group') return !!group && (group.name.toLowerCase() === t || statusGroupMatches(group, v.value));
       return !!opt && (opt.value.toLowerCase() === t || opt.id === v.value);
     });
     return op === 'status_is' ? any : !any;
@@ -288,7 +290,7 @@ export function valuesFromFilters(nodes: FilterNode[], schema: Schema, ctx: Quer
 
 // ---------- relative sprint variables (relation filters: "Current" / "Next" / "Last" sprint) ---------
 
-const SPRINT_VARIABLES: Record<string, string> = { current_sprint: 'Current', next_sprint: 'Next', last_sprint: 'Last' };
+const SPRINT_VARIABLES: Record<string, SprintStatus> = { current_sprint: 'Current', next_sprint: 'Next', last_sprint: 'Last' };
 
 export function isRelativeSprint(v: FilterValue | undefined): boolean {
   return !!v && v.type === 'relative' && typeof v.value === 'string' && v.value in SPRINT_VARIABLES;
@@ -302,5 +304,6 @@ export function relativeSprintIds(prop: PropertySchema | undefined, variable: st
   const col = ctx.getRecord?.('collection', cid) as { schema?: Schema; format?: Record<string, unknown> } | undefined;
   const statusProp = (col?.format?.app_uri_map as Record<string, string> | undefined)?.['litpage://sprints/sprint_status_property'];
   if (!col?.schema || !statusProp) return [];
-  return ctx.rowsOf(cid).filter((r) => namesOf(getPropertyValue(r, statusProp, col.schema!, ctx), ctx).includes(status.toLowerCase())).map((r) => r.id);
+  // option names are Korean in new Sprints databases and English in older ones: compare by role
+  return ctx.rowsOf(cid).filter((r) => namesOf(getPropertyValue(r, statusProp, col.schema!, ctx), ctx).some((n) => sprintStatusRole(n) === status)).map((r) => r.id);
 }

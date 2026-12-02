@@ -1059,11 +1059,11 @@ export const FUNCTION_DOCS: Record<string, FormulaFunctionDoc> = {
   "examples": [
    {
     "input": "dateRange(prop(\"From\"), prop(\"To\"))",
-    "output": "@September 7, 2022 → September 7, 2023"
+    "output": "@2022년 9월 7일 → 2023년 9월 7일"
    },
    {
     "input": "prop(\"From\").dateRange(prop(\"To\"))",
-    "output": "@September 7, 2022 → September 7, 2023"
+    "output": "@2022년 9월 7일 → 2023년 9월 7일"
    }
   ]
  },
@@ -1077,7 +1077,7 @@ export const FUNCTION_DOCS: Record<string, FormulaFunctionDoc> = {
   "examples": [
    {
     "input": "dateStart(prop(\"Window\"))",
-    "output": "@September 7, 2022"
+    "output": "@2022년 9월 7일"
    },
    {
     "input": "dateBetween(dateStart(prop(\"Window\")), dateEnd(prop(\"Window\")), \"days\")",
@@ -1085,7 +1085,7 @@ export const FUNCTION_DOCS: Record<string, FormulaFunctionDoc> = {
    },
    {
     "input": "prop(\"Window\").dateStart()",
-    "output": "@September 7, 2022"
+    "output": "@2022년 9월 7일"
    },
    {
     "input": "prop(\"Window\").dateStart().dateBetween(prop(\"Window\").dateEnd(), \"days\")",
@@ -1103,7 +1103,7 @@ export const FUNCTION_DOCS: Record<string, FormulaFunctionDoc> = {
   "examples": [
    {
     "input": "dateEnd(prop(\"Window\"))",
-    "output": "@September 7, 2023"
+    "output": "@2023년 9월 7일"
    },
    {
     "input": "dateBetween(dateEnd(prop(\"Window\")), dateStart(prop(\"Window\")), \"days\")",
@@ -1111,7 +1111,7 @@ export const FUNCTION_DOCS: Record<string, FormulaFunctionDoc> = {
    },
    {
     "input": "prop(\"Window\").dateEnd()",
-    "output": "@September 7, 2023"
+    "output": "@2023년 9월 7일"
    },
    {
     "input": "prop(\"Window\").dateEnd().dateBetween(prop(\"Window\").dateStart(), \"days\")",
@@ -1164,7 +1164,7 @@ export const FUNCTION_DOCS: Record<string, FormulaFunctionDoc> = {
   "description": "날짜를 사용자 지정 형식과 선택적인 시간대로 표시합니다.",
   "examples": [
    {
-    "input": "formatDate(now(), \"MMMM D, Y\")",
+    "input": "formatDate(now(), \"YYYY년 M월 D일\")",
     "output": null
    },
    {
@@ -1172,11 +1172,11 @@ export const FUNCTION_DOCS: Record<string, FormulaFunctionDoc> = {
     "output": null
    },
    {
-    "input": "formatDate(now(), \"h:mm A\", \"UTC+1\")",
+    "input": "formatDate(now(), \"A h:mm\", \"UTC+1\")",
     "output": null
    },
    {
-    "input": "now().formatDate(\"MMMM D, Y\")",
+    "input": "now().formatDate(\"YYYY년 M월 D일\")",
     "output": null
    },
    {
@@ -1184,7 +1184,7 @@ export const FUNCTION_DOCS: Record<string, FormulaFunctionDoc> = {
     "output": null
    },
    {
-    "input": "now().formatDate(\"h:mm A\", \"UTC+1\")",
+    "input": "now().formatDate(\"A h:mm\", \"UTC+1\")",
     "output": null
    }
   ]

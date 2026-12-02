@@ -307,23 +307,64 @@ export function newOptionId(): string {
   return globalThis.crypto.randomUUID();
 }
 
-/** Default status options/groups: Not started / In progress / Done in To-do / In progress / Complete. */
+/** Default status options/groups: 시작 전 / 진행 중 / 완료 in 할 일 / 진행 중 / 완료 (same names as the server's template seed). */
 export function defaultStatusSchema(): { options: SelectOption[]; groups: StatusGroup[]; defaultOption: string } {
-  const notStarted = { id: newOptionId(), value: 'Not started', color: 'default' };
-  const inProgress = { id: newOptionId(), value: 'In progress', color: 'blue' };
-  const done = { id: newOptionId(), value: 'Done', color: 'green' };
+  const notStarted = { id: newOptionId(), value: '시작 전', color: 'default' };
+  const inProgress = { id: newOptionId(), value: '진행 중', color: 'blue' };
+  const done = { id: newOptionId(), value: '완료', color: 'green' };
   return {
     options: [notStarted, inProgress, done],
     groups: [
-      { id: newOptionId(), name: 'To-do', color: 'gray', optionIds: [notStarted.id] },
-      { id: newOptionId(), name: 'In progress', color: 'blue', optionIds: [inProgress.id] },
-      { id: newOptionId(), name: 'Complete', color: 'green', optionIds: [done.id] },
+      { id: newOptionId(), name: STATUS_GROUP_NAMES.todo, color: 'gray', optionIds: [notStarted.id] },
+      { id: newOptionId(), name: STATUS_GROUP_NAMES.in_progress, color: 'blue', optionIds: [inProgress.id] },
+      { id: newOptionId(), name: STATUS_GROUP_NAMES.complete, color: 'green', optionIds: [done.id] },
     ],
-    defaultOption: 'Not started',
+    defaultOption: notStarted.value,
   };
 }
 
-export const STATUS_GROUP_LABELS: Record<string, string> = { 'To-do': '할 일', 'In progress': '진행 중', Complete: '완료' };
+/**
+ * The three fixed status groups. Group names can't be renamed in the app, so the name says which group it is:
+ * new data uses the Korean names, data made before the translation still has the English ones.
+ */
+export type StatusGroupRole = 'todo' | 'in_progress' | 'complete';
+export const STATUS_GROUP_NAMES: Record<StatusGroupRole, string> = { todo: '할 일', in_progress: '진행 중', complete: '완료' };
+const STATUS_GROUP_ALIASES: Record<string, StatusGroupRole> = {
+  'to-do': 'todo', 'to do': 'todo', todo: 'todo', '할 일': 'todo',
+  'in progress': 'in_progress', '진행 중': 'in_progress',
+  complete: 'complete', completed: 'complete', '완료': 'complete',
+};
+const STATUS_GROUP_ORDER: StatusGroupRole[] = ['todo', 'in_progress', 'complete'];
+
+/** Which fixed group a status group is (English or Korean name; the position when the name is unknown). */
+export function statusGroupRole(groups: readonly { name?: string }[] | undefined, index: number): StatusGroupRole | null {
+  const g = groups?.[index];
+  if (!g) return null;
+  const byName = STATUS_GROUP_ALIASES[String(g.name ?? '').trim().toLowerCase()];
+  if (byName) return byName;
+  return groups!.length === 3 ? STATUS_GROUP_ORDER[index] : null;
+}
+
+/** The status group with a role (old English or new Korean name). */
+export function findStatusGroup<G extends { name?: string }>(groups: readonly G[] | undefined, role: StatusGroupRole): G | undefined {
+  const list = groups ?? [];
+  const i = list.findIndex((_, j) => statusGroupRole(list, j) === role);
+  return i >= 0 ? list[i] : undefined;
+}
+
+/** Display name of a status group: the old English names show in Korean. */
+export function statusGroupLabel(name: string | undefined): string {
+  const role = STATUS_GROUP_ALIASES[String(name ?? '').trim().toLowerCase()];
+  return role ? STATUS_GROUP_NAMES[role] : String(name ?? '');
+}
+
+/** Does `groupName` (a stored aggregation / filter / group-by reference) name group `g`? Old English and new Korean names match each other. */
+export function statusGroupMatches(g: { id?: string; name?: string }, groupName: unknown): boolean {
+  if (typeof groupName !== 'string' || !groupName) return false;
+  if (g.id === groupName || g.name === groupName) return true;
+  const a = STATUS_GROUP_ALIASES[String(g.name ?? '').trim().toLowerCase()];
+  return !!a && a === STATUS_GROUP_ALIASES[groupName.trim().toLowerCase()];
+}
 
 // ---------- group-by defaults ---------
 

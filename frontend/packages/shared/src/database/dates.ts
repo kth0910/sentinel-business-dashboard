@@ -380,15 +380,27 @@ function valid(y: number, mo: number, d: number): string | null {
   return `${y}-${pad2(mo)}-${pad2(d)}`;
 }
 
-/** Parse "4:00 PM", "16:00", "4pm" → HH:mm. */
+/** Parse "오후 4:00" (what the time field shows), "오후 4시 30분", "4:00 PM", "16:00", "4pm" → HH:mm. */
 export function parseTimeInput(text: string): string | null {
-  const s = text.trim().toLowerCase();
-  const m = /^(\d{1,2})(?::(\d{2}))?\s*(am|pm)?$/.exec(s);
+  let s = text.trim().toLowerCase();
+  let ap: 'am' | 'pm' | null = null;
+  const lead = /^(오전|오후|am|pm)\s*/.exec(s);
+  if (lead) {
+    ap = lead[1] === '오전' || lead[1] === 'am' ? 'am' : 'pm';
+    s = s.slice(lead[0].length);
+  }
+  const trail = /\s*(오전|오후|am|pm|a|p)$/.exec(s);
+  if (trail && !ap) {
+    ap = trail[1] === '오전' || trail[1].startsWith('a') ? 'am' : 'pm';
+    s = s.slice(0, trail.index);
+  }
+  s = s.replace(/^(\d{1,2})\s*시\s*반$/, '$1:30').replace(/^(\d{1,2})\s*시\s*(\d{1,2})\s*분$/, (_, h: string, mi: string) => `${h}:${mi.padStart(2, '0')}`).replace(/^(\d{1,2})\s*시$/, '$1');
+  const m = /^(\d{1,2})(?::(\d{2}))?$/.exec(s.trim());
   if (!m) return null;
   let h = Number(m[1]);
   const min = Number(m[2] ?? 0);
-  if (m[3] === 'pm' && h < 12) h += 12;
-  if (m[3] === 'am' && h === 12) h = 0;
+  if (ap === 'pm' && h < 12) h += 12;
+  if (ap === 'am' && h === 12) h = 0;
   if (h > 23 || min > 59) return null;
   return `${pad2(h)}:${pad2(min)}`;
 }

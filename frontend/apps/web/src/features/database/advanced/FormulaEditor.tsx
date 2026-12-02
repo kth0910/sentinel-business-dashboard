@@ -120,7 +120,7 @@ function propertyExamples(p: PropertySchema): string[] {
   switch (p.type) {
     case 'checkbox': return [t, `not ${t}`, 'prop("서명") and prop("날인") and prop("배송")'];
     case 'number': return [t, `${t} * 2`, `round(${t} / 3, 2)`];
-    case 'date': case 'created_time': case 'last_edited_time': return [t, `formatDate(${t}, "MMMM D, YYYY")`, `dateBetween(${t}, now(), "days")`];
+    case 'date': case 'created_time': case 'last_edited_time': return [t, `formatDate(${t}, "YYYY년 M월 D일")`, `dateBetween(${t}, now(), "days")`];
     case 'select': case 'status': return [t, `${t} == "완료"`];
     case 'multi_select': return [t, `${t}.length()`, `${t}.includes("재무")`];
     case 'person': return [t, `${t}.map(current.name())`];

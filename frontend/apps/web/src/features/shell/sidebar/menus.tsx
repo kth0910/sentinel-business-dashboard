@@ -484,7 +484,7 @@ export function openMyTasks() {
 }
 
 export const RELEASES: { label: string; date: string; url: string }[] = HELP_URL ? [
-  { label: 'Agents, rebuilt to do more for less', date: '2026-10-19', url: HELP_URL },
+  { label: '더 적은 비용으로 더 많은 일을 하도록 새로 만든 에이전트', date: '2026-10-19', url: HELP_URL },
   { label: 'CoolNotion! 3.8', date: '2026-10-13', url: HELP_URL },
   { label: 'CoolNotion! 3.7', date: '2026-09-15', url: HELP_URL },
 ] : [];

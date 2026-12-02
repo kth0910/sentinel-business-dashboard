@@ -3,6 +3,7 @@
 import type { BlockRecord, PropertySchema } from '../records.ts';
 import { formatDay, formatDuration, formatTime } from './dates.ts';
 import { formatNumber } from './numbers.ts';
+import { statusGroupMatches } from './schema.ts';
 import type { AggregationResult, AggregationSpec, PropertyValue, QueryContext, Schema, StatusGroup } from './types.ts';
 import { getPropertyValue, isEmptyValue, valueKeys, valueToNumber } from './values.ts';
 
@@ -129,7 +130,7 @@ export function aggregateValues(
       const ds = datesOf(values);
       if (!ds.length) return res(null, '');
       const pick = aggregator === 'earliest_date' ? ds.reduce((a, b) => (b.start < a.start ? b : a)) : ds.reduce((a, b) => (b.start > a.start ? b : a));
-      const day = formatDay(pick.start, (prop?.date_format as string | undefined) ?? 'MMM DD, YYYY', ctx?.now);
+      const day = formatDay(pick.start, prop?.date_format as string | undefined, ctx?.now);
       const t = pick.hasTime ? formatTime(pick.start, prop?.time_format as string | undefined) : '';
       return res(pick.start, t ? `${day} ${t}` : day);
     }
@@ -144,7 +145,7 @@ export function aggregateValues(
     case 'percent_per_group': {
       const groupName = spec?.groupName;
       const groups = ((prop?.groups ?? []) as StatusGroup[]);
-      const g = groups.find((x) => x.name === groupName || x.id === groupName);
+      const g = groups.find((x) => x.name === groupName || x.id === groupName) ?? groups.find((x) => statusGroupMatches(x, groupName));
       const n = values.filter((v) => v.kind === 'status' && v.option && g?.optionIds?.includes(v.option.id)).length;
       if (aggregator === 'percent_per_group') {
         const f = total ? n / total : 0;

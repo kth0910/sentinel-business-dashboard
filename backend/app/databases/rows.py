@@ -21,7 +21,7 @@ from app.rpc.registry import RpcContext, rpc
 MAX_DUPLICATE_ROWS = 100
 MAX_CSV_LINES = 10_001  # 머리글 포함
 MAX_CSV_COLUMNS = 200
-_CHECKED = re.compile(r"(yes|true|1|checked)", re.IGNORECASE)
+_CHECKED = re.compile(r"(yes|true|1|checked|예|체크됨)", re.IGNORECASE)
 _ID_CHARS = string.ascii_lowercase + string.digits
 
 

@@ -294,7 +294,7 @@ async def export_workspace(ctx: RpcContext, body: dict[str, Any]) -> dict[str, A
     if not files:
         raise ValidationError(NOTHING)
     stamp = datetime.now(timezone.utc).strftime("%Y-%m-%d")
-    stored = await _pack(ctx, uid, space["id"], files, f"Export-{safe_name(str(space.get('name') or ''))}-{stamp}", True)
+    stored = await _pack(ctx, uid, space["id"], files, f"내보내기-{safe_name(str(space.get('name') or ''))}-{stamp}", True)
     await _finish(ctx, uid, space["id"], stored, kind="workspace", page_id=None, notify=True)
     return {"url": stored.url, "exportURL": stored.url, "filename": stored.name, "fileName": stored.name}
 
