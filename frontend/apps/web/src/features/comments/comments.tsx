@@ -464,8 +464,8 @@ function MentionMenu({ close, onPick }: { close: () => void; onPick: MentionPick
     const dateItems: MenuItemDef[] = parsed
       ? [{ id: 'd:parsed', label: parsed.label, keywords: [q], icon: parsed.remind ? 'alarm' : 'clock', onSelect: () => onPick('d', '', parsed.value) }]
       : [
-        { id: 'd:today', label: 'Today', icon: 'clock', onSelect: () => onPick('d', '', { type: 'date', start_date: isoDate(today), date_format: 'relative' }) },
-        { id: 'd:remind', label: 'Remind me', text: 'Remind me tomorrow', icon: 'alarm', onSelect: () => onPick('d', '', { type: 'datetime', start_date: isoDate(addDays(today, 1)), start_time: '09:00', date_format: 'relative', reminder: { unit: 'minute', value: 0 } }) },
+        { id: 'd:today', label: '오늘', icon: 'clock', onSelect: () => onPick('d', '', { type: 'date', start_date: isoDate(today), date_format: 'relative' }) },
+        { id: 'd:remind', label: '리마인더', text: '내일 리마인더', icon: 'alarm', onSelect: () => onPick('d', '', { type: 'datetime', start_date: isoDate(addDays(today, 1)), start_time: '09:00', date_format: 'relative', reminder: { unit: 'minute', value: 0 } }) },
       ];
     const users = workspaceUsers();
     const pages = records.all<BlockRecord>('block').filter((b) => b.alive && (b.type === 'page' || b.type === 'collection_view_page') && toPlainText(b.properties?.title)).slice(0, 200);
@@ -478,7 +478,7 @@ function MentionMenu({ close, onPick }: { close: () => void; onPick: MentionPick
       onSelect: () => onPick('p', b.id),
     }));
     const agents = AI_ENABLED ? agentMentionItems(q, (a) => onPick('u', a.botId)) : [];
-    return { width: 300, maxHeight: 320, emptyText: t('lp.comments.no_results', 'No results'), sections: [{ title: 'Date', items: dateItems }, { title: 'People', items: people }, ...(agents.length ? [{ title: 'Agents', items: agents }] : []), { title: 'Page link', items: pageItems.slice(0, 50) }] };
+    return { width: 300, maxHeight: 320, emptyText: t('lp.comments.no_results', 'No results'), sections: [{ title: '날짜', items: dateItems }, { title: '사용자', items: people }, ...(agents.length ? [{ title: '에이전트', items: agents }] : []), { title: '페이지 링크', items: pageItems.slice(0, 50) }] };
   }, [onPick, q]);
   // picking must not close the overlays around the composer (Menu closes them all unless onSelect returns false)
   const keepOpen = useMemo(() => ({ ...def, sections: def.sections.map((sec) => ({ ...sec, items: sec.items.map((it) => ({ ...it, onSelect: () => { it.onSelect?.(); close(); return false; } })) })) }), [def, close]);
@@ -705,7 +705,7 @@ const QUICK_REACTIONS = ['👍', '❤️', '🎉', '😄', '👀', '✅', '🙏'
 export function ReactionGlyph({ emoji }: { emoji: string }) {
   if (/^(\/files\/|https?:|data:image\/)/.test(emoji)) {
     const ce = getCustomEmojis().find((e) => e.url === emoji);
-    return <img className="nc-reaction-img" src={emoji} alt={ce ? `:${ce.name}:` : 'custom emoji'} draggable={false} />;
+    return <img className="nc-reaction-img" src={emoji} alt={ce ? `:${ce.name}:` : '사용자 지정 이모지'} draggable={false} />;
   }
   return <>{emoji}</>;
 }
@@ -719,22 +719,22 @@ function pickReaction(anchor: Anchor, comment: CommentRecord) {
 
 export function commentTime(ms: number): string {
   const s = Math.floor((Date.now() - ms) / 1000);
-  if (s < 60) return 'Just now';
+  if (s < 60) return '방금';
   const m = Math.floor(s / 60);
-  if (m < 60) return `${m}m`;
+  if (m < 60) return `${m}분`;
   const h = Math.floor(m / 60);
-  if (h < 24) return `${h}h`;
+  if (h < 24) return `${h}시간`;
   const d = Math.floor(h / 24);
-  if (d < 7) return `${d}d`;
-  return new Date(ms).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+  if (d < 7) return `${d}일`;
+  return new Date(ms).toLocaleDateString('ko-KR', { month: 'short', day: 'numeric' });
 }
 
 function blockTypeLabel(blockId: string): string {
   const b = getBlock(blockId);
   if (!b) return '';
   const map: Record<string, string> = {
-    text: 'Text', header: 'Heading 1', sub_header: 'Heading 2', sub_sub_header: 'Heading 3', header_4: 'Heading 4', quote: 'Quote', callout: 'Callout',
-    bulleted_list: 'Bulleted list', numbered_list: 'Numbered list', to_do: 'To-do', toggle: 'Toggle', code: 'Code', image: 'Image', page: 'Page',
+    text: '텍스트', header: '제목 1', sub_header: '제목 2', sub_sub_header: '제목 3', header_4: '제목 4', quote: '인용', callout: '콜아웃',
+    bulleted_list: '글머리 기호 목록', numbered_list: '번호 매기기 목록', to_do: '할 일', toggle: '토글', code: '코드', image: '이미지', page: '페이지',
   };
   return map[b.type] ?? '';
 }
@@ -765,8 +765,8 @@ export function SuggestGlyph({ size = 16 }: { size?: number }) {
 }
 
 const FORMAT_LABEL: Record<string, [string, string]> = {
-  b: ['Bold', 'Unbold'], i: ['Italicize', 'Unitalicize'], _: ['Underline', 'Remove underline'], s: ['Strike through', 'Clear strikethrough'],
-  c: ['Apply code style', 'Clear code style'], h: ['Highlight', 'Remove highlight'], a: ['Add link', 'Remove link'],
+  b: ['굵게', '굵게 해제'], i: ['기울임꼴', '기울임꼴 해제'], _: ['밑줄', '밑줄 해제'], s: ['취소선', '취소선 해제'],
+  c: ['코드 스타일 적용', '코드 스타일 해제'], h: ['강조 표시', '강조 표시 해제'], a: ['링크 추가', '링크 제거'],
 };
 
 
@@ -781,7 +781,7 @@ function SuggestionChange({ discussion }: { discussion: DiscussionRecord }) {
     else if (sum.kind === 'remove') body = <><span className="lbl">{t('lp.comments.delete', 'Delete')}: </span><span className="val removed">{q(sum.removed)}</span></>;
     else if (sum.kind === 'replace') body = <><span className="lbl">{t('lp.comments.replace', 'Replace')} </span><span className="val removed">{q(sum.removed)}</span><span className="lbl"> {t('lp.comments.with', 'with')} </span><span className="val">{q(sum.added)}</span></>;
     else if (sum.kind === 'format' || sum.kind === 'unformat') {
-      const labels = FORMAT_LABEL[String(sum.format?.[0])] ?? ['Format', 'Remove format'];
+      const labels = FORMAT_LABEL[String(sum.format?.[0])] ?? ['서식 지정', '서식 해제'];
       body = <><span className="lbl">{sum.kind === 'format' ? labels[0] : labels[1]} </span><span className="val">{q(sum.target ?? '')}</span></>;
     }
   }
@@ -789,7 +789,7 @@ function SuggestionChange({ discussion }: { discussion: DiscussionRecord }) {
   return (
     <div className="nc-suggestion-change" data-suggestion-kind={sum?.kind}>
       {body}
-      {status && <span className="status">{status === 'accepted' ? 'Accepted' : 'Rejected'}</span>}
+      {status && <span className="status">{status === 'accepted' ? '수락됨' : '거부됨'}</span>}
     </div>
   );
 }
@@ -819,7 +819,7 @@ function CommentItem({ comment, discussion, first, canComment, canManage, contex
     if (mine && !isSuggestion) items.push({ label: t('lp.comments.edit', 'Edit'), icon: 'edit', onSelect: act(() => setEditing(true)) });
     items.push({
       label: first ? t('lp.comments.copy_link', 'Copy link') : t('lp.comments.copy_discussion_link', 'Copy discussion link'),
-      icon: 'link', onSelect: act(() => { void navigator.clipboard?.writeText(discussionLink(discussion)); useUI.getState().toast('Link copied'); }),
+      icon: 'link', onSelect: act(() => { void navigator.clipboard?.writeText(discussionLink(discussion)); useUI.getState().toast('링크를 복사했습니다'); }),
     });
     items.push(unread
       ? { label: t('lp.comments.mark_read', 'Mark read'), icon: 'commentRead', onSelect: act(() => markDiscussionRead(discussion.id)) }
@@ -1087,17 +1087,17 @@ function dayLabel(ms: number): string {
   const now = new Date();
   const day = (x: Date) => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
   const diff = Math.round((day(now) - day(d)) / 86400000);
-  if (diff === 0) return 'Today';
-  if (diff === 1) return 'Yesterday';
-  return d.toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: d.getFullYear() === now.getFullYear() ? undefined : 'numeric' });
+  if (diff === 0) return '오늘';
+  if (diff === 1) return '어제';
+  return d.toLocaleDateString('ko-KR', { month: 'long', day: 'numeric', year: d.getFullYear() === now.getFullYear() ? undefined : 'numeric' });
 }
 
 function notifyBell(pageId: string, anchor: HTMLElement) {
   void api('getPageNotifySettings', { pageId }).then((r) => {
     const set = (level: string) => void api('setPageNotifySettings', { pageId, level }).then((x) => records.mergeRecordMap(x.recordMap));
-    openMenu(anchor, { width: 240, sections: [{ title: 'Notify me', items: [
-      { label: 'All comments', checked: r.level === 'all_comments', onSelect: () => set('all_comments') },
-      { label: 'Replies and mentions', checked: r.level === 'replies_and_mentions', onSelect: () => set('replies_and_mentions') },
+    openMenu(anchor, { width: 240, sections: [{ title: '알림 받기', items: [
+      { label: '모든 댓글', checked: r.level === 'all_comments', onSelect: () => set('all_comments') },
+      { label: '답글과 멘션', checked: r.level === 'replies_and_mentions', onSelect: () => set('replies_and_mentions') },
     ] }] }, { placement: 'bottom-end' });
   }).catch(() => {});
 }
@@ -1185,11 +1185,11 @@ export function CommentsSidebar({ pageId }: { pageId: string }) {
           { label: t('lp.comments.open', 'Open'), checked: status === 'open', onSelect: () => setStatus('open') },
           { label: t('lp.comments.resolved', 'Resolved'), checked: status === 'resolved', onSelect: () => setStatus('resolved') },
         ] },
-        { title: 'Type', items: [
+        { title: '유형', items: [
           { label: t('lp.comments.any', 'Any'), checked: kind === 'any', onSelect: () => setKind('any') },
           { label: t('lp.comments.suggestions_only', 'Suggestions only'), checked: kind === 'suggestions', onSelect: () => setKind('suggestions') },
         ] },
-        { title: 'Read', items: [
+        { title: '읽음 상태', items: [
           { label: t('lp.comments.any', 'Any'), checked: readState === 'any', onSelect: () => setReadState('any') },
           { label: t('lp.comments.unread', 'Unread'), checked: readState === 'unread', onSelect: () => setReadState('unread') },
           { label: t('lp.comments.read', 'Read'), checked: readState === 'read', onSelect: () => setReadState('read') },
@@ -1217,8 +1217,8 @@ export function CommentsSidebar({ pageId }: { pageId: string }) {
       </div>
       {status === 'open' && openSugg.length > 0 && openSugg.some((d) => canReject(d.id)) && (
         <div className="nc-sidebar-review" data-testid="suggestions-review">
-          {openSugg.some((d) => canReview(d.id)) && <div role="button" className="nc-dialog-btn outline small" onClick={() => reviewAll(pageId, 'accept')}>Accept all</div>}
-          <div role="button" className="nc-dialog-btn outline small" onClick={() => reviewAll(pageId, 'reject')}>Reject all</div>
+          {openSugg.some((d) => canReview(d.id)) && <div role="button" className="nc-dialog-btn outline small" onClick={() => reviewAll(pageId, 'accept')}>모두 수락</div>}
+          <div role="button" className="nc-dialog-btn outline small" onClick={() => reviewAll(pageId, 'reject')}>모두 거부</div>
         </div>
       )}
       {list.length === 0 ? (
@@ -1279,7 +1279,7 @@ export function SuggestingPill({ pageId }: { pageId: string }): ReactNode {
   const commenter = commentOnly(pageId) && canSuggest(pageId);
   if (!on && !commenter) return null;
   return (
-    <div className="nc-suggesting-pill" data-tooltip={commenter ? 'Suggest changes or comment' : 'Suggesting changes'} role="status">
+    <div className="nc-suggesting-pill" data-tooltip={commenter ? '변경 제안 또는 댓글' : '변경 제안 중'} role="status">
       <SuggestGlyph size={16} />
       <span>{t('lp.comments.suggesting', 'Suggesting')}</span>
       {!commenter && (

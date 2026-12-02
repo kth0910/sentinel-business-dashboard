@@ -126,7 +126,7 @@ export function openPageRowMenu(pageId: string, anchor: Anchor, _onRename?: () =
       {
         items: [
           { label: t('lp.shell.open_in_a_new_tab', 'Open in a new tab'), icon: 'arrowDiagonalUpRight', shortcut: '⌘⇧↵', onSelect: () => window.open(pageUrl(pageId), '_blank') },
-          { label: t('lp.shell.show_in_side_preview', 'Show in side preview'), icon: 'peekSide', shortcut: '⌥Click', onSelect: () => openPeek(pageId, 'side_peek') },
+          { label: t('lp.shell.show_in_side_preview', 'Show in side preview'), icon: 'peekSide', shortcut: '⌥클릭', onSelect: () => openPeek(pageId, 'side_peek') },
         ],
       },
     ],

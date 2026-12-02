@@ -163,7 +163,7 @@ export function ConnectionsSection() {
           <div className="nc-set-input nc-set-conn-search">
             <Icon name="magnifyingGlassSmall" size={16} />
             <input aria-label={t('lp.settings.search_connections', 'Search connections')} placeholder={t('lp.settings.search_connections', 'Search connections')} value={q} onChange={(e) => setQ(e.target.value)} />
-            {q && <span role="button" className="nc-set-icon-btn" aria-label="Clear" onClick={() => setQ('')}><Icon name="xMarkSmall" size={14} /></span>}
+            {q && <span role="button" className="nc-set-icon-btn" aria-label="지우기" onClick={() => setQ('')}><Icon name="xMarkSmall" size={14} /></span>}
           </div>
           <div
             role="button"
@@ -377,13 +377,13 @@ function ManageConnections({ space }: { space: SpaceRecord }) {
               {!enterprise && <Upsell text={msg('lp.settings.upgrade_to_block_database_automations_an', '<highlight>Upgrade</highlight> to block database automations and buttons from sending webhooks to third-party tools')} onClick={() => useUI.getState().set({ settingsSection: 'plans' })} />}
             </>
           )}
-          control={<Switch label="Permit webhooks in automations" checked={webhooksOn} disabled={!enterprise} onChange={(v) => saveSpaceSettings(space.id, { disallow_webhook_automation_action: !v })} />}
+          control={<Switch label="자동화에서 웹훅 허용" checked={webhooksOn} disabled={!enterprise} onChange={(v) => saveSpaceSettings(space.id, { disallow_webhook_automation_action: !v })} />}
         />
         <Row
           id="custom-mcp-servers"
           label={t('lp.settings.turn_on_custom_mcp_servers', 'Turn on custom MCP servers')}
           description={t('lp.settings.members_can_link_agents_to_custom', 'Members can link agents to custom MCP servers not reviewed by CoolNotion!. Through those servers, agents can send content outside, pull in external data, and act in other systems.')}
-          control={<Switch label="Turn on custom MCP servers" checked={customMcp} onChange={(v) => saveSpaceSettings(space.id, { ai_custom_mcp: v })} />}
+          control={<Switch label="사용자 지정 MCP 서버 사용 설정" checked={customMcp} onChange={(v) => saveSpaceSettings(space.id, { ai_custom_mcp: v })} />}
         />
       </Group>
     </div>

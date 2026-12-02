@@ -171,7 +171,7 @@ export function ReviewsSection({ tpl }: { tpl: TemplateInfo }) {
             <div className="based">{t('lp.templates.based_on_ratingcount_plural_one_other', 'Based on {ratingCount, plural, one {# review} other {# reviews}}', { ratingCount: n })}</div>
             <div className="nc-mkt-histogram">
               {[5, 4, 3, 2, 1].map((star) => (
-                <div key={star} className="bar-row" aria-label={`${star} star rating, ${data.histogram[star - 1]} reviews`}>
+                <div key={star} className="bar-row" aria-label={`별점 ${star}점, 리뷰 ${data.histogram[star - 1]}개`}>
                   <span className="lbl">{star}</span>
                   <span className="bar"><span style={{ width: `${(data.histogram[star - 1] / max) * 100}%` }} /></span>
                   <span className="cnt">{data.histogram[star - 1]}</span>

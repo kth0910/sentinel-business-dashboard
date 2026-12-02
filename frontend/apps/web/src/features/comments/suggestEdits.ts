@@ -271,7 +271,7 @@ export function reviewAll(pageId: string, how: 'accept' | 'reject') {
       for (const did of dids) close(tx, did, how === 'accept' ? 'accepted' : 'rejected');
     }
   });
-  useUI.getState().toast(how === 'accept' ? `Accepted ${list.length} ${list.length === 1 ? 'suggestion' : 'suggestions'}` : `Rejected ${list.length} ${list.length === 1 ? 'suggestion' : 'suggestions'}`);
+  useUI.getState().toast(how === 'accept' ? `제안 ${list.length}개를 수락했습니다` : `제안 ${list.length}개를 거부했습니다`);
 }
 
 

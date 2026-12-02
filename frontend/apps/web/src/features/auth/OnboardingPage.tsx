@@ -23,9 +23,9 @@ type UseCase = 'team' | 'personal' | 'school';
 
 
 const STARTER_TEMPLATES: Record<UseCase, { id: string; label: string; icon: string }[]> = {
-  team: [{ id: 'team-wiki', label: 'Team wiki', icon: '📚' }, { id: 'project-tracker', label: 'Projects', icon: '🎯' }, { id: 'meeting-notes', label: 'Meeting notes', icon: '🗓️' }],
-  school: [{ id: 'todo-list', label: 'Assignments', icon: '✏️' }, { id: 'reading-list', label: 'Reading list', icon: '📚' }, { id: 'weekly-planner', label: 'Weekly planner', icon: '🗓️' }],
-  personal: [{ id: 'todo-list', label: 'Task list', icon: '✅' }, { id: 'journal', label: 'Journal', icon: '📔' }, { id: 'reading-list', label: 'Reading list', icon: '📚' }],
+  team: [{ id: 'team-wiki', label: '팀 위키', icon: '📚' }, { id: 'project-tracker', label: '프로젝트', icon: '🎯' }, { id: 'meeting-notes', label: '회의록', icon: '🗓️' }],
+  school: [{ id: 'todo-list', label: '과제', icon: '✏️' }, { id: 'reading-list', label: '읽기 목록', icon: '📚' }, { id: 'weekly-planner', label: '주간 계획표', icon: '🗓️' }],
+  personal: [{ id: 'todo-list', label: '할 일 목록', icon: '✅' }, { id: 'journal', label: '일기', icon: '📔' }, { id: 'reading-list', label: '읽기 목록', icon: '📚' }],
 };
 
 const EMAIL_RE = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
@@ -118,7 +118,7 @@ export function OnboardingPage() {
         await finish(res.spaceId);
       }
     } catch (e: any) {
-      useUI.getState().toast(e?.message ?? 'Error');
+      useUI.getState().toast(e?.message ?? '오류');
     } finally {
       setBusy(false);
     }
@@ -154,7 +154,7 @@ export function OnboardingPage() {
       const up = await uploadFile(f, f.name);
       transactions.run('', 'onboarding.setPhoto', (tx) => tx.update('lit_user', userId, [], { profile_photo: up.url }));
     } catch (e: any) {
-      useUI.getState().toast(e?.message ?? 'Upload failed');
+      useUI.getState().toast(e?.message ?? '업로드 실패');
     }
   };
 

@@ -600,7 +600,7 @@ function RecentlyLeftTab({ space }: { space: SpaceRecord }) {
             {rows.map((r) => (
               <div key={r.userId} className="nc-set-utable-row" role="row" data-user-id={r.userId}>
                 <div className="c-user" role="cell"><div className="nc-set-user"><UserAvatar user={user(r.userId)} size={28} /><div className="nc-set-user-text"><div className="nc-set-user-name">{displayName(user(r.userId))}</div><div className="nc-set-user-email">{user(r.userId)?.email}</div></div></div></div>
-                <div className="c-col" role="cell"><span className="nc-set-cell-btn plain">{new Date(r.leftTime).toLocaleDateString()}</span></div>
+                <div className="c-col" role="cell"><span className="nc-set-cell-btn plain">{new Date(r.leftTime).toLocaleDateString('ko-KR')}</span></div>
                 <div className="c-col" role="cell"><span className="nc-set-cell-btn plain">{t('lp.settings.count_plural_one_other_5c04', '{count, plural, one {# page item} other {# page items}}', { count: r.privatePages })}</span></div>
                 <div className="c-role" role="cell"><Button small onClick={(e) => transfer(e.currentTarget, r.userId)}>{t('lp.settings.transfer_private_pages', 'Transfer private pages')}</Button></div>
               </div>
@@ -621,19 +621,19 @@ function ProfileSettings({ space }: { space: SpaceRecord }) {
         id="people-directory"
         label={t('lp.settings.people_directory', 'People directory')}
         description={t('lp.settings.turn_on_member_profiles_and_a', 'Turn on member profiles and a people directory in this workspace')}
-        control={<Switch label="People directory" checked={spaceSetting<boolean>(space, 'people_profiles_enabled', true) !== false} onChange={(v) => saveSpaceSettings(space.id, { people_profiles_enabled: v })} />}
+        control={<Switch label="사용자 디렉터리" checked={spaceSetting<boolean>(space, 'people_profiles_enabled', true) !== false} onChange={(v) => saveSpaceSettings(space.id, { people_profiles_enabled: v })} />}
       />
       <Row
         id="hover-cards"
         label={t('lp.settings.hover_cards', 'Hover cards')}
         description={t('lp.settings.hovering_over_a_name_reveals_that', 'Hovering over a name reveals that person’s profile details')}
-        control={<Switch label="Hover cards" checked={spaceSetting<boolean>(space, 'hover_cards_enabled', true) !== false} onChange={(v) => saveSpaceSettings(space.id, { hover_cards_enabled: v })} />}
+        control={<Switch label="호버 카드" checked={spaceSetting<boolean>(space, 'hover_cards_enabled', true) !== false} onChange={(v) => saveSpaceSettings(space.id, { hover_cards_enabled: v })} />}
       />
       <Row
         id="people-activity"
         label={t('lp.settings.add_recent_activity_to_each_person', 'Add recent activity to each person’s profile')}
         description={t('lp.settings.list_the_pages_someone_has_recently', 'List the pages someone has recently created or edited, plus their latest comments')}
-        control={<Switch label="Display recent activity on member profiles" checked={spaceSetting<boolean>(space, 'people_activity_enabled', true) !== false} onChange={(v) => saveSpaceSettings(space.id, { people_activity_enabled: v })} />}
+        control={<Switch label="멤버 프로필에 최근 활동 표시" checked={spaceSetting<boolean>(space, 'people_activity_enabled', true) !== false} onChange={(v) => saveSpaceSettings(space.id, { people_activity_enabled: v })} />}
       />
     </Group>
   );
@@ -773,7 +773,7 @@ function GroupsTab({ space, admin, me, groups }: { space: SpaceRecord; admin: bo
           id="group-creation"
           label={t('lp.settings.any_member_can_create_groups', 'Any member can create groups')}
           description={t('lp.settings.if_this_is_off_group_creation', 'If this is off, group creation is limited to workspace owners and membership admins')}
-          control={<Switch label="Let every member create groups" checked={!spaceSetting(space, 'restrict_group_creation', false)} onChange={(v) => saveSpaceSettings(space.id, { restrict_group_creation: !v })} />}
+          control={<Switch label="모든 멤버에게 그룹 생성 허용" checked={!spaceSetting(space, 'restrict_group_creation', false)} onChange={(v) => saveSpaceSettings(space.id, { restrict_group_creation: !v })} />}
         />
       )}
     </div>
@@ -871,7 +871,7 @@ function AddMembersBody({ space, admin, owner, close }: { space: SpaceRecord; ad
       }
       close();
     } catch (e: any) {
-      setErr(e?.message ?? 'We hit a problem while processing that request.');
+      setErr(e?.message ?? '요청을 처리하는 중 문제가 발생했습니다.');
       setBusy(false);
     }
   };
@@ -884,7 +884,7 @@ function AddMembersBody({ space, admin, owner, close }: { space: SpaceRecord; ad
           return (
             <span key={em} className="nc-set-chip" title={who?.name ? em : undefined} data-email={em}>
               {who?.name ? <><UserAvatar user={{ name: who.name, email: em, profile_photo: who.profilePhoto }} size={16} />{who.name}</> : em}
-              <span role="button" className="x" aria-label="Remove" onClick={() => setEmails((l) => l.filter((x) => x !== em))}><Icon name="xMarkSmall" size={14} /></span>
+              <span role="button" className="x" aria-label="제거" onClick={() => setEmails((l) => l.filter((x) => x !== em))}><Icon name="xMarkSmall" size={14} /></span>
             </span>
           );
         })}
@@ -992,7 +992,7 @@ function InviteLinkBox({ space, link, enabled }: { space: SpaceRecord; link: str
       >
         {t('lp.settings.copy_link', 'Copy link')}
       </Button>
-      <Switch label="Invite link" checked={on && enabled !== false} onChange={(v) => void toggle(v)} />
+      <Switch label="초대 링크" checked={on && enabled !== false} onChange={(v) => void toggle(v)} />
     </div>
   );
 }

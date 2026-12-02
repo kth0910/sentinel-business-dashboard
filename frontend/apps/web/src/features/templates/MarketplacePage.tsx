@@ -506,8 +506,8 @@ function TemplateDetail({ tpl, all, onBack, onOpen }: { tpl: TemplateInfo; all: 
 function agoWords(ms: number): string {
   const d = Math.max(0, Math.floor((Date.now() - ms) / 86400000));
   if (d < 1) return t('lp.templates.today', 'today');
-  const unit = d >= 365 ? [Math.floor(d / 365), 'year'] : d >= 30 ? [Math.floor(d / 30), 'month'] : d >= 7 ? [Math.floor(d / 7), 'week'] : [d, 'day'];
-  return `${unit[0]} ${unit[1]}${unit[0] === 1 ? '' : 's'}`;
+  const unit = d >= 365 ? [Math.floor(d / 365), '년'] : d >= 30 ? [Math.floor(d / 30), '개월'] : d >= 7 ? [Math.floor(d / 7), '주'] : [d, '일'];
+  return `${unit[0]}${unit[1]}`;
 }
 
 /** Template page stat row: rating, downloads, ranking in its category, version update. */
