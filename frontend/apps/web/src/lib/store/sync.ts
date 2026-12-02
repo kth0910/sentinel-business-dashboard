@@ -52,6 +52,9 @@ export function connectRealtime(spaces: string[]) {
       });
     } else if (msg.type === 'presence') {
       useUI.getState().setPresence(msg.pageId, msg.viewers);
+    } else if (msg.type === 'page_access_lost') {
+      // the open page is no longer readable: the page view swaps to the no-access screen (usePageLoader)
+      window.dispatchEvent(new CustomEvent('nc:page-access-lost', { detail: msg.pageId }));
     } else if (msg.type === 'session_ended') {
       // the account is gone (a deleted demo sandbox): start over from the root (login page, or the browser's new sandbox)
       disconnectRealtime();

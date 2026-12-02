@@ -240,7 +240,7 @@ class Hub:
             self._presence_dirty = True
 
     async def _recheck_pages(self) -> None:
-        """페이지를 연 접속자가 아직 그 페이지를 열 수 있는지 다시 확인하고, 잃었으면 접속자에서 뺀다."""
+        """페이지를 연 접속자가 아직 그 페이지를 열 수 있는지 다시 확인하고, 잃었으면 page_access_lost를 보내고 접속자에서 뺀다."""
         checked: dict[tuple[str, str], bool] = {}  # 같은 (사용자, 페이지)는 한 번만
         lost: set[str] = set()
         for c in list(self.clients):
@@ -255,6 +255,8 @@ class Hub:
                     logger.exception("접속자 접근 재확인에 실패했습니다(user=%s)", c.user_id)
                     checked[key] = True  # 확인하지 못하면 그대로 둔다
             if not checked[key] and c.page == page:
+                # 그 사람에게만 한 번 알린다(page를 비우니 다음 재확인에서는 다시 오지 않는다)
+                await self._send(c, {"type": "page_access_lost", "pageId": page})
                 lost.add(page)
                 c.page = None
                 c.presence = None

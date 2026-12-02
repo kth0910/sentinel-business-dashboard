@@ -55,7 +55,7 @@ import '../editor/blocks/registerAll.ts';
 import '../editor/editor.css';
 import './page.css';
 
-export function PageView({ pageId, state, inPeek, publicView }: { pageId: string; state: 'loading' | 'ok' | 'missing'; inPeek?: boolean; publicView?: boolean }) {
+export function PageView({ pageId, state, inPeek, publicView }: { pageId: string; state: 'loading' | 'ok' | 'missing' | 'lost'; inPeek?: boolean; publicView?: boolean }) {
   const page = useBlock(pageId);
   const role = useRole('block', pageId);
   const locked = useEffectiveLock(pageId);
@@ -106,6 +106,8 @@ export function PageView({ pageId, state, inPeek, publicView }: { pageId: string
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pageId, !!page]);
 
+  // lost access while open: the old records stay cached, so don't show them
+  if (state === 'lost') return <NoAccessPage pageId={pageId} />;
   if (!page) {
     // the server tells apart missing pages and pages you can request access to
     if (state === 'missing') return publicView ? <PageNotFound /> : <NoAccessPage pageId={pageId} />;

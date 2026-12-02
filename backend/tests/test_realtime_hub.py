@@ -422,6 +422,36 @@ async def test_consecutive_broadcasts_coalesce_recheck_but_still_evict():
     assert cl.page is None
 
 
+async def test_access_lost_message():
+    access = FakeAccess(pages={"u1": {"p1"}, "u2": {"p1"}})
+    hub = Hub(access)
+    c1, cl1 = await join(hub, "u1", "a")
+    c2, cl2 = await join(hub, "u2", "b")
+    for cl in (cl1, cl2):
+        await hub.handle(cl, json.dumps({"type": "presence", "pageId": "p1", "data": {}}))
+    await hub.drain()
+    access.pages["u2"] = set()
+    await hub.broadcast([block("p1")], None)
+    await hub.drain()
+    assert c2.of("page_access_lost") == [{"type": "page_access_lost", "pageId": "p1"}]
+    assert c1.of("page_access_lost") == []
+    assert [v["userId"] for v in c1.of("presence")[-1]["viewers"]] == ["u1"]
+    # 이미 page가 비었으니 같은 변경을 다시 방송해도 또 보내지 않는다
+    await hub.broadcast([block("p1")], None)
+    await hub.drain()
+    assert len(c2.of("page_access_lost")) == 1
+
+
+async def test_no_lost_message_when_allowed():
+    hub = Hub(FakeAccess(pages={"u1": {"p1"}}))
+    c1, cl1 = await join(hub, "u1")
+    await hub.handle(cl1, json.dumps({"type": "presence", "pageId": "p1", "data": {}}))
+    await hub.broadcast([block("p1")], None)
+    await hub.drain()
+    assert c1.of("page_access_lost") == []
+    assert cl1.page == "p1"
+
+
 class NotificationAccess(FakeAccess):
     """notification은 user_id가 같을 때만 editor, 아니면 none(record_role 규칙과 같다)."""
 
