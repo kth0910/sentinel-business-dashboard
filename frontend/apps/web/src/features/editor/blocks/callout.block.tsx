@@ -71,7 +71,7 @@ function CalloutBlock({ block, depth, readOnly }: BlockProps) {
                 <div
                   role="button"
                   tabIndex={0}
-                  aria-label={`${icon.startsWith('/') || icon.startsWith('http') || icon.startsWith('lit-icon') ? '' : `${icon} `}Change callout icon`}
+                  aria-label={`${icon.startsWith('/') || icon.startsWith('http') || icon.startsWith('lit-icon') ? '' : `${icon} `}콜아웃 아이콘 바꾸기`}
                   className="lit-record-icon notranslate nc-callout-icon-btn"
                   onMouseDown={(e) => e.preventDefault()}
                   onClick={(e) => !readOnly && editCalloutIcon(block, e.currentTarget)}
@@ -111,7 +111,7 @@ registerBlockMenu(['callout'], ({ block, turnInto, color }) => [
   turnInto,
   color,
   {
-    label: 'Edit icon', icon: 'iconEdit',
+    label: '아이콘 편집', icon: 'iconEdit',
     onSelect: () => {
       const el = blockElement(block.id)?.querySelector('.nc-callout-icon-btn') as HTMLElement | null;
       setTimeout(() => editCalloutIcon(block, el ?? blockElement(block.id)!.getBoundingClientRect()), 0);

@@ -26,17 +26,17 @@ import { AI_ENABLED } from '../../ai/enabled.ts';
 
 // AI_ENABLED가 꺼져 있으면 AI 안내 없이 명령 안내만 보인다.
 const PLACEHOLDER: Record<string, string> = {
-  text: AI_ENABLED ? 'Press ‘space’ for AI or ‘/’ to open commands' : '‘/’를 입력해 명령 열기',
-  header: 'Heading 1',
-  sub_header: 'Heading 2',
-  sub_sub_header: 'Heading 3',
-  header_4: 'Heading 4',
-  bulleted_list: 'List',
-  numbered_list: 'List',
-  to_do: 'To-do',
-  toggle: 'Toggle',
-  quote: 'Empty quote',
-  callout: 'Type something…',
+  text: AI_ENABLED ? 'AI는 ‘스페이스’, 명령은 ‘/’를 누르세요' : '‘/’를 입력해 명령 열기',
+  header: '제목 1',
+  sub_header: '제목 2',
+  sub_sub_header: '제목 3',
+  header_4: '제목 4',
+  bulleted_list: '목록',
+  numbered_list: '목록',
+  to_do: '할 일',
+  toggle: '토글',
+  quote: '빈 인용',
+  callout: '내용을 입력하세요…',
 };
 
 const HEADING_TAG: Record<string, 'h2' | 'h3' | 'h4' | 'h5'> = { header: 'h2', sub_header: 'h3', sub_sub_header: 'h4', header_4: 'h5' };
@@ -119,7 +119,7 @@ export function ToggleTriangle({ open, onToggle, lineHeight, empty }: { open: bo
       <div
         role="button"
         tabIndex={0}
-        aria-label={open ? 'Close' : 'Open'}
+        aria-label={open ? '닫기' : '열기'}
         aria-expanded={open}
         className="nc-toggle-btn nc-toggle-caret"
         onMouseDown={(e) => e.preventDefault()}
@@ -146,7 +146,7 @@ export function EmptyToggle({ blockId, readOnly, heading, label }: { blockId: st
           useEditor.getState().requestFocus(id, 0);
         }}
       >
-        {label ?? 'Empty toggle. Click or drop blocks here.'}
+        {label ?? '빈 토글입니다. 클릭하거나 블록을 끌어 놓으세요.'}
       </div>
     </div>
   );
@@ -175,14 +175,14 @@ function listFormatItem(block: BlockRecord): MenuItemDef {
   const first = runStart(block.id, block.type);
   const cur = (getBlock(first)?.format?.list_format as string | undefined) ?? '';
   const options: [string, string][] = numbered
-    ? [['numbers', 'Numbers'], ['letters', 'Letters'], ['roman', 'Roman numerals']]
-    : [['disc', 'Disc'], ['circle', 'Circle'], ['square', 'Square']];
+    ? [['numbers', '숫자'], ['letters', '영문자'], ['roman', '로마 숫자']]
+    : [['disc', '채운 원'], ['circle', '빈 원'], ['square', '사각형']];
   return {
-    label: 'List format', icon: numbered ? 'listNumber' : 'listBullet',
+    label: '목록 형식', icon: numbered ? 'listNumber' : 'listBullet',
     submenu: () => ({
       width: 200, role: 'menu',
       sections: [{ items: [
-        { label: 'Default', checked: !cur, onSelect: () => run('blockActions.listFormat', (tx) => setFormat(tx, first, { list_format: undefined } as any)) },
+        { label: '기본', checked: !cur, onSelect: () => run('blockActions.listFormat', (tx) => setFormat(tx, first, { list_format: undefined } as any)) },
         ...options.map(([v, label]) => ({ label, checked: cur === v, onSelect: () => run('blockActions.listFormat', (tx) => setFormat(tx, first, { list_format: v } as any)) })),
       ] }],
     }),
@@ -310,12 +310,12 @@ registerBlockMenu(['quote'], ({ ids, block, turnInto, color }) => [
   turnInto,
   color,
   {
-    label: 'Quote size', icon: 'quoteText',
+    label: '인용 크기', icon: 'quoteText',
     submenu: () => ({
       width: 220,
       sections: [{
         items: (['default', 'large'] as const).map((s) => ({
-          label: s === 'default' ? 'Default' : 'Large',
+          label: s === 'default' ? '기본' : '크게',
           checked: (block.format?.quote_size ?? 'default') === s,
           onSelect: () => {
             run('actionRegistry.createQuoteSizeAction', (tx) => { for (const id of ids) setFormat(tx, id, { quote_size: s === 'large' ? 'large' : undefined }); });

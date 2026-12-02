@@ -16,6 +16,7 @@ import { openMoveToDialog } from '../page/MoveTo.tsx';
 import { applySlashOverrides, extraSlashItems } from './blocks/registry.ts';
 import { useUI } from '../../lib/store/ui.ts';
 import { ColorSwatch } from './colorSwatch.tsx';
+import { colorTextLabel, colorBackgroundLabel } from './labels.ts';
 import { stickyFormat } from './prefs.ts';
 import { turnIntoItems } from './inline/turnInto.ts';
 import { AI_ENABLED } from '../ai/enabled.ts';
@@ -200,7 +201,7 @@ export function presentFrom(blockId: string | undefined, pageId?: string) {
 export function slashCatalog(): SlashItem[] {
   const items: SlashItem[] = [
     t('ai-meeting-notes', 'AI meeting notes', 'Suggested', 'paperMicrophone', media('meeting_notes'), { keywords: kw('meeting notes ai meeting notes transcription dictation audio speech record voice aimn meet') }),
-    t('html-suggested', 'HTML', 'Suggested', 'aiBlock', media('html'), { hint: 'Embeds', badge: 'New', keywords: kw('html embed web page') }),
+    t('html-suggested', 'HTML', 'Suggested', 'aiBlock', media('html'), { hint: '임베드', badge: 'New', keywords: kw('html embed web page') }),
 
     t('text', 'Text', 'Basic blocks', 'textNormal', textType('text'), { keywords: ['plain', 'paragraph'] }),
     t('h1', 'Heading 1', 'Basic blocks', 'textH1', textType('header'), { hint: '#', keywords: ['h1', 'title', 'big', 'heading'] }),
@@ -270,14 +271,14 @@ export function slashCatalog(): SlashItem[] {
       const id = place(ctx, name === 'PDF' ? 'pdf' : 'embed', { focus: false, format: { embed_provider: name } });
       window.dispatchEvent(new CustomEvent('nc:open-block-placeholder', { detail: { blockId: id } }));
     }, { keywords: ['embed', ...(EMBED_KEYWORDS[name] ?? [])] })),
-    ...['Asana', 'GitLab', 'GitHub'].map((name) => t(`synced-db-${name}`, name, 'Synced Databases', 'refresh', () => useUI.getState().toast(`${name} sync requires connecting an integration.`), { keywords: ['sync', 'synced database', `${name.toLowerCase()} sync`] })),
+    ...['Asana', 'GitLab', 'GitHub'].map((name) => t(`synced-db-${name}`, name, 'Synced Databases', 'refresh', () => useUI.getState().toast(`${name} 동기화를 쓰려면 연동을 연결해야 합니다.`), { keywords: ['sync', 'synced database', `${name.toLowerCase()} sync`] })),
     ...IMPORTS.map(([name, icon, kind, words]) => t(`import-${name}`, name, 'Import', icon, (ctx) => openImportFlow(kind, ctx), { badge: name === 'Google Docs' ? 'New' : undefined, keywords: kw(words) })),
 
     // “Turn into” uses the block menu catalog from inline/turnInto.ts. The slash
     // search reaches them as "/turn", "/turninto", "/turnbullet", "/turncallout", "/turnintotoggleh1" (…078).
-    ...turnIntoItems({ includeSynced: true }).map((ti) => t(TURN_IDS[ti.label] ?? `turn-${ti.label.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`, ti.label, 'Turn into', ti.icon, (ctx) => ti.apply([ctx.blockId], ctx.anchor), {
+    ...turnIntoItems({ includeSynced: true }).map((ti) => ({ ti, en: ti.en ?? ti.label })).map(({ ti, en }) => t(TURN_IDS[en] ?? `turn-${en.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`, ti.label, 'Turn into', ti.icon, (ctx) => ti.apply([ctx.blockId], ctx.anchor), {
       turnType: ti.columns || ti.pickParent ? undefined : ti.type, turnToggleable: !!ti.format?.toggleable,
-      keywords: ['turn into', 'turninto', 'turn', 'convert', `turn into ${ti.label.toLowerCase()}`, ...turnAliases(ti.label)],
+      keywords: ['turn into', 'turninto', 'turn', 'convert', '전환', en.toLowerCase(), `turn into ${en.toLowerCase()}`, ...turnAliases(en)],
     })),
 
     t('copy-link', 'Copy block link', 'Actions', 'link', (ctx) => copyPageLink(pageIdOfBlock(ctx.blockId) ?? ctx.blockId, ctx.blockId), { shortcut: '⌘⌃L', keywords: ['copy link', 'link', 'url', 'anchor'] }),
@@ -301,9 +302,44 @@ export function slashCatalog(): SlashItem[] {
   ];
   // block modules (editor/blocks/*.block.tsx) replace how some items create their block (callout v2, tabs, embeds…);
   // other areas add items through registerSlashItems (AI image, skills …)
-  const all = applySlashOverrides([...items, ...extraSlashItems()]);
+  const all = applySlashOverrides([...items.map(koItem), ...extraSlashItems()]);
   return AI_ENABLED ? all : all.filter((it) => !AI_SLASH_IDS.includes(it.id));
 }
+
+/** 화면 이름·배지를 한국어로 바꾸고, 영어 원래 이름은 검색어로 남긴다(“/heading”처럼 영어로도 찾게). */
+function koItem(it: SlashItem): SlashItem {
+  const ko = SLASH_KO[it.label] ?? colorItemKo(it.id);
+  const badge = it.badge ? BADGE_KO[it.badge] ?? it.badge : undefined;
+  if (!ko) return badge === it.badge ? it : { ...it, badge };
+  return { ...it, label: ko, badge, keywords: [...(it.keywords ?? []), it.label.toLowerCase()] };
+}
+
+function colorItemKo(id: string): string | undefined {
+  const m = /^(color|bg)-(.+)$/.exec(id);
+  if (!m || !(COLOR_NAMES as readonly string[]).includes(m[2])) return undefined;
+  const c = m[2] as (typeof COLOR_NAMES)[number];
+  return m[1] === 'color' ? colorTextLabel(c) : colorBackgroundLabel(c);
+}
+
+const BADGE_KO: Record<string, string> = { New: '신규', Beta: '베타' };
+
+const SLASH_KO: Record<string, string> = {
+  'AI meeting notes': 'AI 회의록', Text: '텍스트', 'Heading 1': '제목 1', 'Heading 2': '제목 2', 'Heading 3': '제목 3', 'Heading 4': '제목 4',
+  'Bulleted list': '글머리 기호 목록', 'Numbered list': '번호 매기기 목록', 'Task list': '할 일 목록', 'Toggle list': '토글 목록', Page: '페이지',
+  Callout: '콜아웃', Quote: '인용', Table: '표', Divider: '구분선', 'Page link': '페이지 링크',
+  Image: '이미지', Video: '동영상', Audio: '오디오', Code: '코드', File: '파일', 'Web bookmark': '웹 북마크',
+  'Table view': '표 보기', 'Board view': '보드 보기', 'Gallery view': '갤러리 보기', 'List view': '리스트 보기', 'Feed view': '피드 보기',
+  'Dashboard view': '대시보드 보기', 'Calendar view': '캘린더 보기', 'Timeline view': '타임라인 보기', 'Map view': '지도 보기',
+  'Column bar chart': '세로 막대 차트', 'Row bar chart': '가로 막대 차트', 'Line chart': '꺾은선 차트', 'Donut chart': '도넛 차트', 'Number chart': '숫자 차트',
+  Form: '폼', 'Database - Inline': '데이터베이스 - 인라인', 'Database full page': '데이터베이스 - 전체 페이지', 'Linked data source view': '연결된 데이터 소스 보기',
+  'Contents list': '목차', 'Block equation': '블록 수식', Button: '버튼', Breadcrumb: '이동 경로', Tabs: '탭', 'Mirrored block': '동기화 블록',
+  'Toggle heading 1': '토글 제목 1', 'Toggle heading 2': '토글 제목 2', 'Toggle heading 3': '토글 제목 3',
+  '2 columns': '2개 열', '3 columns': '3개 열', '4 columns': '4개 열', '5 columns': '5개 열', 'Code - Mermaid': '코드 - Mermaid', 'AI Block': 'AI 블록',
+  'Mention someone': '사람 멘션', 'Mention pages and data sources': '페이지·데이터 소스 멘션', 'Date or reminder': '날짜 또는 리마인더', Emoji: '이모지',
+  'Inline equation': '인라인 수식', Embed: '임베드', 'Plain text and Markdown': '일반 텍스트와 Markdown', Word: 'Word',
+  'Copy block link': '블록 링크 복사', Duplicate: '복제', 'Move to': '옮기기', Delete: '삭제', Comment: '댓글',
+  'Start presenting here': '여기서 프레젠테이션 시작', 'Ask AI': 'AI에게 묻기', Skills: '스킬',
+};
 
 /** Compact aliases of a Turn into target: "Bulleted list" → turnbullet, turnintobulletedlist … (…078). */
 function turnAliases(label: string): string[] {

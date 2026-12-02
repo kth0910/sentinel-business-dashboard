@@ -10,7 +10,10 @@ import { openPagePicker } from './PagePicker.tsx';
 import { turnIntoOverride } from '../blocks/registry.ts';
 
 export interface TurnIntoItem {
+  /** 화면에 보이는 이름(한국어) */
   label: string;
+  /** 영어 원래 이름: 슬래시 메뉴의 안정 id·영어 검색어에 쓴다 */
+  en?: string;
   icon: string;
   type: BlockType;
   format?: Record<string, unknown>;
@@ -79,7 +82,7 @@ export function turnIntoItems(opts?: { includeSynced?: boolean }): TurnIntoItem[
     {
       label: 'Page in', icon: 'docSend', type: 'page', pickParent: true,
       apply: (ids, anchor) => openPagePicker(anchor ?? new DOMRect(window.innerWidth / 2 - 160, 120, 0, 0), {
-        placeholder: 'Turn into page in…',
+        placeholder: '페이지를 옮길 위치 선택…',
         exclude: ids,
         onPick: (parentId) => {
           for (const id of ids) convertToPage(id);
@@ -105,12 +108,19 @@ export function turnIntoItems(opts?: { includeSynced?: boolean }): TurnIntoItem[
     simple('Toggle heading 4', 'textH4Toggle', 'header_4', { toggleable: true }),
     ...[2, 3, 4, 5].map((n): TurnIntoItem => ({ label: `${n} columns`, icon: `rectangleSplit${n}`, type: 'column_list', columns: n, apply: (ids) => convertToColumns(ids, n) })),
   ];
-  return items;
+  return items.map((it) => ({ ...it, en: it.label, label: TURN_KO[it.label] ?? it.label.replace(/^(\d) columns$/, '$1개 열') }));
 }
+
+const TURN_KO: Record<string, string> = {
+  Text: '텍스트', 'Heading 1': '제목 1', 'Heading 2': '제목 2', 'Heading 3': '제목 3', 'Heading 4': '제목 4', Page: '페이지', 'Page in': '다른 페이지 안으로',
+  'Bulleted list': '글머리 기호 목록', 'Numbered list': '번호 매기기 목록', 'Task list': '할 일 목록', 'Toggle list': '토글 목록', Code: '코드', Quote: '인용',
+  Callout: '콜아웃', 'Block equation': '블록 수식', 'Synced block': '동기화 블록',
+  'Toggle heading 1': '토글 제목 1', 'Toggle heading 2': '토글 제목 2', 'Toggle heading 3': '토글 제목 3', 'Toggle heading 4': '토글 제목 4',
+};
 
 /** Label of the current block type in the text action menu's first row ("Normal Text" for text). */
 export function blockTypeLabel(type: BlockType, toggleable: boolean): string {
-  if (type === 'text') return 'Normal Text';
+  if (type === 'text') return '일반 텍스트';
   const it = turnIntoItems().find((x) => x.type === type && !!x.format?.toggleable === toggleable && !x.columns && !x.pickParent);
-  return it?.label ?? 'Turn into';
+  return it?.label ?? '전환';
 }

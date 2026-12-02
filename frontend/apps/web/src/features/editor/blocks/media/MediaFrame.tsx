@@ -24,8 +24,8 @@ export function AlignButton({ block }: { block: BlockRecord }) {
   return (
     <ActionButton
       icon={icon}
-      tooltip="Alignment"
-      label="Align block"
+      tooltip="정렬"
+      label="블록 정렬"
       onClick={(e) => openMenu(e.currentTarget, {
         width: 180,
         sections: [{

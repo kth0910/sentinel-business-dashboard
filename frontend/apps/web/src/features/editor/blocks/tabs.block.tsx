@@ -3,7 +3,7 @@
 // The tab title is numbered when needed, and its children are the tab content; an optional icon appears in the text
 // block’s format.page_icon. Card border 1px var(--lp-border-primary), r16; tablist pills role=tab
 // 32px, padding 0 10px, r9999, 14px/500 (selected rgba(67, 20, 7, 0.05) + texPri, others rgb(129, 140, 248)); "Add tab"
-// + 28×28 on hover; empty tab hint "Empty tab. Click or drop blocks inside.". Tab menu: Rename, Edit icon,
+// + 28×28 on hover; empty tab hint "빈 탭입니다. 클릭하거나 블록을 끌어 놓으세요.". Tab menu: Rename, Edit icon,
 // Copy link, Delete. The selected tab is per-viewer UI state.
 import { useEffect, useRef, useState } from 'react';
 import type { BlockRecord } from '@nc/shared/records.ts';
@@ -104,10 +104,10 @@ function TabPill({ tab, index, selected, readOnly, onSelect, blockId }: { tab: B
               width: 220,
               sections: [{
                 items: [
-                  { label: 'Rename', icon: 'pencilLine', onSelect: () => { setTimeout(startRename, 0); } },
-                  { label: 'Edit icon', icon: 'iconEdit', onSelect: () => { setTimeout(() => ref.current && openIconPicker(ref.current, { current: icon, onPick: (val) => run('tabBlockActions.setIcon', (tx) => setFormat(tx, tab.id, { page_icon: val ?? undefined })) }), 0); } },
-                  { label: 'Copy link', icon: 'link', onSelect: () => copyPageLink(pageIdOfBlock(blockId) ?? blockId, tab.id) },
-                  { label: 'Delete', icon: 'trash', onSelect: () => deleteTab(blockId, tab.id) },
+                  { label: '이름 바꾸기', icon: 'pencilLine', onSelect: () => { setTimeout(startRename, 0); } },
+                  { label: '아이콘 편집', icon: 'iconEdit', onSelect: () => { setTimeout(() => ref.current && openIconPicker(ref.current, { current: icon, onPick: (val) => run('tabBlockActions.setIcon', (tx) => setFormat(tx, tab.id, { page_icon: val ?? undefined })) }), 0); } },
+                  { label: '링크 복사', icon: 'link', onSelect: () => copyPageLink(pageIdOfBlock(blockId) ?? blockId, tab.id) },
+                  { label: '삭제', icon: 'trash', onSelect: () => deleteTab(blockId, tab.id) },
                 ],
               }],
             });
@@ -165,13 +165,13 @@ function TabsBlock({ block, depth, readOnly }: BlockProps) {
     <div className="nc-bpad">
       <div className="nc-tabs-card">
         <div className="nc-tabs-strip">
-          <div role="tablist" aria-label="Tab block" aria-orientation="horizontal" style={{ display: 'flex', flexWrap: 'wrap', gap: 4 }}>
+          <div role="tablist" aria-label="탭 블록" aria-orientation="horizontal" style={{ display: 'flex', flexWrap: 'wrap', gap: 4 }}>
             {tabs.map((t, i) => (
               <TabPill key={t.id} tab={t} index={i} blockId={block.id} selected={t.id === current?.id} readOnly={readOnly} onSelect={() => select(t.id)} />
             ))}
           </div>
           {!readOnly && (
-            <div role="button" aria-label="Add tab" className="nc-tab-add" data-tooltip="Add tab" onMouseDown={(e) => e.preventDefault()} onClick={() => { const id = addTab(block.id); select(id); }}>
+            <div role="button" aria-label="탭 추가" className="nc-tab-add" data-tooltip="탭 추가" onMouseDown={(e) => e.preventDefault()} onClick={() => { const id = addTab(block.id); select(id); }}>
               <Icon name="plus" size={16} />
             </div>
           )}
@@ -192,7 +192,7 @@ function TabsBlock({ block, depth, readOnly }: BlockProps) {
                   useEditor.getState().requestFocus(id, 0);
                 }}
               >
-                Empty tab. Click or drop blocks inside.
+                빈 탭입니다. 클릭하거나 블록을 끌어 놓으세요.
               </div>
             )}
           </div>
