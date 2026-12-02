@@ -6,6 +6,8 @@ import { t } from '../shell/i18n.ts';
 import { AI_ENABLED } from '../ai/enabled.ts';
 import { PUBLIC_WEB_ENABLED } from '../page/publicWeb.ts';
 import { DOMAIN_JOIN_ENABLED } from './memberFeatures.ts';
+import { hiddenAdminSection } from './adminFeatures.ts';
+import { PASSKEYS_ENABLED, SECONDARY_EMAILS_ENABLED, TWO_STEP_ENABLED } from './accountFeatures.ts';
 
 export interface SettingsHit {
   section: string;
@@ -32,8 +34,15 @@ export function settingsIndex(): SettingsHit[] {
   return allSettingsIndex()
     .filter((h) => AI_ENABLED || !AI_SECTIONS.includes(h.section))
     .filter((h) => PUBLIC_WEB_ENABLED || (h.section !== 'public-pages' && h.id !== 'disable-public-access'))
-    .filter((h) => DOMAIN_JOIN_ENABLED || !h.id?.startsWith('allowed-email-domains'));
+    .filter((h) => DOMAIN_JOIN_ENABLED || !h.id?.startsWith('allowed-email-domains'))
+    .filter((h) => !hiddenAdminSection(h.section))
+    .filter((h) => h.section !== 'account' || !HIDDEN_ACCOUNT_ROWS.includes(h.id ?? ''));
 }
+
+/** 꺼진 계정 기능의 설정 행(accountFeatures.ts). */
+const HIDDEN_ACCOUNT_ROWS: readonly string[] = [
+  ...(PASSKEYS_ENABLED ? [] : ['passkeys']), ...(TWO_STEP_ENABLED ? [] : ['two-step']), ...(SECONDARY_EMAILS_ENABLED ? [] : ['emails']),
+];
 
 function allSettingsIndex(): SettingsHit[] {
   return [

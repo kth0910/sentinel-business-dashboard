@@ -15,6 +15,9 @@ import {
   loadAccountSecurity, openManageEmails, openManageTwoStep, openRemovePassword, openTwoStepSetup, startDeleteAccount, type AccountSecurity,
 } from './accountSecurity.tsx';
 import { addPasskeyFlow, loadPasskeys, openManagePasskeys, type PasskeyInfo } from '../passkeys.tsx';
+import {
+  ADD_PASSWORD_ENABLED, COMPANY_PASSWORD_NOTICE, PASSKEYS_ENABLED, REMOVE_PASSWORD_ENABLED, SECONDARY_EMAILS_ENABLED, TWO_STEP_ENABLED,
+} from '../accountFeatures.ts';
 
 function saveUser(patch: Partial<UserRecord>) {
   const id = useSession.getState().userId;
@@ -33,7 +36,7 @@ export function AccountSection() {
   const reloadSecurity = () => void loadAccountSecurity().then(setSec).catch(() => setSec(null));
   useEffect(reloadSecurity, []);
   const [passkeys, setPasskeys] = useState<PasskeyInfo[] | null>(null);
-  useEffect(() => { void loadPasskeys().then(setPasskeys).catch(() => setPasskeys([])); }, []);
+  useEffect(() => { if (PASSKEYS_ENABLED) void loadPasskeys().then(setPasskeys).catch(() => setPasskeys([])); }, []);
   const mfaOn = !!sec?.mfa.enabled;
 
   const commitName = () => {
@@ -96,7 +99,7 @@ export function AccountSection() {
             )}
           </div>
         </div>
-        {passkeys !== null && !passkeys.length && (
+        {PASSKEYS_ENABLED && passkeys !== null && !passkeys.length && (
           <div className="nc-set-col-start">
             <div className="nc-set-callout">
               <Icon name="shieldLock" size={22} />
@@ -112,9 +115,9 @@ export function AccountSection() {
           id="emails"
           label={t('lp.settings.email', 'Email')}
           description={sec && sec.emails.length > 1 ? `${user?.email} · ${t('lp.settings.more_7a79', '+{count} more', { count: sec.emails.length - 1 })}` : user?.email}
-          control={<Button onClick={() => openManageEmails(reloadSecurity)}>{t('lp.settings.manage_emails', 'Manage emails')}</Button>}
+          control={SECONDARY_EMAILS_ENABLED ? <Button onClick={() => openManageEmails(reloadSecurity)}>{t('lp.settings.manage_emails', 'Manage emails')}</Button> : undefined}
         />
-        <Row
+        {PASSKEYS_ENABLED && <Row
           id="passkeys"
           label={t('lp.settings.passkeys', 'Passkeys')}
           badge={<Badge>{t('lp.settings.recommended', 'Recommended')}</Badge>}
@@ -122,8 +125,8 @@ export function AccountSection() {
           control={passkeys?.length
             ? <Button onClick={() => openManagePasskeys(passkeys, setPasskeys)}>{t('lp.settings.manage_passkeys_726f', 'Manage passkeys')}</Button>
             : <Button onClick={() => void addPasskeyFlow(setPasskeys)}>{t('lp.settings.add_passkey', 'Add passkey')}</Button>}
-        />
-        <Row
+        />}
+        {TWO_STEP_ENABLED && <Row
           id="two-step"
           label={t('lp.settings.two_step_verification', 'Two-step verification')}
           description={mfaOn
@@ -136,19 +139,21 @@ export function AccountSection() {
               <Button disabled={!sec || !hasPw} onClick={() => sec && openTwoStepSetup(sec, reloadSecurity)}>{t('lp.settings.add_a_verification_option', 'Add a verification option')}</Button>
             </span>
           )}
-        />
+        />}
         <Row
           id="password"
           label={t('lp.settings.password_8be3', 'Password')}
-          description={hasPw === false ? t('lp.settings.give_your_account_a_password', 'Give your account a password') : t('lp.settings.change_your_sign_in_password', 'Change your sign-in password')}
-          control={
+          description={hasPw === false
+            ? (ADD_PASSWORD_ENABLED ? t('lp.settings.give_your_account_a_password', 'Give your account a password') : COMPANY_PASSWORD_NOTICE)
+            : t('lp.settings.change_your_sign_in_password', 'Change your sign-in password')}
+          control={hasPw === false && !ADD_PASSWORD_ENABLED ? undefined : (
             <span className="nc-set-btn-row">
-              {hasPw && <Button onClick={() => openRemovePassword(mfaOn, reloadSecurity)}>{t('lp.settings.remove_password', 'Remove password')}</Button>}
+              {REMOVE_PASSWORD_ENABLED && hasPw && <Button onClick={() => openRemovePassword(mfaOn, reloadSecurity)}>{t('lp.settings.remove_password', 'Remove password')}</Button>}
               <Button onClick={() => openPasswordDialog(!!hasPw, reloadSecurity)}>
                 {hasPw === false ? t('lp.settings.add_password', 'Add password') : t('lp.settings.change_password', 'Change password')}
               </Button>
             </span>
-          }
+          )}
         />
       </Group>
 

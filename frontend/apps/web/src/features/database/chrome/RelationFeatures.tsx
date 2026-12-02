@@ -19,6 +19,7 @@ import { turnOffDependencies, turnOnDependencies, updateDependencySettings, firs
 import { isTaskDatabase, undoTaskDatabase } from '../taskdb.ts';
 import { openTurnIntoTasksDialog } from './TurnIntoTasks.tsx';
 import { AI_ENABLED } from '../../ai/enabled.ts';
+import { DEVELOPER_CONNECTIONS_ENABLED } from '../../settings/adminFeatures.ts';
 import { isSkillsDatabase, openTurnIntoSkillsDialog, undoSkillsDatabase } from '../../ai/SkillsDatabase.tsx';
 import { SprintSettingsBody } from '../sprints/SprintSettings.tsx';
 import { useCollectionAccess } from '../access.ts';
@@ -45,8 +46,9 @@ export function moreSettingsItems(opts: { collection: CollectionRecord; view: Co
     { id: 'subitems', label: `Sub-${noun.items}`, icon: 'listToggleIndent', right: <Icon name="arrowChevronSingleRightSmall" size={16} style={{ color: 'var(--lp-icon-tertiary)' }} />, onSelect: () => opts.go('subitems') },
     { id: 'deps', label: 'Dependencies', icon: 'arrowTurnDownRight', right: <Icon name="arrowChevronSingleRightSmall" size={16} style={{ color: 'var(--lp-icon-tertiary)' }} />, onSelect: () => opts.go('dependencies') },
     ...(isTaskDatabase(opts.collection) ? [{ id: 'sprints', label: 'Sprints', icon: 'sprint', right: <Icon name="arrowChevronSingleRightSmall" size={16} style={{ color: 'var(--lp-icon-tertiary)' }} />, onSelect: () => opts.go('sprints') }] : []),
-    // API connections of this database (features/developer: list / add / remove, page ••• › Connections)
-    connectionsMenuItem(opts.block.id, (label, icon, extra) => ({ id: 'conn', label, icon, ...extra })),
+    // API connections of this database (features/developer: list / add / remove, page ••• › Connections).
+    // 개발자 연결은 쓰지 않는다(adminFeatures.ts).
+    ...(DEVELOPER_CONNECTIONS_ENABLED ? [connectionsMenuItem(opts.block.id, (label, icon, extra) => ({ id: 'conn', label, icon, ...extra }))] : []),
     { id: 'layout', label: 'Adjust entry layout', icon: 'layout', onSelect: () => { opts.close(); openLayoutBuilder(opts.collection.id); } },
   ];
 }
