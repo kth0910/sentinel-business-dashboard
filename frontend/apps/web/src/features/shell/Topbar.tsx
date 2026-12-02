@@ -115,10 +115,6 @@ function RouteTitle({ name }: { name: string }) {
 
 const MARKETPLACE_TABS: Record<string, () => string> = {
   templates: () => t('lp.shell.templates', 'Templates'),
-  agents: () => t('lp.shell.agents', 'Agents'),
-  consultants: () => t('lp.shell.consultants', 'Consultants'),
-  skills: () => t('lp.shell.skills', 'Skills'),
-  connections: () => t('lp.shell.connections', 'Connections'),
 };
 
 function MarketplaceActions() {

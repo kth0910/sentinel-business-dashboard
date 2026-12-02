@@ -28,6 +28,7 @@ import { openCreateWorkspaceDialog, openJoinOrCreateWorkspaceDialog } from './Wo
 import { canCreateTeamspace, policyTooltip } from '../../settings/spaceSettings.ts';
 import { litPresets, presetById, presetConfig, presetTab, workspaceSidebarPresets, type SidebarPreset } from '../../settings/sidebarPresets.ts';
 import { confirmDialog } from '../../page/confirm.tsx';
+import { AI_ENABLED } from '../../ai/enabled.ts';
 import { canTurnIntoWiki, isWikiPage, turnIntoWiki, undoWiki } from '../../page/wiki.tsx';
 
 const me = () => useSession.getState().userId ?? '';
@@ -464,8 +465,11 @@ export function openAppsMenu(anchor: Anchor) {
     sections: [{
       items: [
         { label: t('lp.shell.library', 'Library'), icon: 'bookshelf', onSelect: () => navigate(`/${domain}/library`) },
-        { label: t('lp.shell.ai_meeting_notes', 'AI meeting notes'), icon: 'libPaperMic', onSelect: () => navigate(`/${domain}/library/meetings`) },
-        { label: t('lp.shell.skills', 'Skills'), icon: 'libPaperSkill', onSelect: () => navigate(`/${domain}/library/skills`) },
+        // AI 회의록·스킬은 AI 기능이라 AI_ENABLED가 꺼져 있으면 숨긴다(사이드바 바로가기와 같은 규칙, sidebarAi.ts)
+        ...(AI_ENABLED ? [
+          { label: t('lp.shell.ai_meeting_notes', 'AI meeting notes'), icon: 'libPaperMic', onSelect: () => navigate(`/${domain}/library/meetings`) },
+          { label: t('lp.shell.skills', 'Skills'), icon: 'libPaperSkill', onSelect: () => navigate(`/${domain}/library/skills`) },
+        ] : []),
         { label: t('lp.shell.my_tasks', 'My Tasks'), icon: 'checkmarkSquare', onSelect: () => openMyTasks() },
         { label: t('lp.shell.marketplace', 'Marketplace'), icon: 'templates', onSelect: () => navigate(`/${domain}/marketplace`) },
         { label: t('lp.shell.trash', 'Trash'), icon: 'trash', onSelect: () => useUI.getState().set({ trashOpen: true }) },
