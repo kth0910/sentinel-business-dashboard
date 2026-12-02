@@ -10,7 +10,7 @@ from collections.abc import Awaitable, Callable
 from typing import TYPE_CHECKING, Any
 
 from app.records.pages import OUTLINE_TYPES
-from app.records.permissions import RANK, Lookup, effective_role, is_space_member
+from app.records.permissions import RANK, is_space_member
 from app.records.store import children_of
 
 if TYPE_CHECKING:
@@ -110,9 +110,22 @@ async def permission_change_problem(g: "TxGuard", block: dict, before: list | No
     if public_widened(before, after):
         return PUBLIC_OFF
     space = await g.get("space", block.get("space_id"))
-    if new_guest_ids(space, before, after) and guests_disabled(space, await team_of_block(g.get, block.get("id")), g.user_id):
-        return GUESTS_OFF
+    if not new_guest_ids(space, before, after):
+        return None
+    # 팀은 호출 안의 자리와 저장된 자리를 모두 본다: 팀 페이지를 잠깐 개인 페이지로 옮겨 게스트를 넣고 되돌리지 못하게
+    for team in (await team_of_block(g.get, block.get("id")), await team_of_block(g.stored_lookup.get, block.get("id"))):
+        if guests_disabled(space, team, g.user_id):
+            return GUESTS_OFF
     return None
+
+
+async def final_guest_problem(g: "TxGuard", stored: dict | None, final: dict) -> str | None:
+    """호출 끝(finalize)의 게스트 정책: 저장된 목록에 없던 게스트가 최종 목록에 있으면 최종 자리의 팀으로 다시 본다
+    (게스트를 넣고 같은 호출에서 게스트를 막는 팀 아래로 옮기지 못하게. 연산 때 검사는 그 시점·저장된 자리만 본다)."""
+    space = await g.get("space", final.get("space_id"))
+    if not new_guest_ids(space, _d(stored).get("permissions"), final.get("permissions")):
+        return None
+    return GUESTS_OFF if guests_disabled(space, await team_of_block(g.get, final.get("id")), g.user_id) else None
 
 
 async def created_sharing_problem(g: "TxGuard", table: str, rec: dict) -> str | None:
@@ -165,8 +178,8 @@ async def move_raises_role_problem(g: "TxGuard", block: dict) -> str | None:
     (조상 페이지를 옮겨 권한을 얻는 길). 본문 블록만 옮기는 것은 복사·붙여 넣기와 같아 보지 않는다."""
     if not await has_outline_inside(g, block):
         return None
-    before = await effective_role(Lookup(g.lookup.db), block["id"], g.user_id)
+    before = await g.stored_role(block["id"])
     if RANK.get(before, 0) >= RANK["editor"]:
         return None
-    after = await g.role(block["id"])
+    after = await g.call_role(block["id"])
     return MOVE_RAISES_ROLE if RANK.get(after, 0) > RANK.get(before, 0) else None
