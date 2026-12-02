@@ -161,8 +161,8 @@ describe('page-level rules and sub-item links', () => {
   it('refuses self links, loops and too-deep trees', () => {
     const parents: Record<string, string | undefined> = { b: 'a', c: 'b' };
     const parentOf = (id: string) => parents[id];
-    expect(subitemLinkProblem('a', 'a', parentOf, () => 0)).toMatch(/cannot contain itself/);
-    expect(subitemLinkProblem('a', 'c', parentOf, () => 2)).toMatch(/cycle/i);
+    expect(subitemLinkProblem('a', 'a', parentOf, () => 0)).toMatch(/자기 자신을 포함할 수 없습니다/);
+    expect(subitemLinkProblem('a', 'c', parentOf, () => 2)).toMatch(/순환 구조/);
     expect(subitemLinkProblem('d', 'c', parentOf, () => 0)).toBeNull();
     const deep: Record<string, string | undefined> = {};
     for (let i = 1; i <= 10; i++) deep[`n${i}`] = `n${i - 1}`;

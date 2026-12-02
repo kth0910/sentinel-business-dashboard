@@ -191,9 +191,9 @@ export function weekStartDay(): 0 | 1 {
   return getUserPrefs().start_day_of_week === 1 ? 1 : 0;
 }
 
-const WEEKDAYS_SHORT = ['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa'];
+const WEEKDAYS_SHORT = ['일', '월', '화', '수', '목', '금', '토'];
 
-/** Two-letter weekday headers in the user's week order (Su…Sa or Mo…Su). */
+/** One-letter Korean weekday headers in the user's week order (일…토 or 월…일). */
 export function weekdayHeaders(): string[] {
   const s = weekStartDay();
   return [...WEEKDAYS_SHORT.slice(s), ...WEEKDAYS_SHORT.slice(0, s)];

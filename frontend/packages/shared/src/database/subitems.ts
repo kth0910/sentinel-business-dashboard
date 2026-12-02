@@ -200,16 +200,16 @@ export function arrangeSubitems(ordered: BlockRecord[], matches: (row: BlockReco
  * link; `heightOf(id)` the depth of the subtree under a row (0 = leaf).
  */
 export function subitemLinkProblem(childId: string, parentId: string, parentOf: (id: string) => string | undefined, heightOf: (id: string) => number): string | null {
-  if (childId === parentId) return 'An item cannot contain itself.';
+  if (childId === parentId) return '항목은 자기 자신을 포함할 수 없습니다.';
   let depth = 1;
   const seen = new Set<string>();
   for (let cur: string | undefined = parentId; cur; cur = parentOf(cur)) {
-    if (cur === childId) return 'This would make a cycle. An item cannot sit beneath one of its descendants.';
+    if (cur === childId) return '순환 구조가 됩니다. 항목을 자신의 하위 항목 아래에 둘 수 없습니다.';
     if (seen.has(cur)) break;
     seen.add(cur);
     depth++;
     if (depth > SUBITEM_MAX_DEPTH + 1) break;
   }
-  if (depth - 1 + heightOf(childId) >= SUBITEM_MAX_DEPTH + 1) return `Sub-items support at most ${SUBITEM_MAX_DEPTH} nested levels. Remove a level and try again.`;
+  if (depth - 1 + heightOf(childId) >= SUBITEM_MAX_DEPTH + 1) return `하위 항목은 최대 ${SUBITEM_MAX_DEPTH}단계까지 중첩할 수 있습니다. 한 단계를 줄인 뒤 다시 시도하세요.`;
   return null;
 }

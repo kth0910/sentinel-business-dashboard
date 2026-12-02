@@ -615,7 +615,7 @@ describe('rollups & relations', () => {
     expect(js(aggregate(vals, 'range').value)).toBe(4);
     const dates: FValue[] = [{ type: 'date', value: { type: 'date', start_date: '2023-01-01' } }, { type: 'date', value: { type: 'date', start_date: '2023-01-04' } }];
     expect(js(aggregate(dates, 'latest_date').value)).toEqual({ type: 'date', start_date: '2023-01-04' });
-    expect(js(aggregate(dates, 'date_range').value)).toBe('3 days');
+    expect(js(aggregate(dates, 'date_range').value)).toBe('3일');
   });
   it('getRelationTargets respects alive + limit', () => {
     expect(getRelationTargets(blocks.p1, 'tasks', ctx).map((b) => b.id)).toEqual(['t1', 't2']);
@@ -648,19 +648,19 @@ describe('rollups & relations', () => {
 
 describe('types', () => {
   it('infers result types', () => {
-    expect(typeLabel(formulaResultType('prop("Estimate") * 10', tasksSchema))).toBe('number');
-    expect(typeLabel(formulaResultType('', tasksSchema))).toBe('unknown');
-    expect(typeLabel(formulaResultType('prop("Tags")', tasksSchema))).toBe('text list');
-    expect(typeLabel(formulaResultType('prop("Assignee")', tasksSchema))).toBe('people list');
-    expect(typeLabel(formulaResultType('prop("Project")', tasksSchema))).toBe('block list');
-    expect(typeLabel(formulaResultType('prop("Done") ? "a" : "b"', tasksSchema))).toBe('text');
-    expect(typeLabel(formulaResultType('now()', tasksSchema))).toBe('date');
-    expect(typeLabel(formulaResultType('[1, 2].map(current > 1)', tasksSchema))).toBe('checkbox list');
-    expect(typeLabel(formulaResultType('let(x, 2, x * 3)', tasksSchema))).toBe('number');
-    expect(typeLabel(formulaResultType('prop("Tags").first()', tasksSchema))).toBe('text');
-    expect(typeLabel(formulaResultType('empty()', tasksSchema))).toBe('empty');
-    expect(typeLabel(formulaResultType('prop("Total estimate")', projectsSchema, { getCollection: ctx.getCollection }))).toBe('number');
-    expect(typeLabel(formulaResultType('prop("Task names")', projectsSchema, { getCollection: ctx.getCollection }))).toBe('text list');
+    expect(typeLabel(formulaResultType('prop("Estimate") * 10', tasksSchema))).toBe('숫자');
+    expect(typeLabel(formulaResultType('', tasksSchema))).toBe('알 수 없음');
+    expect(typeLabel(formulaResultType('prop("Tags")', tasksSchema))).toBe('텍스트 리스트');
+    expect(typeLabel(formulaResultType('prop("Assignee")', tasksSchema))).toBe('사람 리스트');
+    expect(typeLabel(formulaResultType('prop("Project")', tasksSchema))).toBe('블록 리스트');
+    expect(typeLabel(formulaResultType('prop("Done") ? "a" : "b"', tasksSchema))).toBe('텍스트');
+    expect(typeLabel(formulaResultType('now()', tasksSchema))).toBe('날짜');
+    expect(typeLabel(formulaResultType('[1, 2].map(current > 1)', tasksSchema))).toBe('체크박스 리스트');
+    expect(typeLabel(formulaResultType('let(x, 2, x * 3)', tasksSchema))).toBe('숫자');
+    expect(typeLabel(formulaResultType('prop("Tags").first()', tasksSchema))).toBe('텍스트');
+    expect(typeLabel(formulaResultType('empty()', tasksSchema))).toBe('빈 값');
+    expect(typeLabel(formulaResultType('prop("Total estimate")', projectsSchema, { getCollection: ctx.getCollection }))).toBe('숫자');
+    expect(typeLabel(formulaResultType('prop("Task names")', projectsSchema, { getCollection: ctx.getCollection }))).toBe('텍스트 리스트');
   });
   it('formats values for display', () => {
     expect(formatFormulaValue({ type: 'number', value: 1234.5 }, { schema: { name: 'x', type: 'formula', number_format: 'dollar' } })).toBe('$1,234.50');

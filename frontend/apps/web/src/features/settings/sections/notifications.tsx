@@ -60,24 +60,24 @@ export function NotificationsSection() {
         <Row
           label={t('lp.settings.my_workspace_activity', 'My workspace activity')}
           description={t('lp.settings.receive_email_for_new_comments_and', 'Receive email for new comments and mentions, page invitations, reminders, requests for access, and changes to database properties')}
-          control={<Switch label="Activity in this workspace" checked={emailOn} onChange={(v) => { savePref('email_activity', v); saveSpaceViewFields({ notify_email: v }); }} />}
+          control={<Switch label="이 워크스페이스의 활동" checked={emailOn} onChange={(v) => { savePref('email_activity', v); saveSpaceViewFields({ notify_email: v }); }} />}
         />
         <Row
           label={t('lp.settings.always_notify_me_by_email', 'Always notify me by email')}
           description={t('lp.settings.keep_getting_activity_emails_even_while', 'Keep getting activity emails even while you’re using CoolNotion!')}
-          control={<Switch label="Send email notifications every time" checked={prefValue(prefs, 'email_always')} onChange={(v) => savePref('email_always', v)} />}
+          control={<Switch label="항상 이메일 알림 보내기" checked={prefValue(prefs, 'email_always')} onChange={(v) => savePref('email_always', v)} />}
         />
         <Row
           label={t('lp.settings.page_updates', 'Page updates')}
           description={rich(msg('lp.settings.get_email_digests_for_pages_where', 'Get email digests for pages where you’ve <inlinelink>enabled notifications</inlinelink> and pages you created'), {}, {
             inlinelink: (c) => HELP_URL ? <a href={HELP_URL} target="_blank" rel="noreferrer">{c}</a> : c,
           })}
-          control={<Switch label="Page updates" checked={prefValue(prefs, 'email_page_updates')} onChange={(v) => savePref('email_page_updates', v)} />}
+          control={<Switch label="페이지 업데이트" checked={prefValue(prefs, 'email_page_updates')} onChange={(v) => savePref('email_page_updates', v)} />}
         />
         <Row
           label={t('lp.settings.workspace_digest', 'Workspace digest')}
           description={t('lp.settings.receive_a_regular_email_roundup_of', 'Receive a regular email roundup of workspace activity')}
-          control={<Switch label="Workspace digest" checked={prefValue(prefs, 'email_workspace_digest')} onChange={(v) => savePref('email_workspace_digest', v)} />}
+          control={<Switch label="워크스페이스 요약" checked={prefValue(prefs, 'email_workspace_digest')} onChange={(v) => savePref('email_workspace_digest', v)} />}
         />
         <Row
           label={t('lp.settings.emails_about_product_news_and_updates', 'Emails about product news and updates')}

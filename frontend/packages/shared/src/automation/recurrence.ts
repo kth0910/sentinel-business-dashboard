@@ -1,33 +1,33 @@
 // "Every…" recurrence (automation trigger, repeating database templates): next-occurrence
 // computation in the configured time zone, presets and human labels.
-import { DT, zoneOrSystem, ordinalSuffix } from '../formula/dates.ts';
+import { DT, zoneOrSystem } from '../formula/dates.ts';
 import type { Recurrence } from './types.ts';
 
 export type RecurrencePreset = 'day' | 'weekday' | 'week' | 'two_weeks' | 'month' | 'three_months' | 'six_months' | 'year';
 
 export const RECURRENCE_PRESETS: { id: RecurrencePreset; label: string }[] = [
-  { id: 'day', label: 'Day' },
-  { id: 'weekday', label: 'Weekday' },
-  { id: 'week', label: 'Week' },
-  { id: 'two_weeks', label: '2 Weeks' },
-  { id: 'month', label: 'Month' },
-  { id: 'three_months', label: '3 Months' },
-  { id: 'six_months', label: '6 Months' },
-  { id: 'year', label: 'Year' },
+  { id: 'day', label: '매일' },
+  { id: 'weekday', label: '평일' },
+  { id: 'week', label: '매주' },
+  { id: 'two_weeks', label: '2주마다' },
+  { id: 'month', label: '매월' },
+  { id: 'three_months', label: '3개월마다' },
+  { id: 'six_months', label: '6개월마다' },
+  { id: 'year', label: '매년' },
 ];
 
 export const FREQUENCY_LABELS: Record<Recurrence['frequency'], [string, string]> = {
-  hour: ['Hour', 'Hours'],
-  day: ['Day', 'Days'],
-  week: ['Week', 'Weeks'],
-  month: ['Month', 'Months'],
-  year: ['Year', 'Years'],
+  hour: ['시간', '시간'],
+  day: ['일', '일'],
+  week: ['주', '주'],
+  month: ['개월', '개월'],
+  year: ['년', '년'],
 };
 
-export const WEEKDAY_ABBR = ['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa'];
-const WEEKDAY_SHORT = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
-const WEEKDAY_LONG = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
-const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+export const WEEKDAY_ABBR = ['일', '월', '화', '수', '목', '금', '토'];
+const WEEKDAY_SHORT = ['일', '월', '화', '수', '목', '금', '토'];
+const WEEKDAY_LONG = ['일요일', '월요일', '화요일', '수요일', '목요일', '금요일', '토요일'];
+const MONTHS = ['1월', '2월', '3월', '4월', '5월', '6월', '7월', '8월', '9월', '10월', '11월', '12월'];
 
 function todayIn(tz: string, now: number): DT {
   return new DT(now, zoneOrSystem(tz));
@@ -181,38 +181,38 @@ export function nextOccurrence(r: Recurrence, after: number, runs = 0): number |
 }
 
 function timeLabel(t: string | undefined): string {
-  if (!t) return 'around midnight';
+  if (!t) return '자정 무렵';
   const { hour, minute } = parseTime(t);
   const h12 = hour % 12 === 0 ? 12 : hour % 12;
-  return `${h12}:${String(minute).padStart(2, '0')} ${hour < 12 ? 'AM' : 'PM'}`;
+  return `${hour < 12 ? '오전' : '오후'} ${h12}:${String(minute).padStart(2, '0')}`;
 }
 
-/** "Every day at 9:00 AM", "Every 2 weeks on Mon, Wed at 9:00 AM", "Every weekday Mon – Fri …", "Every month on the 15th". */
+/** "매일 오전 9:00", "2주마다 월, 수 오전 9:00", "평일(월~금)마다 …", "매월 15일". */
 export function recurrenceLabel(r: Recurrence | null | undefined, opts: { withTime?: boolean } = {}): string {
   if (!r) return '';
   const n = Math.max(1, r.interval);
-  const at = opts.withTime === false ? '' : ` at ${timeLabel(r.time)}`;
+  const at = opts.withTime === false ? '' : ` ${timeLabel(r.time)}`;
   const wds = [...(r.weekdays ?? [])].sort((a, b) => a - b);
   let s: string;
   switch (r.frequency) {
-    case 'hour': s = n === 1 ? 'Every hour' : `Runs every ${n} hours`; return s;
-    case 'day': s = n === 1 ? 'Every day' : `Runs every ${n} days`; break;
+    case 'hour': s = n === 1 ? '매시간' : `${n}시간마다 실행`; return s;
+    case 'day': s = n === 1 ? '매일' : `${n}일마다 실행`; break;
     case 'week':
-      if (n === 1 && wds.join(',') === '1,2,3,4,5') s = 'Every weekday Mon – Fri';
-      else if (n === 1 && wds.join(',') === '0,6') s = 'Every weekend day';
-      else if (wds.length) s = n === 1 ? `Every week on ${wds.map((d) => (wds.length === 1 ? WEEKDAY_LONG[d] : WEEKDAY_SHORT[d])).join(', ')}` : `Runs every ${n} weeks on ${wds.map((d) => WEEKDAY_SHORT[d]).join(', ')}`;
-      else s = n === 1 ? 'Every week' : `Runs every ${n} weeks`;
+      if (n === 1 && wds.join(',') === '1,2,3,4,5') s = '평일(월~금)마다';
+      else if (n === 1 && wds.join(',') === '0,6') s = '주말마다';
+      else if (wds.length) s = n === 1 ? `매주 ${wds.map((d) => (wds.length === 1 ? WEEKDAY_LONG[d] : WEEKDAY_SHORT[d])).join(', ')}` : `${n}주마다 ${wds.map((d) => WEEKDAY_SHORT[d]).join(', ')}`;
+      else s = n === 1 ? '매주' : `${n}주마다 실행`;
       break;
     case 'month': {
-      const day = r.month_day === 'last' ? 'the last day' : `the ${ordinalSuffix(Number(r.month_day ?? parseYmd(r.start)?.day ?? 1))}`;
-      s = n === 1 ? `Every month on ${day}` : `Every ${n} months on ${day}`;
+      const day = r.month_day === 'last' ? '마지막 날' : `${Number(r.month_day ?? parseYmd(r.start)?.day ?? 1)}일`;
+      s = n === 1 ? `매월 ${day}` : `${n}개월마다 ${day}`;
       break;
     }
     case 'year': {
       const ymd = parseYmd(r.start);
       const month = MONTHS[(r.month ?? ymd?.month ?? 1) - 1];
-      const day = r.month_day === 'last' ? 'last day' : String(r.month_day ?? ymd?.day ?? 1);
-      s = n === 1 ? `Every year on ${month} ${day}` : `Every ${n} years on ${month} ${day}`;
+      const day = r.month_day === 'last' ? '마지막 날' : `${r.month_day ?? ymd?.day ?? 1}일`;
+      s = n === 1 ? `매년 ${month} ${day}` : `${n}년마다 ${month} ${day}`;
       break;
     }
     default: s = '';
@@ -220,30 +220,31 @@ export function recurrenceLabel(r: Recurrence | null | undefined, opts: { withTi
   return s + at;
 }
 
-/** Short cadence for the "Every {frequency}" trigger card: "day", "2 weeks", "weekday" … */
+const EVERY_ONE: Record<Recurrence['frequency'], string> = { hour: '매시간', day: '매일', week: '매주', month: '매월', year: '매년' };
+
+/** Short cadence for the recurrence trigger card: "매일", "2주마다", "평일" … */
 export function frequencyText(r: Recurrence | null | undefined): string {
   if (!r) return '…';
   const p = presetOf(r);
-  if (p === 'weekday') return 'weekday';
+  if (p === 'weekday') return '평일';
   const n = Math.max(1, r.interval);
-  const [one, many] = FREQUENCY_LABELS[r.frequency];
-  return n === 1 ? one.toLowerCase() : `Every ${n} ${many.toLowerCase()}`;
+  return n === 1 ? EVERY_ONE[r.frequency] : `${n}${FREQUENCY_LABELS[r.frequency][1]}마다`;
 }
 
-/** "Duplicate daily" / "Duplicate weekly" … (template picker caption) */
+/** "매일 복제" / "매주 복제" … (template picker caption) */
 export function duplicateCaption(r: Recurrence | null | undefined): string {
   if (!r) return '';
   switch (r.frequency) {
-    case 'hour': return 'Duplicate hourly';
-    case 'day': return 'Duplicate daily';
-    case 'week': return 'Duplicate weekly';
-    case 'month': return 'Duplicate monthly';
-    case 'year': return 'Duplicate yearly';
+    case 'hour': return '매시간 복제';
+    case 'day': return '매일 복제';
+    case 'week': return '매주 복제';
+    case 'month': return '매월 복제';
+    case 'year': return '매년 복제';
   }
 }
 
 export function formatOccurrence(ms: number, timeZone?: string): string {
   const d = new DT(ms, zoneOrSystem(timeZone));
   const h12 = d.hour % 12 === 0 ? 12 : d.hour % 12;
-  return `${MONTHS[d.month - 1].slice(0, 3)} ${d.day}, ${d.year} at ${h12}:${String(d.minute).padStart(2, '0')} ${d.hour < 12 ? 'AM' : 'PM'}`;
+  return `${d.year}년 ${MONTHS[d.month - 1]} ${d.day}일 ${d.hour < 12 ? '오전' : '오후'} ${h12}:${String(d.minute).padStart(2, '0')}`;
 }

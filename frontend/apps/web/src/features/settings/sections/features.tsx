@@ -64,14 +64,14 @@ export function ImportSection() {
 // ---------------------------------------------------------------------------------------------- Litpage AI
 
 const AI_CONNECTORS: { id: string; name: string; color: string; desc: string }[] = [
-  { id: 'slack', name: 'Slack', color: '#4a154b', desc: 'Search messages and channels' },
-  { id: 'google-drive', name: 'Google Drive', color: '#1a73e8', desc: 'Search docs, sheets and slides' },
-  { id: 'github', name: 'GitHub', color: '#1f2328', desc: 'Search issues, pull requests and code' },
-  { id: 'jira', name: 'Jira', color: '#0c66e4', desc: 'Search issues and projects' },
-  { id: 'microsoft-teams', name: 'Microsoft Teams', color: '#5059c9', desc: 'Search chats and channels' },
-  { id: 'sharepoint', name: 'SharePoint & OneDrive', color: '#036c70', desc: 'Search files and sites' },
-  { id: 'gmail', name: 'Gmail', color: '#ea4335', desc: 'Search your inbox' },
-  { id: 'linear', name: 'Linear', color: '#5e6ad2', desc: 'Search issues and projects' },
+  { id: 'slack', name: 'Slack', color: '#4a154b', desc: '메시지와 채널 검색' },
+  { id: 'google-drive', name: 'Google Drive', color: '#1a73e8', desc: '문서, 시트, 슬라이드 검색' },
+  { id: 'github', name: 'GitHub', color: '#1f2328', desc: '이슈, 풀 리퀘스트, 코드 검색' },
+  { id: 'jira', name: 'Jira', color: '#0c66e4', desc: '이슈와 프로젝트 검색' },
+  { id: 'microsoft-teams', name: 'Microsoft Teams', color: '#5059c9', desc: '채팅과 채널 검색' },
+  { id: 'sharepoint', name: 'SharePoint & OneDrive', color: '#036c70', desc: '파일과 사이트 검색' },
+  { id: 'gmail', name: 'Gmail', color: '#ea4335', desc: '받은편지함 검색' },
+  { id: 'linear', name: 'Linear', color: '#5e6ad2', desc: '이슈와 프로젝트 검색' },
 ];
 
 export function LitAISection() {
@@ -301,13 +301,13 @@ export function MeetingNotesSection() {
           id="meeting-notes-enabled"
           label={t('lp.settings.turn_on_meeting_notes_for_the', 'Turn on meeting notes for the workspace')}
           description={t('lp.settings.make_ai_meeting_notes_available_to', 'Make AI meeting notes available to everyone in the workspace.')}
-          control={<span data-tooltip={lockTip}><Switch label="Turn on meeting notes for this workspace" disabled={!admin} checked={spaceSetting(space, 'meeting_notes_enabled', true)} onChange={(v) => set({ meeting_notes_enabled: v })} /></span>}
+          control={<span data-tooltip={lockTip}><Switch label="이 워크스페이스에서 회의록 사용" disabled={!admin} checked={spaceSetting(space, 'meeting_notes_enabled', true)} onChange={(v) => set({ meeting_notes_enabled: v })} /></span>}
         />
         <Row
           id="store-audio-locally"
           label={t('lp.settings.save_audio_on_this_device', 'Save audio on this device')}
           description={t('lp.settings.allow_members_to_temporarily_store_a', 'Allow members to temporarily store a local, on-device copy of their meeting audio for added reliability.')}
-          control={<span data-tooltip={lockTip}><Switch label="Keep audio on this device" disabled={!admin} checked={spaceSetting(space, 'meeting_store_audio_locally', false)} onChange={(v) => set({ meeting_store_audio_locally: v })} /></span>}
+          control={<span data-tooltip={lockTip}><Switch label="이 기기에 오디오 보관" disabled={!admin} checked={spaceSetting(space, 'meeting_store_audio_locally', false)} onChange={(v) => set({ meeting_store_audio_locally: v })} /></span>}
         />
         <Row
           id="transcript-deletion"
@@ -340,7 +340,7 @@ export function MeetingNotesSection() {
           id="enforce-consent"
           label={t('lp.settings.require_consent_from_every_workspace_mem', 'Require consent from every workspace member')}
           description={t('lp.settings.require_every_transcription_by_a_workspa', 'Require every transcription by a workspace member to open with an audio consent message')}
-          control={<span data-tooltip={lockTip}><Switch label="Require consent from every workspace member" disabled={!admin} checked={enforce} onChange={(v) => set({ meeting_enforce_consent: v })} /></span>}
+          control={<span data-tooltip={lockTip}><Switch label="모든 워크스페이스 멤버의 동의 필요" disabled={!admin} checked={enforce} onChange={(v) => set({ meeting_enforce_consent: v })} /></span>}
         />
       </Group>
       <Group plain title={t('lp.settings.personal_preferences', 'Personal preferences')}>
@@ -348,7 +348,7 @@ export function MeetingNotesSection() {
           id="meeting-auto-share"
           label={t('lp.settings.share_automatically_with_internal_calend', 'Share automatically with internal calendar attendees')}
           description={t('lp.settings.workspace_members_invited_to_a_calendar', 'Workspace members invited to a calendar event automatically get access to its AI meeting notes. Notes without a linked calendar event aren’t affected.')}
-          control={<Switch label="Share automatically with internal calendar guests" checked={prefValue(prefs, 'meeting_auto_share')} onChange={(v) => savePref('meeting_auto_share', v)} />}
+          control={<Switch label="사내 캘린더 참석자와 자동 공유" checked={prefValue(prefs, 'meeting_auto_share')} onChange={(v) => savePref('meeting_auto_share', v)} />}
         />
         <Row
           id="meeting-hide-tab"
@@ -370,7 +370,7 @@ export function MeetingNotesSection() {
           id="meeting-auto-consent"
           label={t('lp.settings.open_each_transcription_with_a_consent', 'Open each transcription with a consent message')}
           description={t('lp.settings.every_transcription_starts_by_playing_an', 'Every transcription starts by playing an audio consent message automatically.')}
-          control={<Switch label="Play the consent message when starting" disabled={enforce} checked={enforce || prefValue(prefs, 'meeting_auto_consent')} onChange={(v) => savePref('meeting_auto_consent', v)} />}
+          control={<Switch label="시작할 때 동의 안내 메시지 재생" disabled={enforce} checked={enforce || prefValue(prefs, 'meeting_auto_consent')} onChange={(v) => savePref('meeting_auto_consent', v)} />}
         />
         <Row
           id="meeting-default-db"
@@ -572,7 +572,7 @@ function AddMcpClientBody({ close, onAdd }: { close: () => void; onAdd: (c: McpC
       <h3>{t('lp.settings.connect_a_new_mcp_client', 'Connect a new MCP client')}</h3>
       <div>
         <label className="nc-set-label">{t('lp.settings.name', 'Name')}</label>
-        <div className="nc-set-input"><input autoFocus value={name} onChange={(e) => setName(e.target.value)} placeholder="My agent" /></div>
+        <div className="nc-set-input"><input autoFocus value={name} onChange={(e) => setName(e.target.value)} placeholder="내 에이전트" /></div>
       </div>
       <div>
         <label className="nc-set-label">{t('lp.settings.client_url', 'Client URL')}</label>
@@ -667,7 +667,7 @@ export function PublicPagesSection() {
           {tile('site', t('lp.settings.published_sites', 'Published sites'), of('site'), t('lp.settings.no_sites_published', 'No sites published'))}
           {tile('form', t('lp.settings.public_forms', 'Public forms'), of('form'), t('lp.settings.no_public_forms_yet', 'No public forms yet'))}
           {tile('link', t('lp.settings.anyone_who_has_the_link', 'Anyone who has the link'), of('link'), t('lp.settings.no_links_shared_publicly', 'No links shared publicly'))}
-          {AI_ENABLED && tile('chats', t('lp.settings.ai_chats_shared', 'AI chats shared'), (sharedChats ?? []).map((c) => ({ blockId: c.id, kind: 'link' as const, title: c.title || 'Untitled chat' })), t('lp.settings.no_chats_are_shared', 'No chats are shared'))}
+          {AI_ENABLED && tile('chats', t('lp.settings.ai_chats_shared', 'AI chats shared'), (sharedChats ?? []).map((c) => ({ blockId: c.id, kind: 'link' as const, title: c.title || '제목 없는 채팅' })), t('lp.settings.no_chats_are_shared', 'No chats are shared'))}
         </div>
         {open === 'chats' && sharedChats && sharedChats.length > 0 && <SharedChatsTable chats={sharedChats} onClose={closeSettings} />}
         {open && open !== 'chats' && rows.length > 0 && (
@@ -892,7 +892,7 @@ export function DeveloperSection() {
           id="developer-mode"
           label={t('lp.settings.turn_on_developer_features', 'Turn on developer features')}
           description={t('lp.settings.turn_on_the_developer_ui_including', 'Turn on the developer UI, including the toolbar, menu, and quick links to developer tools.')}
-          control={<Switch label="Turn on developer tools" checked={devOn} onChange={(v) => useDeveloperMode.getState().setOn(v)} />}
+          control={<Switch label="개발자 도구 켜기" checked={devOn} onChange={(v) => useDeveloperMode.getState().setOn(v)} />}
         />
       </Group>
       <Group plain title={t('lp.settings.personal_access_tokens_pats', 'Access tokens (PATs)')}>
@@ -955,7 +955,7 @@ function NewTokenBody({ spaceId, close, onCreated }: { spaceId: string; close: (
       setToken(r.token);
       onCreated();
     } catch (e: any) {
-      setErr(e?.status === 403 ? t('lp.settings.creating_tokens_is_turned_off_a', 'Creating tokens is turned off. A workspace owner can turn it on for you.') : (e?.message ?? 'Error'));
+      setErr(e?.status === 403 ? t('lp.settings.creating_tokens_is_turned_off_a', 'Creating tokens is turned off. A workspace owner can turn it on for you.') : (e?.message ?? '오류'));
     } finally {
       setBusy(false);
     }

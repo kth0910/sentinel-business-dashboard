@@ -53,7 +53,7 @@ function LimitedAccessBanner({ page }: { page: BlockRecord }) {
       if (e?.status === 429) setState('limited');
       else {
         setState('idle');
-        useUI.getState().toast(e?.message || 'We hit a problem');
+        useUI.getState().toast(e?.message || '문제가 발생했습니다');
       }
     }
   };

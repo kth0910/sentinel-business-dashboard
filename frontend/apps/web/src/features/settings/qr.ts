@@ -77,7 +77,7 @@ function chooseVersion(len: number): number {
     const bits = 4 + (v <= 9 ? 8 : 16) + len * 8;
     if (bits <= dataCap * 8) return v;
   }
-  throw new Error('Text is too long for a QR code');
+  throw new Error('QR 코드로 만들기에는 텍스트가 너무 깁니다');
 }
 
 function dataCodewords(bytes: number[], v: number): number[] {

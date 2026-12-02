@@ -115,8 +115,8 @@ const AUTO_CREATE_EXCLUDED = new Set(['place']);
 export const PUBLIC_UNSUPPORTED_TYPES = new Set(['person', 'relation']);
 
 export const QUESTION_TYPE_LABEL: Record<string, string> = {
-  title: 'Title', text: 'Text', number: 'Number', select: 'Select', multi_select: 'Multi-select', date: 'Date', person: 'Person',
-  file: 'Files & media', checkbox: 'Checkbox', url: 'URL', email: 'Email', phone_number: 'Phone', relation: 'Relation', place: 'Place',
+  title: '제목', text: '텍스트', number: '숫자', select: '선택', multi_select: '다중 선택', date: '날짜', person: '사람',
+  file: '파일과 미디어', checkbox: '체크박스', url: 'URL', email: '이메일', phone_number: '전화번호', relation: '관계형', place: '장소',
 };
 
 export function supportsQuestion(p: Pick<PropertySchema, 'type'> | undefined): boolean {
@@ -177,24 +177,24 @@ export function isEmptyAnswer(v: FormAnswer): boolean {
 /** Per-question validation messages. */
 export function validateAnswer(q: FormQuestion, p: PropertySchema | undefined, v: FormAnswer): string | null {
   if (!p) return null;
-  if (isEmptyAnswer(v)) return q.config.isRequired ? 'Please answer this question' : null;
+  if (isEmptyAnswer(v)) return q.config.isRequired ? '이 질문에 답해 주세요' : null;
   switch (p.type) {
-    case 'email': return EMAIL.test(String(v).trim()) ? null : 'Invalid email';
-    case 'number': return Number.isFinite(Number(String(v).replace(/,/g, ''))) ? null : 'Invalid number';
+    case 'email': return EMAIL.test(String(v).trim()) ? null : '올바른 이메일이 아닙니다';
+    case 'number': return Number.isFinite(Number(String(v).replace(/,/g, ''))) ? null : '올바른 숫자가 아닙니다';
     case 'url': {
       const s = String(v).trim();
       try {
         new URL(/^[a-z]+:\/\//i.test(s) ? s: `https://${s}`);
-        return /\./.test(s) || /^[a-z]+:\/\//i.test(s) ? null: 'Invalid URL';
+        return /\./.test(s) || /^[a-z]+:\/\//i.test(s) ? null: '올바른 URL이 아닙니다';
       } catch {
-        return 'Invalid URL';
+        return '올바른 URL이 아닙니다';
       }
     }
-    case 'phone_number': return PHONE.test(String(v).trim()) ? null : 'Enter a valid phone number';
+    case 'phone_number': return PHONE.test(String(v).trim()) ? null : '올바른 전화번호를 입력하세요';
     case 'multi_select':
     case 'person':
     case 'relation':
-      if (q.config.maxSelection && Array.isArray(v) && v.length > q.config.maxSelection) return `Choose no more than ${q.config.maxSelection}`;
+      if (q.config.maxSelection && Array.isArray(v) && v.length > q.config.maxSelection) return `최대 ${q.config.maxSelection}개까지 선택하세요`;
       return null;
     default: return null;
   }

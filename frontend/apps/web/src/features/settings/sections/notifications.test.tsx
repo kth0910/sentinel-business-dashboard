@@ -26,6 +26,6 @@ it('메일·Slack 알림 설정은 화면에 보이지 않는다', async () => {
   const text = host.textContent ?? '';
   expect(text).toContain('Discord');
   expect(text).not.toContain('Slack');
-  expect(text).not.toContain('Email notifications');
-  expect(text).not.toContain('Workspace digest');
+  expect(text).not.toContain('이메일 알림');
+  expect(text).not.toContain('워크스페이스 요약');
 });

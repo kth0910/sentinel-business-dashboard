@@ -40,6 +40,6 @@ export function schemaLimitProblem(schema: Record<string, unknown> | null | unde
   if (schemaSize(schema) <= SCHEMA_SIZE_LIMIT) return null;
   const big = largestProperty(schema);
   return big?.name
-    ? `The database’s properties are too large. “${big.name}” uses the most space. Shorten the formula or remove properties.`
-    : 'The database’s properties are too large. Shorten the formula or remove properties.';
+    ? `데이터베이스 속성이 너무 큽니다. “${big.name}”이(가) 가장 많은 공간을 씁니다. 수식을 줄이거나 속성을 지우세요.`
+    : '데이터베이스 속성이 너무 큽니다. 수식을 줄이거나 속성을 지우세요.';
 }

@@ -40,33 +40,33 @@ const RANK: Record<string, number> = { none: 0, schema_only: 0.5, reader: 1, com
 const rank = (r: string | undefined) => RANK[r ?? 'none'] ?? 0;
 
 export const DEFAULT_ACCESS_OPTIONS: { id: PropertyDefaultAccess; label: string; description: string }[] = [
-  { id: 'inherit', label: 'Use database access', description: 'Follow each person’s access to this database' },
-  { id: 'read_and_write', label: 'Edit property and values', description: 'Change this property’s settings and values' },
-  { id: 'content_only_editor', label: 'Edit values only', description: 'Change values in this property' },
-  { id: 'reader', label: 'View property and values', description: 'See this property and its values' },
-  { id: 'schema_only', label: 'View property only', description: 'See the property without its values' },
-  { id: 'none', label: 'No access', description: 'Hide this property and its values' },
+  { id: 'inherit', label: '데이터베이스 권한 사용', description: '각 사람의 이 데이터베이스 권한을 따릅니다' },
+  { id: 'read_and_write', label: '속성과 값 편집', description: '이 속성의 설정과 값을 바꿀 수 있습니다' },
+  { id: 'content_only_editor', label: '값만 편집', description: '이 속성의 값을 바꿀 수 있습니다' },
+  { id: 'reader', label: '속성과 값 보기', description: '이 속성과 값을 볼 수 있습니다' },
+  { id: 'schema_only', label: '속성만 보기', description: '값 없이 속성만 볼 수 있습니다' },
+  { id: 'none', label: '권한 없음', description: '이 속성과 값을 숨깁니다' },
 ];
 
 export const OVERRIDE_ROLE_OPTIONS: { id: PropertyRole; label: string; description: string }[] = [
-  { id: 'editor', label: 'Full access', description: 'Change settings, values, and permissions' },
-  { id: 'read_and_write', label: 'Edit property and values', description: 'Change this property’s settings and values' },
-  { id: 'content_only_editor', label: 'Edit values only', description: 'Change values in this property' },
-  { id: 'reader', label: 'View property and values', description: 'See this property and its values' },
-  { id: 'schema_only', label: 'View property only', description: 'See the property without its values' },
-  { id: 'none', label: 'No access', description: 'Hide this property and its values' },
+  { id: 'editor', label: '전체 권한', description: '설정, 값, 권한을 바꿀 수 있습니다' },
+  { id: 'read_and_write', label: '속성과 값 편집', description: '이 속성의 설정과 값을 바꿀 수 있습니다' },
+  { id: 'content_only_editor', label: '값만 편집', description: '이 속성의 값을 바꿀 수 있습니다' },
+  { id: 'reader', label: '속성과 값 보기', description: '이 속성과 값을 볼 수 있습니다' },
+  { id: 'schema_only', label: '속성만 보기', description: '값 없이 속성만 볼 수 있습니다' },
+  { id: 'none', label: '권한 없음', description: '이 속성과 값을 숨깁니다' },
 ];
 
 /** Roles of a person-property / page-creator exception (they only apply on pages, after the property is visible). */
 export const DYNAMIC_OVERRIDE_ROLE_OPTIONS: { id: PropertyRole; label: string; description: string }[] = [
-  { id: 'content_only_editor', label: 'Edit values only', description: 'Change values in this property' },
-  { id: 'reader', label: 'View values only', description: 'See this property’s values' },
-  { id: 'none', label: 'No access', description: 'Hide this property’s values' },
+  { id: 'content_only_editor', label: '값만 편집', description: '이 속성의 값을 바꿀 수 있습니다' },
+  { id: 'reader', label: '값만 보기', description: '이 속성의 값을 볼 수 있습니다' },
+  { id: 'none', label: '권한 없음', description: '이 속성의 값을 숨깁니다' },
 ];
 
 export function propertyRoleLabel(role: string | undefined): string {
-  if (role === 'inherit') return 'Use database access';
-  return OVERRIDE_ROLE_OPTIONS.find((o) => o.id === role)?.label ?? (role === 'comment_only' ? 'Can comment' : 'No access');
+  if (role === 'inherit') return '데이터베이스 권한 사용';
+  return OVERRIDE_ROLE_OPTIONS.find((o) => o.id === role)?.label ?? (role === 'comment_only' ? '댓글 가능' : '권한 없음');
 }
 
 export function propertyPermissionsOf(prop: PropertySchema | undefined): PropertyPermissions | undefined {
@@ -187,18 +187,18 @@ export function propertyAccessSource(prop: PropertySchema | undefined, ctx: Prop
   const rules = propertyPermissionsOf(prop);
   const role = propertyRoleFor(prop, { ...ctx, row: undefined });
   const conditional: { label: string; role: PropertyRole }[] = [];
-  if (roleAtLeast(String(ctx.databaseRole), 'editor')) return { role: 'editor', via: 'From database access', conditional };
-  if (!ctx.databaseRole || ctx.databaseRole === 'none') return { role: 'none', via: 'No access to this database', conditional };
-  let via = rules && rules.default_access !== 'inherit' ? 'From the default rule' : 'From database access';
+  if (roleAtLeast(String(ctx.databaseRole), 'editor')) return { role: 'editor', via: '데이터베이스 권한에 따름', conditional };
+  if (!ctx.databaseRole || ctx.databaseRole === 'none') return { role: 'none', via: '이 데이터베이스에 대한 권한 없음', conditional };
+  let via = rules && rules.default_access !== 'inherit' ? '기본 규칙에 따름' : '데이터베이스 권한에 따름';
   for (const o of rules?.overrides ?? []) {
-    if (o.type === 'user_permission' && o.user_id === ctx.userId) via = 'From a person-specific rule';
-    else if (o.type === 'group_permission' && o.group_id && (ctx.groupIds ?? []).includes(o.group_id) && via !== 'From a person-specific rule') via = 'From a group rule';
+    if (o.type === 'user_permission' && o.user_id === ctx.userId) via = '개인별 규칙에 따름';
+    else if (o.type === 'group_permission' && o.group_id && (ctx.groupIds ?? []).includes(o.group_id) && via !== '개인별 규칙에 따름') via = '그룹 규칙에 따름';
   }
   if (role !== 'none') {
     for (const o of rules?.overrides ?? []) {
       if (o.type !== 'collection_property_permission' || !o.property_info || rank(o.role) <= rank(role)) continue;
-      const name = o.property_info.type === 'created_by' ? '' : ctx.schema?.[o.property_info.property_id]?.name ?? 'a person property';
-      conditional.push({ label: o.property_info.type === 'created_by' ? 'When they created the item' : `When chosen in ${name}`, role: o.role });
+      const name = o.property_info.type === 'created_by' ? '' : ctx.schema?.[o.property_info.property_id]?.name ?? '사람 속성';
+      conditional.push({ label: o.property_info.type === 'created_by' ? '항목을 만든 경우' : `${name}에서 선택된 경우`, role: o.role });
     }
   }
   return { role, via, conditional };
