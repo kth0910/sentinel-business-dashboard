@@ -402,24 +402,6 @@ async def get_accounts(ctx: RpcContext, body: dict[str, Any]) -> dict[str, Any]:
     }
 
 
-@rpc("getMySessions")
-async def get_my_sessions(ctx: RpcContext, body: dict[str, Any]) -> dict[str, Any]:
-    _require_user(ctx)
-    return {"sessions": []}
-
-
-@rpc("getAccountSecurity")
-async def get_account_security(ctx: RpcContext, body: dict[str, Any]) -> dict[str, Any]:
-    user = await _login_user(ctx)
-    return {
-        "hasPassword": bool(user.password_hash),
-        # 2단계 인증과 보조 이메일은 아직 없다(원본 상한값: 인증 앱 2개, 이메일 5개)
-        "mfa": {"enabled": False, "factors": [], "backupCodesRemaining": 0, "maxAuthenticators": 2},
-        "emails": [{"email": user.email.lower(), "primary": True}],
-        "maxEmails": 5,
-    }
-
-
 @rpc("getPasskeys")
 async def get_passkeys(ctx: RpcContext, body: dict[str, Any]) -> dict[str, Any]:
     _require_user(ctx)

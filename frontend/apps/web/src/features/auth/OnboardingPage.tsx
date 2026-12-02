@@ -14,6 +14,7 @@ import { useRecord } from '../../lib/hooks.ts';
 import { Icon } from '../../components/Icon.tsx';
 import { openIconPicker } from '../page/IconPicker.tsx';
 import { t } from '../shell/i18n.ts';
+import { ADD_PASSWORD_ENABLED } from '../settings/accountFeatures.ts';
 import './icons.tsx';
 import './auth.css';
 
@@ -189,7 +190,8 @@ export function OnboardingPage() {
             <div className="nc-auth-field">
               <input id="name" autoFocus autoComplete="name" placeholder={t('lp.auth.name', 'Name')} value={name} onChange={(e) => { setName(e.target.value); setNameErr(null); }} />
             </div>
-            {showPassword ? (
+            {/* 비밀번호 만들기는 쓰지 않는다(사내 로그인, accountFeatures.ts) */}
+            {!ADD_PASSWORD_ENABLED ? null : showPassword ? (
               <>
                 <label className="nc-auth-label second" htmlFor="onb-password">{t('lp.auth.create_a_password', 'Create a password')}</label>
                 <div className="nc-auth-field">

@@ -30,6 +30,7 @@ import { backlinksMode, setBacklinksMode } from './Backlinks.tsx';
 import { connectionsMenuItem } from '../developer/PageConnections.tsx';
 import { markAsMeetingInstructions } from '../meetings/instructions.tsx';
 import { AI_ENABLED } from '../ai/enabled.ts';
+import { DEVELOPER_CONNECTIONS_ENABLED } from '../settings/adminFeatures.ts';
 import { collectionAccess } from '../database/access.ts';
 
 type FormatKey = 'page_small_text' | 'page_full_width' | 'block_locked' | 'page_floating_table_of_contents' | 'page_discussions';
@@ -250,10 +251,9 @@ export function openPageMenu(pageId: string, anchor: HTMLElement) {
           ? [item(t('lp.page.undo_wiki', 'Undo wiki'), 'arrowSquarePathUpDown', { onSelect: () => void undoWiki(pageId), disabled: role !== 'editor' })]
           : isDb || page.parent_table === 'collection' ? [] : [item(t('lp.page.change_to_wiki', 'Change to wiki'), 'arrowSquarePathUpDown', { keywords: ['wiki', 'knowledge base', 'verification', 'owner'], onSelect: () => void turnIntoWiki(pageId), disabled: !canTurnIntoWiki(page) })]),
       ] },
-      { items: [
-        // connections that reach this page, add / disconnect one (features/developer/PageConnections.tsx)
-        connectionsMenuItem(pageId, item),
-      ] },
+      // connections that reach this page, add / disconnect one (features/developer/PageConnections.tsx).
+      // 개발자 연결은 쓰지 않는다(adminFeatures.ts).
+      ...(DEVELOPER_CONNECTIONS_ENABLED ? [{ items: [connectionsMenuItem(pageId, item)] }] : []),
       { items: [item(t('lp.page.switch_to_the_mac_app', 'Switch to the Mac app'), 'litLogo', { onSelect: () => useUI.getState().toast('The desktop app isn’t installed') })] },
     ],
   });

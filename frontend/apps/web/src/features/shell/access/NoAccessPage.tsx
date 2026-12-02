@@ -11,6 +11,7 @@ import { t } from '../i18n.ts';
 import { tRich } from '../tRich.tsx';
 import { openStartPage } from '../Workspace.tsx';
 import { openAddAccount } from '../accounts.tsx';
+import { MULTI_ACCOUNT_ENABLED } from '../../settings/accountFeatures.ts';
 import { records } from '../../../lib/store/records.ts';
 import { loadPage } from '../../page/usePageLoader.ts';
 import type { NotificationRecord } from '@nc/shared/records.ts';
@@ -124,8 +125,12 @@ export function NoAccessPage({ pageId, onAccess }: { pageId: string; onAccess?: 
       {user && (
         <div className="nc-noaccess-footer">
           <span>{t('lp.shell.signed_in_as', 'Signed in as {currentlyLoggedInUser}', { currentlyLoggedInUser: user.email })}</span>
-          <span className="sep">·</span>
-          <span role="button" className="link" onClick={() => openAddAccount()}>{t('lp.shell.switch_or_add_an_account', 'Switch or add an account')}</span>
+          {MULTI_ACCOUNT_ENABLED && (
+            <>
+              <span className="sep">·</span>
+              <span role="button" className="link" onClick={() => openAddAccount()}>{t('lp.shell.switch_or_add_an_account', 'Switch or add an account')}</span>
+            </>
+          )}
           <span className="sep">·</span>
           <span role="button" className="link" onClick={() => void useSession.getState().logout()}>{t('lp.shell.log_out', 'Log out')}</span>
         </div>

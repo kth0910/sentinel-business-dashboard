@@ -10,6 +10,7 @@ import { useSidebarMode, type SidebarLayout, type SidebarSection } from '../shel
 import { useDeveloperMode } from '../settings/developerMode.ts';
 import { useMeetingsTabHidden } from '../meetings/entry.ts';
 import { openDevelopers } from './api.ts';
+import { DEVELOPER_CONNECTIONS_ENABLED } from '../settings/adminFeatures.ts';
 import './developer.css';
 
 export function DeveloperSection({ section }: { section: SidebarSection }) {
@@ -45,8 +46,15 @@ export function useShownSidebarLayout(layout: SidebarLayout): SidebarLayout {
   return useMemo(() => {
     let tabs = layout.tabs;
     if (hideMeetings && tabs.some((x) => x.icon === 'meetings') && tabs.length > 1) tabs = tabs.filter((x) => x.icon !== 'meetings');
+    // 개발자 연결은 쓰지 않는다(adminFeatures.ts): 저장된 배치에 있어도 Developer 섹션을 보이지 않는다
+    if (!DEVELOPER_CONNECTIONS_ENABLED) {
+      if (tabs.some((x) => x.sections.some((s) => s.type === 'developer'))) {
+        tabs = tabs.map((x) => (x.sections.some((s) => s.type === 'developer') ? { ...x, sections: x.sections.filter((s) => s.type !== 'developer') } : x));
+      }
+      return tabs === layout.tabs ? layout : { ...layout, tabs };
+    }
     // (not while customizing: the section isn't part of the saved layout)
-    if (dev && !customizing && !tabs.some((x) => x.sections.some((s) => s.type === 'developer')) && tabs[0]) {
+    if (dev && !customizing &&!tabs.some((x) => x.sections.some((s) => s.type === 'developer')) && tabs[0]) {
       tabs = [{ ...tabs[0], sections: [...tabs[0].sections, AUTO_SECTION] }, ...tabs.slice(1)];
     }
     return tabs === layout.tabs ? layout : { ...layout, tabs };

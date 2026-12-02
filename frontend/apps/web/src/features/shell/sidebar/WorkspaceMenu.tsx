@@ -15,6 +15,7 @@ import { openCreateWorkspaceDialog } from './WorkspaceDialogs.tsx';
 import { openAddAccount, logoutAllAccounts, removeAccount, switchAccount, useOtherAccounts, type AccountInfo } from '../accounts.tsx';
 import { openMenu } from '../../../components/Menu.tsx';
 import { tRich } from '../tRich.tsx';
+import { MULTI_ACCOUNT_ENABLED } from '../../settings/accountFeatures.ts';
 
 export function openWorkspaceMenu(anchor: Anchor) {
   openOverlay((close) => <WorkspaceMenu close={close} />, { anchor, placement: 'top-start', offset: 4, onClose: markOpen(anchor) });
@@ -34,7 +35,9 @@ function WorkspaceMenu({ close }: { close: () => void }) {
     if (el) setOverflow(el.scrollHeight > el.clientHeight + 1);
   }, [list.length]);
   const n = memberCount(space);
-  const others = useOtherAccounts();
+  const otherAccounts = useOtherAccounts();
+  // 한 브라우저 여러 계정은 쓰지 않는다(accountFeatures.ts)
+  const others = MULTI_ACCOUNT_ENABLED ? otherAccounts : [];
   const row = (key: string, label: string, icon: string, onSelect: () => void) => (
     <div
       key={key}
@@ -68,7 +71,7 @@ function WorkspaceMenu({ close }: { close: () => void }) {
         <div className="nc-ws-menu-sepwrap first"><div role="separator" className="nc-ws-menu-sep" /></div>
         {row('settings', t('lp.shell.settings', 'Settings'), 'gear', () => useUI.getState().openSettings())}
         {row('invite', t('lp.shell.invite_members', 'Invite members'), 'people', () => useUI.getState().openSettings('members'))}
-        {row('add-account', t('lp.shell.add_account', 'Add account'), 'personCropCircleBadgePlus', () => openAddAccountModal())}
+        {MULTI_ACCOUNT_ENABLED && row('add-account', t('lp.shell.add_account', 'Add account'), 'personCropCircleBadgePlus', () => openAddAccountModal())}
         <div className="nc-ws-menu-sepwrap"><div role="separator" className="nc-ws-menu-sep" /></div>
         <div ref={listRef} className={`nc-ws-menu-list lit-scroller vertical ${overflow ? 'overflow' : ''}`}>
           <div className="nc-ws-menu-account">

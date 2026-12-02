@@ -18,6 +18,7 @@ import {
 import { SECTION_ICON, SHORTCUT_ICON, sectionLabel, shortcutLabel } from './labels.ts';
 import { newPageShortcutLabel } from './newPagePreview.tsx';
 import { openSectionMenu, openShortcutMenu, removeSection, removeShortcut } from './menus.tsx';
+import { DEVELOPER_CONNECTIONS_ENABLED } from '../../settings/adminFeatures.ts';
 
 const MAX_SHORTCUTS = 25;
 const MAX_SECTIONS = 25;
@@ -246,7 +247,8 @@ function openAddSectionMenu(tab: SidebarTab, anchor: HTMLElement) {
       { title: t('lp.shell.chats', 'Chats'), items: [sec('pinned_chats'), sec('chats'), sec('agents')] },
       { title: t('lp.shell.meetings', 'Meetings'), items: [sec('ai_meeting_notes')] },
       { title: t('lp.shell.apps', 'Apps'), items: [sec('lit_apps')] },
-      { title: t('lp.shell.advanced', 'Advanced'), items: [sec('developer')] },
+      // 개발자 연결은 쓰지 않는다(adminFeatures.ts)
+      ...(DEVELOPER_CONNECTIONS_ENABLED ? [{ title: t('lp.shell.advanced', 'Advanced'), items: [sec('developer')] }] : []),
     ],
   }, { placement: 'right-start' });
 }

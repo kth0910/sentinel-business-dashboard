@@ -4,7 +4,7 @@
 허브는 메모리에만 산다(uvicorn 워커 하나 기준). 접근 확인은 주입받는 비동기 콜백이라 테스트에서는 가짜를 넣는다.
 레코드 방송은 요청 경로에서 떼어 냈다: broadcast는 방송 대기열에 넣고 바로 돌아오고, 방송 전담 태스크 하나가
 커밋 순서대로 클라이언트마다 접근 확인(records) 한 번으로 계산해 클라이언트별 전송 큐에 넣는다.
-옮기지 않은 것: endUserSessions·isConnected(데모 샌드박스·알림 메일 기능이 아직 없다).
+옮기지 않은 것: isConnected(알림 메일 기능이 아직 없다). endUserSessions는 end_sessions(세션을 끝내는 계정 RPC가 부름).
 """
 import asyncio
 import json
@@ -51,6 +51,7 @@ class Client:
     open: bool = True
     queue: asyncio.Queue = field(default_factory=asyncio.Queue)
     writer: asyncio.Task | None = None
+    session: str = ""  # 연결할 때 쓴 세션 토큰의 SHA-256(세션을 끝낼 때 그 연결을 닫으려고)
 
 
 class Hub:
@@ -114,8 +115,8 @@ class Hub:
             if c.open:
                 await c.queue.join()
 
-    async def connect(self, conn: Connection, user_id: str, client_id: str) -> Client:
-        client = Client(conn=conn, user_id=user_id, client_id=client_id[:100])
+    async def connect(self, conn: Connection, user_id: str, client_id: str, session: str = "") -> Client:
+        client = Client(conn=conn, user_id=user_id, client_id=client_id[:100], session=session)
         client.writer = asyncio.ensure_future(self._writer(client))
         self.clients.add(client)
         await self._send(client, {"type": "hello", "userId": user_id})
@@ -262,6 +263,19 @@ class Hub:
                 c.presence = None
         for page_id in lost:
             await self._send_presence(page_id)
+
+    def end_sessions(self, user_id: str, *, only: str | None = None, keep: str | None = None) -> int:
+        """끝낸 세션의 열린 연결을 닫는다(원본 endUserSessions). only: 그 세션(토큰 해시)만, keep: 그 세션은 남김.
+        닫은 연결 수를 돌려준다. 정리(접속자 목록 등)는 연결이 끊길 때 disconnect가 맡는다."""
+        closed = 0
+        for c in list(self.clients):
+            if c.user_id != user_id or not c.open:
+                continue
+            if (only is not None and c.session != only) or (keep is not None and c.session == keep):
+                continue
+            self._drop(c)
+            closed += 1
+        return closed
 
     async def notify_user(self, user_id: str, payload: dict) -> None:
         text = json.dumps(payload)
