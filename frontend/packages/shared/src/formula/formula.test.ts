@@ -397,7 +397,13 @@ describe('date', () => {
   });
   it('formatDate tokens and time zones', () => {
     // names follow moment's Korean locale; numeric tokens print as before
-    expect(val('formatDate(now(), "MMMM D, Y")')).toBe('8월 30, 2023');
+    // a month-name date in English order prints in Korean order: year, month, day (weekday last)
+    expect(val('formatDate(now(), "MMMM D, Y")')).toBe('2023년 8월 30일');
+    expect(val('formatDate(now(), "dddd, MMMM Do, YYYY")')).toBe('2023년 8월 30일 수요일');
+    expect(val('formatDate(now(), "D MMMM YYYY")')).toBe('2023년 8월 30일');
+    expect(val('formatDate(now(), "MMM D")')).toBe('8월 30일');
+    expect(val('formatDate(now(), "MMMM YYYY")')).toBe('2023년 8월');
+    expect(val('formatDate(now(), "MMM D, YYYY h:mm A")')).toBe('2023년 8월 30일 5:55 오후');
     expect(val('formatDate(now(), "YYYY년 M월 D일 dddd")')).toBe('2023년 8월 30일 수요일');
     expect(val('formatDate(now(), "YYYY-MM-DD HH:mm")')).toBe('2023-08-30 17:55');
     expect(val('formatDate(now(), "MM/DD/YYYY")')).toBe('08/30/2023');
@@ -405,7 +411,7 @@ describe('date', () => {
     expect(val('formatDate(now(), "h:mm A", "UTC+1")')).toBe('1:55 오전');
     expect(val('formatDate(now(), "HH:mm", "Asia/Seoul")')).toBe('09:55');
     expect(val('formatDate(now(), "dddd, Do [of] MMMM")')).toBe('수요일, 30일 of 8월');
-    expect(val('formatDate(now(), "ddd D MMM YY Q W")')).toBe('수 30 8월 23 3 35');
+    expect(val('formatDate(now(), "ddd D MMM YY Q W")')).toBe('23년 8월 30일 수 3 35');
     expect(val('formatDate(parseDate("2023-07-10"), "LL")')).toBe('2023년 7월 10일');
     expect(val('formatDate(parseDate("2023-07-10"), "dddd", "Asia/Seoul")')).toBe('월요일');
     expect(val('now().formatDate("YYYY-MM-DD HH:mm")')).toBe('2023-08-30 17:55');

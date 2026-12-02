@@ -622,6 +622,32 @@ export function formatMoment(d: DT, fmt: string): string {
   return out;
 }
 
+/**
+ * formatDate's format in Korean date order: a month-name date written in English order ("MMMM D, YYYY", "D MMM YYYY",
+ * "dddd, MMMM Do, YYYY", "MMM D") prints as year, month, day ("2023년 8월 30일 수요일") rather than "8월 30, 2023".
+ * Numeric formats ("MM/DD/YYYY") and text in [brackets] are left as written.
+ */
+export function koreanDateOrder(fmt: string): string {
+  const M = '(?:MMMM|MMM)';
+  const D = '(?:Do|DD|D)';
+  const Y = '(YYYY|YY|Y)';
+  const S = '\\s+';
+  const W = `(?:(dddd|ddd),?${S})?`;
+  const END = '(?![A-Za-z])';
+  const year = (y: string) => (y === 'YY' ? 'YY' : 'YYYY');
+  const day = (wd: string | undefined, ymd: string) => (wd ? `${ymd} ${wd}` : ymd);
+  const mdy = new RegExp(`${W}${M}${S}${D},?${S}${Y}${END}`, 'g');
+  const dmy = new RegExp(`${W}${D}${S}${M},?${S}${Y}${END}`, 'g');
+  const my = new RegExp(`${M},?${S}${Y}${END}`, 'g');
+  const md = new RegExp(`${W}${M}${S}${D}${END}`, 'g');
+  return fmt.split(/(\[[^\]]*\])/).map((part) => (part.startsWith('[') ? part : part
+    .replace(mdy, (_m, wd: string | undefined, y: string) => day(wd, `${year(y)}년 M월 D일`))
+    .replace(dmy, (_m, wd: string | undefined, y: string) => day(wd, `${year(y)}년 M월 D일`))
+    .replace(my, (_m, y: string) => `${year(y)}년 M월`)
+    .replace(md, (_m, wd: string | undefined) => day(wd, 'M월 D일'))
+  )).join('');
+}
+
 /** Date display formats stored on date properties. */
 export const DATE_FORMATS = ['ll', 'MMM d', 'MM/DD/YYYY', 'DD/MM/YYYY', 'YYYY/MM/DD', 'MMM DD, YYYY', 'relative'] as const;
 

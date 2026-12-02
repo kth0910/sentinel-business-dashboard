@@ -2,7 +2,7 @@
 // categories (autocomplete menu order) and evaluation semantics.
 import type { Annotation, Decoration, RichText } from '../richtext.ts';
 import {
-  addToDate, dateBetween, datePart, datetimeFromMs, dateInterval, dateStartMs, formatMoment, makeRange, normalizeUnit, nowValue,
+  addToDate, dateBetween, datePart, datetimeFromMs, dateInterval, dateStartMs, formatMoment, koreanDateOrder, makeRange, normalizeUnit, nowValue,
   parseISODate, parseZone, rangeEnd, rangeStart, todayValue, zoneOrSystem, DT, type LitDate,
 } from './dates.ts';
 import { decAdd, decDiv, decMod, decMul, decSub, formatNumberValue, resolveNumberFormat } from './numbers.ts';
@@ -581,7 +581,7 @@ const defs: FnDef[] = [
       if (!zone) throw new Error(`Invalid DateTime: unsupported zone "${zoneName}"`);
       let dt = dateInterval(rangeStart(d), zone.name).start;
       if (d.type === 'datetime' || d.type === 'datetimerange') dt = dt.setZone(zone);
-      return text(formatMoment(dt, plain(fmt, api)));
+      return text(formatMoment(dt, koreanDateOrder(plain(fmt, api))));
     },
   },
   {
