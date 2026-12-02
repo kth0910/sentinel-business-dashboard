@@ -271,7 +271,7 @@ function aggregate(rows: BlockRecord[], agg: ChartAggregation, schema: Schema, c
   return { value: Number.isFinite(v) ? v : 0, display: r.display || String(v) };
 }
 
-const collator = new Intl.Collator('en', { numeric: true, sensitivity: 'base' });
+const collator = new Intl.Collator('ko', { numeric: true, sensitivity: 'base' });
 
 /** Kinds whose natural group order is meaningful (dates, numbers, checkbox, status option order). */
 function orderedKind(p: PropertySchema | undefined): boolean {

@@ -130,7 +130,7 @@ export function aggregateValues(
       const ds = datesOf(values);
       if (!ds.length) return res(null, '');
       const pick = aggregator === 'earliest_date' ? ds.reduce((a, b) => (b.start < a.start ? b : a)) : ds.reduce((a, b) => (b.start > a.start ? b : a));
-      const day = formatDay(pick.start, (prop?.date_format as string | undefined) ?? 'MMM DD, YYYY', ctx?.now);
+      const day = formatDay(pick.start, prop?.date_format as string | undefined, ctx?.now);
       const t = pick.hasTime ? formatTime(pick.start, prop?.time_format as string | undefined) : '';
       return res(pick.start, t ? `${day} ${t}` : day);
     }

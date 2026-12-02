@@ -91,7 +91,7 @@ function bucketsFor(v: PropertyValue, prop: PropertySchema, gb: GroupBy, kind: s
       let s = ms;
       let e = ms;
       let label = '';
-      if (mode === 'day') label = formatDay(ms, 'MMM DD, YYYY');
+      if (mode === 'day') label = formatDay(ms);
       else if (mode === 'week') {
         s = startOfWeek(ms, gb.startDayOfWeek ?? ctx.startOfWeek ?? 0);
         e = addDays(s, 6);

@@ -309,7 +309,8 @@ function optionRank(prop: PropertySchema | undefined, o: SelectOption): number {
   return i < 0 ? 9_999 : i;
 }
 
-const collator = new Intl.Collator('en', { sensitivity: 'base', numeric: true });
+// Korean collation (가나다순): Hangul sorts before Latin letters; Latin stays case-insensitive A→Z among itself.
+const collator = new Intl.Collator('ko', { sensitivity: 'base', numeric: true });
 
 /**
  * Compare two values of the same property (ascending). Empty values compare as `null`

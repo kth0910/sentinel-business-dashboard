@@ -9,7 +9,7 @@ import { defaultStatusSchema, findStatusGroup, statusGroupLabel, statusGroupMatc
 import { nextSprintName, planSprintCompletion, sprintStatusOf, type SprintInfo } from './sprints.ts';
 import { SPRINT_ROLES, isCompleteStatus, sprintStatusName, sprintStatusRole } from './tasks.ts';
 import type { QueryContext, Schema } from './types.ts';
-import { encodeSelect, encodeValueAs, valueToText } from './values.ts';
+import { compareValues, encodeSelect, encodeValueAs, valueToText } from './values.ts';
 
 const oldStatus: PropertySchema = {
   name: 'Status', type: 'status',
@@ -84,6 +84,14 @@ describe('checkbox text', () => {
     const box = { name: '완료', type: 'checkbox' } as PropertySchema;
     for (const t of ['체크됨', '예', 'Yes', 'true']) expect(encodeValueAs({ kind: 'text', text: t }, box)).toEqual([['Yes']]);
     for (const t of ['체크 해제됨', '아니요', 'No']) expect(encodeValueAs({ kind: 'text', text: t }, box)).toEqual([['No']]);
+  });
+});
+
+describe('text sort order', () => {
+  it('sorts in Korean order: Hangul before Latin, numbers by value, case ignored', () => {
+    const texts = ['banana', '나무', 'Apple', '가방', 'item 10', 'item 2'];
+    const sorted = [...texts].sort((a, b) => compareValues({ kind: 'text', text: a }, { kind: 'text', text: b }));
+    expect(sorted).toEqual(['가방', '나무', 'Apple', 'banana', 'item 2', 'item 10']);
   });
 });
 

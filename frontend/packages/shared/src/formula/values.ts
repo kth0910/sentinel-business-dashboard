@@ -149,7 +149,7 @@ export function compareForSort(a: FValue, b: FValue, r?: TextResolver): number {
   return collator.compare(displayText(a, r), displayText(b, r));
 }
 
-const collator = new Intl.Collator('en', { numeric: true, sensitivity: 'base' });
+const collator = new Intl.Collator('ko', { numeric: true, sensitivity: 'base' });
 
 /** Readable string for any value (used for sorting, text conversion and previews). */
 export function displayText(v: FValue, r?: TextResolver, numberFormat?: string, precision?: number | string): string {
