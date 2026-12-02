@@ -36,6 +36,7 @@ import app.links.handlers  # noqa: F401  (링크 미리보기 RPC 등록: 북마
 import app.sharing.menu  # noqa: F401  (공유 메뉴 RPC 등록)
 import app.account.sessions  # noqa: F401  (기기 목록·다른 기기 로그아웃 RPC 등록)
 import app.account.password  # noqa: F401  (비밀번호 바꾸기·계정 보안 정보 RPC 등록)
+import app.account.deletion  # noqa: F401  (워크스페이스 삭제·계정 삭제 RPC 등록)
 from app.auth.providers import get_auth_provider
 from app.config import get_settings
 from app.db import SessionLocal, get_db
