@@ -95,14 +95,14 @@ function keyOf(v: FValue, r?: TextResolver): string {
 
 function humanDuration(ms: number): string {
   const day = 864e5;
-  const units: [number, string][] = [[365 * day, 'year'], [30 * day, 'month'], [7 * day, 'week'], [day, 'day'], [3600e3, 'hour'], [60e3, 'minute']];
+  const units: [number, string][] = [[365 * day, '년'], [30 * day, '개월'], [7 * day, '주'], [day, '일'], [3600e3, '시간'], [60e3, '분']];
   for (const [u, n] of units) {
     if (ms >= u) {
       const k = Math.round(ms / u);
-      return `${k} ${n}${k === 1 ? '' : 's'}`;
+      return `${k}${n}`;
     }
   }
-  return ms > 0 ? 'less than a minute' : '0 days';
+  return ms > 0 ? '1분 미만' : '0일';
 }
 
 /**

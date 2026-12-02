@@ -197,7 +197,7 @@ export function propertyAccessSource(prop: PropertySchema | undefined, ctx: Prop
   if (role !== 'none') {
     for (const o of rules?.overrides ?? []) {
       if (o.type !== 'collection_property_permission' || !o.property_info || rank(o.role) <= rank(role)) continue;
-      const name = o.property_info.type === 'created_by' ? '' : ctx.schema?.[o.property_info.property_id]?.name ?? 'a person property';
+      const name = o.property_info.type === 'created_by' ? '' : ctx.schema?.[o.property_info.property_id]?.name ?? '사람 속성';
       conditional.push({ label: o.property_info.type === 'created_by' ? '항목을 만든 경우' : `${name}에서 선택된 경우`, role: o.role });
     }
   }

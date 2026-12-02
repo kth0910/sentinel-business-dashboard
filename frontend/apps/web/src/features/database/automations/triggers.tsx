@@ -235,7 +235,7 @@ export function TriggerSection({ collectionId, trigger, onChange, readOnly, issu
         ) : (
           <span role="button" aria-label="트리거 추가" className="nc-auto-link" onClick={(e) => openTriggerMenu(e.currentTarget, { collectionId, trigger, onChange })}><Icon name="plusSmall" size={16} />트리거 추가</span>
         ))}
-        {triggerIssue && triggerIssue.message !== 'Add trigger' && <div className="nc-auto-card-error" style={{ margin: 0 }} role="alert"><Icon name="warning" size={14} /><span>{triggerIssue.message}</span></div>}
+        {triggerIssue && triggerIssue.message !== '트리거를 추가하세요' && <div className="nc-auto-card-error" style={{ margin: 0 }} role="alert"><Icon name="warning" size={14} /><span>{triggerIssue.message}</span></div>}
       </div>
     </section>
   );

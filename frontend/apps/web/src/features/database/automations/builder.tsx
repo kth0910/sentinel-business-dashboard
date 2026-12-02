@@ -208,7 +208,7 @@ function ButtonPropertyBuilder({ collectionId, propId, close, state }: { collect
   const [steps, setSteps] = useState<AutomationAction[]>(() => structuredClone(buttonPropertySteps(prop, col?.schema)));
   const [original] = useState(() => JSON.stringify({ label: String((prop as any)?.button_label ?? prop?.name ?? ''), steps: buttonPropertySteps(prop, col?.schema) }));
   const { access } = useAutomations(collectionId);
-  const issues = useMemo(() => validateAutomation({ type: 'button' }, steps, lookups(collectionId, 'button_property', access?.webhooksAllowed ?? true)).filter((i) => i.message !== 'This button has no actions'), [steps, collectionId, access?.webhooksAllowed]);
+  const issues = useMemo(() => validateAutomation({ type: 'button' }, steps, lookups(collectionId, 'button_property', access?.webhooksAllowed ?? true)).filter((i) => i.message !== '이 버튼에 동작이 없습니다'), [steps, collectionId, access?.webhooksAllowed]);
   state.dirty = JSON.stringify({ label, steps }) !== original;
   if (!col || !prop) return null;
   const save = () => {

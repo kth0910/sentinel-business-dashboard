@@ -109,7 +109,7 @@ export function relationSchemas(opts: {
   if (opts.twoWay && opts.reversePropId) {
     source.property = opts.reversePropId;
     const reverse: PropertySchema = {
-      name: opts.reverseName || 'Related', type: 'relation', collection_id: opts.sourceCollectionId, collection_pointer: pointer(opts.sourceCollectionId),
+      name: opts.reverseName || '관련 항목', type: 'relation', collection_id: opts.sourceCollectionId, collection_pointer: pointer(opts.sourceCollectionId),
       property: opts.sourcePropId, version: 'v2',
     } as PropertySchema;
     return { source, reverse: { collectionId: opts.targetCollectionId, propId: opts.reversePropId, schema: reverse } };
