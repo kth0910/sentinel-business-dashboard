@@ -5,9 +5,10 @@
 하나라도 거절되면 롤백해 아무것도 남지 않는다.
 
 저장 직전 단계(원본 onBeforePersist): 팀 사이드바 맞추기 → 복제 표시가 붙은 데이터 소스의 행 복사 → 행 기본값.
-저장 뒤 같은 트랜잭션에서 검색 색인을 한 번에 묶어 고치고 파일 참조를 쌓는다(app.search.index, app.files.refs).
+저장 직전에 같은 트랜잭션에서 페이지 기록(버전·활동, app.history.record)을 남기고, 저장 뒤 검색 색인을 한 번에
+묶어 고치고 파일 참조를 쌓는다(app.search.index, app.files.refs).
 새 파일 참조는 그 파일을 지금 읽을 수 있는 사람만 만들 수 있다(아니면 PermissionDenied로 전체 롤백).
-옮기지 않은 것: 스냅샷·활동 기록, 서버가 만드는 쓰기(client=False).
+옮기지 않은 것: 서버가 만드는 쓰기(client=False).
 """
 import logging
 from collections.abc import Awaitable, Callable
@@ -21,6 +22,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.databases.copy import copy_marked_sources
 from app.databases.rowdefaults import apply_row_defaults
 from app.files.refs import note_refs
+from app.history.record import note_history
 from app.records.guard import TxGuard, bad_string, record_shape_problem, strip_server_owned, validate_op
 from app.records.ops import apply_operation
 from app.records.permissions import Lookup
@@ -161,6 +163,8 @@ async def _apply_locked(db: AsyncSession, user_id: str, transactions: list[dict]
         problem = record_shape_problem(ch.table, ch.record)
         if problem:
             raise TransactionError(f"Cannot store {key}: {problem}")
+    # 페이지 기록: 저장 전(DB가 이번 쓰기 전 상태)에 버전과 활동을 남긴다. 실패해도 편집은 저장된다(SAVEPOINT)
+    await note_history(db, lookup, user_id, changed)
 
     now = now_ms()
     for t in transactions:
