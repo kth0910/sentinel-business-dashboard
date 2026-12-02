@@ -33,7 +33,7 @@ export function GetStartedBar({ pageId }: { pageId: string }) {
     // an AI meeting notes block in this page (features/meetings), not offered while the workspace has it off
     ...(meetingsEnabled(spaceId) ? [['AI 회의록', <Icon name="paperMicrophone" size={20} />, () => insertMeetingBlock(pageId)] as [string, ReactNode, () => void]] : []),
     ['데이터베이스', <Icon name="viewTable" size={20} />, () => toDb('table', true)],
-    ['폼', <Icon name="page" size={20} />, () => toDb('form')],
+    ['양식', <Icon name="page" size={20} />, () => toDb('form')],
     ['템플릿', <Shapes size={20} aria-hidden />, () => useUI.getState().set({ templatesOpen: true })],
   ];
   const openMore = (anchor: HTMLElement) => {

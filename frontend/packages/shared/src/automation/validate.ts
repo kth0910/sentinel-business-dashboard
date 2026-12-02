@@ -278,7 +278,7 @@ export function validateSteps(actions: AutomationAction[], trigger: AutomationTr
         break;
       }
       case 'open':
-        if (!a.target || (a.target.type === 'url' && !validUrl(a.target.url)) || (a.target.type === 'page' && !a.target.page_id)) issue('페이지, 폼, 링크 열기의 대상이 없습니다');
+        if (!a.target || (a.target.type === 'url' && !validUrl(a.target.url)) || (a.target.type === 'page' && !a.target.page_id)) issue('페이지, 양식, 링크 열기의 대상이 없습니다');
         else if (a.target.type === 'step' && !seen.has(a.target.step)) issue('참조한 변수를 사용할 수 없습니다');
         else if (a.target.type === 'page' && look.block(a.target.page_id)?.alive === false) issue('선택한 블록이 휴지통에 있습니다');
         break;

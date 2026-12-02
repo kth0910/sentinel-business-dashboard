@@ -424,7 +424,7 @@ export const VIEW_TYPES: ViewTypeMeta[] = [
   { type: 'feed', label: '피드', icon: 'dbViewFeed', propertiesKey: 'feed_properties', defaultPeek: 'center_peek', addMenu: true },
   { type: 'map', label: '지도', icon: 'dbViewMap', propertiesKey: null, defaultPeek: 'center_peek', addMenu: true },
   { type: 'calendar', label: '캘린더', icon: 'dbViewCalendar', propertiesKey: 'calendar_properties', defaultPeek: 'center_peek', addMenu: true },
-  { type: 'form', label: '폼', icon: 'dbViewForm', propertiesKey: null, defaultPeek: 'side_peek', addMenu: true },
+  { type: 'form', label: '양식', icon: 'dbViewForm', propertiesKey: null, defaultPeek: 'side_peek', addMenu: true },
   // wiki "Home": the wiki page's own content; never offered in add-view / layout pickers
   { type: 'page', label: '홈', icon: 'home', propertiesKey: null, defaultPeek: 'side_peek', addMenu: false },
 ];

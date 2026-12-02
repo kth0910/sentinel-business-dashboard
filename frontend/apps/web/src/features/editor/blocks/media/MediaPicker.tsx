@@ -7,7 +7,7 @@ import { create } from 'zustand';
 import type { BlockRecord } from '@nc/shared/records.ts';
 import { openOverlay, PopoverSurface } from '../../../../components/overlay.tsx';
 import { Icon } from '../../../../components/Icon.tsx';
-import { api, uploadFile } from '../../../../lib/api.ts';
+import { api, MAX_UPLOAD_BYTES, UPLOAD_TOO_LARGE, uploadFile } from '../../../../lib/api.ts';
 import { getBlock, run, setFormat, setProperty, touch } from '../../../../lib/blocks.ts';
 import { useSession } from '../../../../lib/store/session.ts';
 import { fileSizeLabel, isValidUrl, normalizeUrl, containerWidthOf, toast } from '../shared.tsx';
@@ -166,9 +166,8 @@ export async function refreshBookmark(blockId: string, url: string) {
 
 export async function uploadInto(block: BlockRecord, file: File) {
   const spaceId = useSession.getState().spaceId ?? undefined;
-  const limit = 50 * 1024 * 1024;
-  if (file.size > limit) {
-    toast('파일 하나의 최대 크기는 50MB입니다.');
+  if (file.size > MAX_UPLOAD_BYTES) {
+    toast(UPLOAD_TOO_LARGE);
     return;
   }
   if (block.type === 'image' && !file.type.startsWith('image/') && !isImageFile(file.name)) {
