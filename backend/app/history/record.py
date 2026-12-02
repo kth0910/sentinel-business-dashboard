@@ -46,8 +46,10 @@ MAX_ACTIVITY_PAGES = 200
 MAX_ACTIVITY_BLOCKS = 200
 MAX_PERMISSION_CHANGES = 100
 
-# 편집으로 보지 않는 필드(편집 표시·서버 관리)
-_STAMP_KEYS = frozenset({"version", "applied_tx_ids", "last_edited_time", "last_edited_by_id", "last_edited_by_table"})
+# 편집으로 보지 않는 필드(편집 표시·서버 관리, 댓글 토론 목록 — 댓글은 업데이트에 따로 나온다)
+_STAMP_KEYS = frozenset({
+    "version", "applied_tx_ids", "last_edited_time", "last_edited_by_id", "last_edited_by_table", "discussions",
+})
 # 공유 필드: 이것만 바뀌면 "permissions" 활동이다(버전 내용과 상관없음 — 복원은 지금 공유를 지킨다)
 _PERMISSION_KEYS = frozenset({"permissions", "permissions_unlinked", "permissions_pre_unlink"})
 _HISTORY_TABLES = ("block", "collection", "collection_view")

@@ -24,6 +24,7 @@ import { TopbarFacepile } from '../presence/Facepile.tsx';
 import { PageIcon } from '../shell/PageIcon.tsx';
 import { t } from '../shell/i18n.ts';
 import { openVersionHistory } from './VersionHistory.tsx';
+import { permissionChangeText, unlinkedText, type PermissionChange } from './permissionChanges.ts';
 import { ShareButton } from './ShareMenu.tsx';
 import { TranslatePill } from './TranslatePill.tsx';
 import { AI_ENABLED } from '../ai/enabled.ts';
@@ -215,7 +216,10 @@ export function longAgo(ms: number): string {
 interface BlockChange { id: string; type: string; title: RichText; status: 'added' | 'edited' | 'removed'; before?: RichText }
 interface UpdateItem {
   id: string;
-  kind: 'created' | 'edited' | 'commented' | 'replied';
+  kind: 'created' | 'edited' | 'commented' | 'replied' | 'permissions';
+  /** kind "permissions"(공유 변경): 바뀐 대상과 역할, 상위 페이지 권한 상속 끊기·되살리기 */
+  permissionChanges?: PermissionChange[];
+  unlinked?: boolean;
   userId: string;
   time: number;
   snapshotId?: string | null;
@@ -266,6 +270,7 @@ function UpdateCard({ pageId, item: it }: { pageId: string; item: UpdateItem }) 
   const u = useRecord<UserRecord>('lit_user', it.userId);
   const page = useBlock(pageId);
   const who = it.userId === me ? 'You' : userName(u);
+  if (it.kind === 'permissions') return <PermissionUpdateCard pageId={pageId} item={it} />;
   const verb = it.kind === 'created' ? 'created' : it.kind === 'edited' ? 'edited' : it.kind === 'commented' ? 'commented in' : 'replied in';
   const comment = it.kind === 'commented' || it.kind === 'replied';
   return (
@@ -294,6 +299,34 @@ function UpdateCard({ pageId, item: it }: { pageId: string; item: UpdateItem }) 
           <Icon name="clock" size={16} />
         </div>
       )}
+    </div>
+  );
+}
+
+/** 공유 변경(이 서버에서 더한 항목): "홍길동님이 공유 설정을 바꿨습니다" + 바뀐 대상마다 한 줄. */
+function PermissionUpdateCard({ pageId, item: it }: { pageId: string; item: UpdateItem }) {
+  const me = useSession((s) => s.userId);
+  const u = useRecord<UserRecord>('lit_user', it.userId);
+  const page = useBlock(pageId);
+  const who = it.userId === me ? '내가' : `${userName(u)}님이`;
+  const nameOf = (id: string) => (id === me ? '나' : userName(records.get<UserRecord>('lit_user', id)));
+  const unlinked = unlinkedText(it.unlinked);
+  return (
+    <div className="nc-update">
+      <UserAvatar userId={it.userId} size={24} style={{ marginTop: 2 }} />
+      <div className="main">
+        <div className="line1">
+          <span>{who} 공유 설정을 바꿨습니다</span>
+          <span className="page"><PageIcon block={page} size={18} /><b className="nc-ellipsis">{pageTitle(page)}</b></span>
+        </div>
+        <div className="when" title={formatDateTime(it.time)}>{longAgo(it.time)}</div>
+        <div className="nc-update-comment">
+          {unlinked && <div className="txt">{unlinked}</div>}
+          {(it.permissionChanges ?? []).map((c, i) => (
+            <div key={i} className="txt">{permissionChangeText(c, nameOf)}</div>
+          ))}
+        </div>
+      </div>
     </div>
   );
 }
