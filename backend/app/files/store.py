@@ -21,6 +21,7 @@ from sqlalchemy import (
     Index,
     String,
     Table,
+    delete,
     false,
     func,
     insert,
@@ -206,3 +207,13 @@ async def used_bytes(db: AsyncSession, user_id: str) -> int:
     """그 사람이 올린 파일 크기 합계."""
     total = await db.scalar(select(func.coalesce(func.sum(files.c.size), 0)).where(files.c.user_id == user_id))
     return int(total or 0)
+
+
+async def delete_file(db: AsyncSession, file_id: str) -> bool:
+    """파일 줄을 지우고 커밋한 뒤 디스크의 바이트를 지운다(내보내기 결과의 만료). 없던 ID면 False."""
+    if not is_file_id(file_id):
+        return False
+    gone = await db.execute(delete(files).where(files.c.id == file_id))
+    await db.commit()
+    path_of(upload_root(), file_id).unlink(missing_ok=True)
+    return bool(gone.rowcount)
