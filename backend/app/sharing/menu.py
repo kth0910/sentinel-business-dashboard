@@ -155,6 +155,11 @@ async def get_page_sharing(ctx: RpcContext, body: dict[str, Any]) -> dict[str, A
                                        "inherited": b["id"] != page["id"]}
 
     space_groups = _space_groups(space)
+    all_member_ids = _member_ids(space)
+    # 그룹에 남아 있어도 워크스페이스를 떠난 사람은 그룹 권한을 받지 않으므로(역할 계산) 세지 않는다
+    def count(g: dict) -> int:
+        return len([i for i in g.get("member_ids") or [] if i in all_member_ids])
+
     group_rows: dict[str, dict] = {}
     for b in chain:
         for p in _perms(b):
@@ -166,11 +171,10 @@ async def get_page_sharing(ctx: RpcContext, body: dict[str, Any]) -> dict[str, A
             prev = group_rows.get(g["id"])
             if not prev or _rank(p.get("role")) > _rank(prev["role"]):
                 group_rows[g["id"]] = {
-                    "groupId": g["id"], "name": g.get("name"), "memberCount": len(g.get("member_ids") or []),
+                    "groupId": g["id"], "name": g.get("name"), "memberCount": count(g),
                     "role": p.get("role"), "sourceId": b["id"], "inherited": b["id"] != page["id"],
                 }
 
-    all_member_ids = _member_ids(space)
     viewer_is_member = is_space_member(space, uid)
     # 워크스페이스 멤버 디렉터리(초대 제안)는 멤버에게만. 게스트는 이 페이지에 접근할 수 있는 사람만 본다
     member_ids = all_member_ids if viewer_is_member else []
@@ -208,7 +212,7 @@ async def get_page_sharing(ctx: RpcContext, body: dict[str, Any]) -> dict[str, A
         "restrictedIds": [], "restrictedAddProblem": None,
         "groups": list(group_rows.values()),
         "availableGroups": [
-            {"groupId": g["id"], "name": g.get("name"), "memberCount": len(g.get("member_ids") or [])} for g in space_groups
+            {"groupId": g["id"], "name": g.get("name"), "memberCount": count(g)} for g in space_groups
         ] if viewer_is_member else [],
         "published": None,
         "space": {"id": sp.get("id"), "name": sp.get("name"), "domain": sp.get("domain"), "icon": sp.get("icon"),
@@ -271,6 +275,9 @@ async def invite_page_permissions(ctx: RpcContext, body: dict[str, Any]) -> dict
             known = await lookup.get_many("lit_user", members)
             targets += [m for m in dict.fromkeys(members) if known.get(m)]
     title = await title_of(lookup, page)
+    # 알림·응답은 지금 이 페이지를 볼 수 있는 사람만(그룹에 남은 전 멤버는 빠진다). 쓰기 뒤 상태로 새로 계산한다
+    after = Lookup(ctx.db)
+    targets = [i for i in targets if await effective_role(after, page["id"], i) != "none"]
     async with ServerWrite(ctx.db) as w:
         # 아직 로그인하지 않은 사내 계정도 공유 목록에 이름이 보이게 lit_user 등을 만든다(계정은 이미 있다)
         for user in found:
@@ -281,7 +288,7 @@ async def invite_page_permissions(ctx: RpcContext, body: dict[str, Any]) -> dict
                     w, user_id=i, space_id=page.get("space_id"), type="invite", navigable_block_id=page["id"],
                     actor_id=uid, activity={"page_id": page["id"], "role": role, "title": title},
                 )
-    rm = RecordMapBuilder(Lookup(ctx.db), uid)
+    rm = RecordMapBuilder(after, uid)
     for ch in changes:
         await rm.add(ch.table, ch.record)
     for i in targets:

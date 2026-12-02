@@ -115,6 +115,28 @@ async def test_invite_groups(client, db, sws, hooks):
     assert await perms_of(db, p) == before
 
 
+async def _add_to_group(db, space_id, group_id, uid):
+    """멤버 관리를 거치지 않고 그룹 member_ids에 넣는다(워크스페이스를 떠난 사람이 그룹에 남은 모양)."""
+    space = await get_record(db, "space", space_id)
+    groups = [{**g, "member_ids": [*g["member_ids"], uid]} if g["id"] == group_id else g for g in space["settings"]["groups"]]
+    await set_fields(db, "space", space_id, settings={**space["settings"], "groups": groups})
+
+
+async def test_invite_group_skips_non_members(client, db, sws, hooks):
+    w = sws
+    p, g1, u2, u4 = w["P"], w["g1"], w["u2"], w["u4"]
+    await _add_to_group(db, w["space"], g1, u4)
+    hooks.clear()
+    res = await invite(client, p, groupIds=[g1], role="reader")
+    assert res.status_code == 200, res.text
+    assert res.json()["userIds"] == [u2]  # 그룹에 남은 비멤버는 권한도 알림도 받지 않는다
+    assert [n["user_id"] for n in _notes(hooks)] == [u2]
+    assert await _role(db, p, u4) == "none"
+    m = (await call(client, "getPageSharing", {"pageId": p})).json()
+    assert [(g["groupId"], g["memberCount"]) for g in m["groups"]] == [(g1, 1)]
+    assert [(g["groupId"], g["memberCount"]) for g in m["availableGroups"]] == [(g1, 1)]
+
+
 async def test_invite_notifies(client, db, sws, hooks):
     w = sws
     p, u1, u2 = w["P"], w["u1"], w["u2"]

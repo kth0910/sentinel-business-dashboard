@@ -815,7 +815,7 @@ function GroupNameBody({ initial, create, close, onDone }: { initial: string; cr
 // ---------------------------------------------------------------------------------------------- add members
 
 // One invitee: a company id (letters, digits, . _ -) or an e-mail; the server looks the person up either way.
-const INVITEE_RE = /^(?:[a-z0-9._-]{1,64}|[^@\s,;]+@[^@\s,;]+\.[^@\s,;]+)$/;
+export const INVITEE_RE = /^(?:[a-z0-9._-]{1,64}|[^@\s,;]+@[^@\s,;]+\.[^@\s,;]+)$/;
 
 function openAddMembers(space: SpaceRecord, admin: boolean, owner = false) {
   openSubDialog((close) => <AddMembersBody space={space} admin={admin} owner={owner} close={close} />);

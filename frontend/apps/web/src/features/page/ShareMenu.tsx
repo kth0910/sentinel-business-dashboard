@@ -30,6 +30,7 @@ import { confirmDialog } from './confirm.tsx';
 import { Toggle } from './ExportDialog.tsx';
 import { openEmbedCode, openSiteSettings, siteSettingsOf } from './SiteSettings.tsx';
 import { getPref, setPref } from '../editor/prefs.ts';
+import { INVITEE_RE } from '../settings/sections/people.tsx';
 import './share.css';
 
 type PageRole = 'editor' | 'read_and_write' | 'content_only_editor' | 'comment_only' | 'reader';
@@ -535,9 +536,6 @@ function expiryMenu(anchor: HTMLElement, onPick: (ms: number | null) => void) {
     ] }],
   }, { placement: 'bottom-end' });
 }
-
-// One invitee: a company id or an e-mail (same rule as Settings › People › Add members); the server looks the person up.
-const INVITEE_RE = /^(?:[a-z0-9._-]{1,64}|[^@\s,;]+@[^@\s,;]+\.[^@\s,;]+)$/;
 
 function parseEmails(s: string): string[] {
   return s.split(/[,\s;]+/).map((x) => x.trim().toLowerCase()).filter((x) => INVITEE_RE.test(x));
