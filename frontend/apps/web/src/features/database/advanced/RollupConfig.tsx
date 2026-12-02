@@ -6,6 +6,7 @@ import {
   AGGREGATION_BUCKETS, AGGREGATION_LABEL, AGGREGATIONS_BY_TYPE, aggregationValueType, aggregatorName, type Aggregator, type AggregationSpec,
 } from '@nc/shared/relation/index.ts';
 import { NUMBER_FORMATS } from '@nc/shared/formula/index.ts';
+import { statusGroupLabel } from '@nc/shared/database/index.ts';
 import { openOverlay, type Anchor } from '../../../components/overlay.tsx';
 import { openMenu, type MenuItemDef } from '../../../components/Menu.tsx';
 import { useCollection, useTableVersion } from '../../../lib/hooks.ts';
@@ -35,7 +36,7 @@ const NUMERIC_RESULT = new Set<Aggregator>(['count', 'count_values', 'unique', '
 
 export function aggregationLabel(spec: AggregationSpec | undefined): string {
   const a = aggregatorName(spec);
-  if (typeof spec === 'object') return `${AGGREGATION_LABEL[a]} (${spec.groupName})`;
+  if (typeof spec === 'object') return `${AGGREGATION_LABEL[a]} (${statusGroupLabel(spec.groupName)})`;
   return AGGREGATION_LABEL[a] ?? '원본 표시';
 }
 
@@ -51,7 +52,7 @@ export function calculateMenu(targetType: string | undefined, current: Aggregati
     if (perGroup && statusGroups?.length) {
       items.push({
         id: perGroup, label: AGGREGATION_LABEL[perGroup],
-        submenu: () => ({ sections: [{ items: statusGroups.map((g) => ({ label: g, checked: typeof current === 'object' && current.operator === perGroup && current.groupName === g, onSelect: () => onPick({ operator: perGroup as 'count_per_group', groupName: g }) })) }] }),
+        submenu: () => ({ sections: [{ items: statusGroups.map((g) => ({ label: statusGroupLabel(g), checked: typeof current === 'object' && current.operator === perGroup && current.groupName === g, onSelect: () => onPick({ operator: perGroup as 'count_per_group', groupName: g }) })) }] }),
       });
     }
     if (!items.length) return null;

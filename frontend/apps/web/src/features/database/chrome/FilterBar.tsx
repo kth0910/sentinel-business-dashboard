@@ -7,7 +7,7 @@ import type { CollectionRecord, CollectionViewRecord, PropertySchema, UserRecord
 import { toPlainText } from '@nc/shared/richtext.ts';
 import {
   FILTER_CHIP_LABELS, FILTER_OPERATOR_LABELS, RELATIVE_DATE_LABELS, defaultFilterOperator, isSprintsDatabase, filterOperatorsFor, isActiveLeaf, isFilterGroup, propertyTypeMeta,
-  ymdToMs, type FilterGroup, type FilterNode, type FilterValue, type PropertyFilterLeaf, type SortSpec, type StatusGroup, propertyFiltersOf, advancedFilterOf,
+  statusGroupLabel, ymdToMs, type FilterGroup, type FilterNode, type FilterValue, type PropertyFilterLeaf, type SortSpec, type StatusGroup, propertyFiltersOf, advancedFilterOf,
 } from '@nc/shared/database/index.ts';
 import { records } from '../../../lib/store/records.ts';
 import { useCollectionView, useCollection } from '../../../lib/hooks.ts';
@@ -60,7 +60,7 @@ export function filterValueText(leaf: PropertyFilterLeaf, prop: PropertySchema |
   if (!vals.length) return '';
   return vals.map((v) => {
     if (v.type === 'relative') return relativeLabel(v);
-    if (v.type === 'is_group') return String(v.value);
+    if (v.type === 'is_group') return statusGroupLabel(String(v.value));
     if (prop && (prop.type === 'person' || prop.type === 'created_by' || prop.type === 'last_edited_by')) {
       const u = records.get<UserRecord>('lit_user', String(v.value));
       return u?.name || u?.email || '알 수 없음';
@@ -138,7 +138,7 @@ function OptionsValue({ leaf, prop, onChange }: { leaf: PropertyFilterLeaf; prop
         {isStatus
           ? groups.map((g) => (
               <div key={g.id}>
-                {row(`g:${g.id}`, <span className="nc-filter-group-name">{g.name}</span>, { type: 'is_group', value: g.name })}
+                {row(`g:${g.id}`, <span className="nc-filter-group-name">{statusGroupLabel(g.name)}</span>, { type: 'is_group', value: g.name })}
                 {(g.optionIds ?? []).map((id) => options.find((o) => o.id === id)).filter(Boolean).map((o) => row(o!.id, <span className="nc-filter-option-indent"><StatusPill option={o!} /></span>, { type: 'is_option', value: o!.value }))}
               </div>
             ))

@@ -3,7 +3,7 @@
 // openPropertyEditor(anchor, …) opens the type's editor (select menu, date picker, person picker, …).
 import { useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import type { BlockRecord, CollectionViewRecord, PropertySchema } from '@nc/shared/records.ts';
-import { encodeCheckbox, encodeFiles, getPropertyValue, isCompleteStatus, isEmptyValue, propertiesKeyFor, propertyTypeMeta, type Schema } from '@nc/shared/database/index.ts';
+import { encodeCheckbox, encodeFiles, findStatusGroup, getPropertyValue, isCompleteStatus, isEmptyValue, propertiesKeyFor, propertyTypeMeta, type Schema, type StatusGroupRole } from '@nc/shared/database/index.ts';
 import { records } from '../../../lib/store/records.ts';
 import { Icon } from '../../../components/Icon.tsx';
 import { setValue } from '../actions.ts';
@@ -76,15 +76,16 @@ export function statusShownAsCheckbox(view: CollectionViewRecord, propId: string
   return list.some((e) => e?.property === propId && e.statusShowAs === 'checkbox');
 }
 
-/** Option a Status checkbox switches to: the first "Complete" option when checking, the default / first "To-do" option when unchecking. */
+/** Option a Status checkbox switches to: the first complete-group option when checking, the default / first to-do-group option when unchecking. */
 export function statusToggleTarget(prop: PropertySchema, done: boolean): string | null {
   const groups = (prop.groups ?? []) as { name: string; optionIds?: string[] }[];
-  const optionOf = (groupName: string) => {
-    const ids = groups.find((g) => g.name === groupName)?.optionIds ?? [];
+  // by group role: new groups are named 할 일 / 완료, older ones To-do / Complete
+  const optionOf = (role: StatusGroupRole) => {
+    const ids = findStatusGroup(groups, role)?.optionIds ?? [];
     return (prop.options ?? []).find((o) => ids.includes(o.id))?.value ?? null;
   };
-  if (done) return optionOf('Complete');
-  return (prop.defaultOption as string | undefined) ?? optionOf('To-do');
+  if (done) return optionOf('complete');
+  return (prop.defaultOption as string | undefined) ?? optionOf('todo');
 }
 
 export function isEditableType(type: string): boolean {
@@ -123,7 +124,7 @@ export function PropertyCell({ row, schema, propId, readOnly, view, wrap, mode =
   if ((prop as { property_permissions?: unknown }).property_permissions && !propertyAccessFor(row.parent_id, propId, row).canEditValues) readOnly = true;
   const ctx = makeQueryContext();
   const value = getPropertyValue(row, propId, schema, ctx);
-  // Status › Display as › Checkbox (view setting): checked = a "Complete" option 
+  // Status › Display as › Checkbox (view setting): checked = an option of the complete group
   const statusBox = prop.type === 'status' && !!view && statusShownAsCheckbox(view, propId);
   const editable = !readOnly && !noEdit && isEditableType(prop.type) && !statusBox;
   const toggle = prop.type === 'checkbox' && !readOnly ? () => setValue(row.id, propId, encodeCheckbox(!(value.kind === 'checkbox' && value.checked))) : undefined;

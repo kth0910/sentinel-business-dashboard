@@ -2,7 +2,7 @@
 // handles and "…" option menus, "Create" row; status options grouped by To-do / In progress / Complete.
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { CollectionRecord, PropertySchema, SelectOption } from '@nc/shared/records.ts';
-import { encodeSelect, getPropertyValue, nextOptionColor, type StatusGroup } from '@nc/shared/database/index.ts';
+import { encodeSelect, getPropertyValue, nextOptionColor, statusGroupLabel, type StatusGroup } from '@nc/shared/database/index.ts';
 import { COLOR_LABELS } from '@nc/shared/colors.ts';
 import { useCollection } from '../../../../lib/hooks.ts';
 import { getBlock } from '../../../../lib/blocks.ts';
@@ -199,7 +199,7 @@ function SelectEditor({ opts, close }: { opts: CellEditorOptions; close: () => v
           return (
             <div key={option.id}>
               {header && myIdx > 0 && <div className="nc-select-editor-divider group" />}
-              {header && <div className="nc-select-editor-group">{header.name}</div>}
+              {header && <div className="nc-select-editor-group">{statusGroupLabel(header.name)}</div>}
               {dropIdx === myIdx && dragId && <div className="nc-drop-line" />}
               <div
                 role="option"

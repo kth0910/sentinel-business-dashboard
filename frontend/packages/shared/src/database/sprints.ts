@@ -1,13 +1,14 @@
 // Sprints: a Tasks database with sprints on has collection.format.sprint_settings
 // {sprints_collection_id, board_block_id, duration_weeks, start_day, incomplete_tasks, automated} and a "Sprint" relation
 // (app_uri_map litpage://tasks/task_sprint_relation) to a Sprints database (app_config_uri litpage://sprints_collection)
-// whose rows carry "Sprint status" (Current / Next / Last / Past / Future) and "Dates". Completing a sprint is planned
+// whose rows carry "Sprint status" (현재 / 다음 / 지난 / 이전 / 예정, or Current / Next / Last / Past / Future in databases
+// made before the translation; compared by role through sprintStatusRole) and "Dates". Completing a sprint is planned
 // here so the client (Complete sprint button) and the server (Automated sprints) apply the same writes.
 import type { BlockRecord, CollectionRecord, PropertySchema } from '../records.ts';
 import type { DateValue, RichText } from '../richtext.ts';
 import { dayIndex, dayString } from './dependencies.ts';
 import {
-  SPRINT_ROLES, TASK_ROLES, isCompleteStatus, rolePropertyOf, sprintSettingsOf, type SprintSettings, type SprintStatus,
+  SPRINT_ROLES, TASK_ROLES, isCompleteStatus, rolePropertyOf, sprintSettingsOf, sprintStatusName, sprintStatusRole, type SprintSettings, type SprintStatus,
 } from './tasks.ts';
 
 export interface SprintInfo {
@@ -44,8 +45,7 @@ function plain(raw: unknown): string {
 }
 
 export function sprintStatusOf(row: BlockRecord | undefined, info: Pick<SprintInfo, 'statusProp'>): SprintStatus | null {
-  const v = plain(row?.properties?.[info.statusProp]).trim();
-  return (['Current', 'Next', 'Last', 'Past', 'Future'] as const).find((s) => s.toLowerCase() === v.toLowerCase()) ?? null;
+  return sprintStatusRole(plain(row?.properties?.[info.statusProp]));
 }
 
 function dateAtom(raw: unknown): DateValue | undefined {
@@ -96,14 +96,18 @@ export function sprintSpan(startDay: number, settings: Pick<SprintSettings, 'dur
   return { start: dayString(startDay), end: dayString(startDay + Math.max(1, settings.duration_weeks) * 7 - 1) };
 }
 
-/** Sprint name "Sprint N" with the next free N. */
+/** Sprint name "스프린트 N" with the next free N (keeps the prefix of the latest numbered sprint, e.g. "Sprint " in older databases). */
 export function nextSprintName(sprints: BlockRecord[]): string {
   let max = 0;
+  let prefix = '스프린트 ';
   for (const r of sprints) {
-    const m = /(\d+)\s*$/.exec(plain(r.properties?.title));
-    if (m) max = Math.max(max, Number(m[1]));
+    const m = /^(.*?)(\d+)\s*$/.exec(plain(r.properties?.title));
+    if (m && Number(m[2]) >= max) {
+      max = Number(m[2]);
+      if (m[1].trim()) prefix = m[1];
+    }
   }
-  return `Sprint ${max + 1}`;
+  return `${prefix}${max + 1}`;
 }
 
 export interface SprintPlan {
@@ -131,7 +135,9 @@ export function planSprintCompletion(info: SprintInfo, rows: { sprints: BlockRec
   const current = byStatus('Current')[0];
   if (!current) return plan;
   plan.completedSprintId = current.id;
-  const status = (rowId: string, s: SprintStatus) => plan.writes.push({ rowId, propId: info.statusProp, value: [[s]] as RichText });
+  const statusSchema = info.sprints.schema?.[info.statusProp];
+  const nameOf = (s: SprintStatus) => sprintStatusName(statusSchema, s);
+  const status = (rowId: string, s: SprintStatus) => plan.writes.push({ rowId, propId: info.statusProp, value: [[nameOf(s)]] as RichText });
   for (const r of byStatus('Last')) status(r.id, 'Past');
   status(current.id, 'Last');
   const curDates = sprintDatesOf(current, info);
@@ -146,7 +152,7 @@ export function planSprintCompletion(info: SprintInfo, rows: { sprints: BlockRec
     nextId = opts.newId();
     const start = curDates ? dayIndex(curDates.end) + 1 : dayIndex(opts.today);
     const span = opts.nextDates ?? sprintSpan(start, info.settings);
-    plan.creates.push({ id: nextId, properties: { title: [[nextSprintName(sprints)]], [info.statusProp]: [['Current']], [info.datesProp]: encodeDateRange(span.start, span.end) } as Record<string, RichText> });
+    plan.creates.push({ id: nextId, properties: { title: [[nextSprintName(sprints)]], [info.statusProp]: [[nameOf('Current')]], [info.datesProp]: encodeDateRange(span.start, span.end) } as Record<string, RichText> });
   }
   plan.newCurrentId = nextId;
   // keep one "Next" sprint queued after the new current one (a Future sprint becomes Next first)
@@ -157,7 +163,7 @@ export function planSprintCompletion(info: SprintInfo, rows: { sprints: BlockRec
     const start = newCurrentDates ? dayIndex(newCurrentDates.end) + 1 : dayIndex(opts.today) + info.settings.duration_weeks * 7;
     const span = sprintSpan(start, info.settings);
     const name = nextSprintName([...sprints, ...plan.creates.map((c) => ({ properties: c.properties }) as unknown as BlockRecord)]);
-    plan.creates.push({ id: opts.newId(), properties: { title: [[name]], [info.statusProp]: [['Next']], [info.datesProp]: encodeDateRange(span.start, span.end) } as Record<string, RichText> });
+    plan.creates.push({ id: opts.newId(), properties: { title: [[name]], [info.statusProp]: [[nameOf('Next')]], [info.datesProp]: encodeDateRange(span.start, span.end) } as Record<string, RichText> });
   }
   // incomplete tasks of the completed sprint
   const taskStatusProp: PropertySchema | undefined = info.taskStatus ? info.tasks.schema[info.taskStatus] : undefined;

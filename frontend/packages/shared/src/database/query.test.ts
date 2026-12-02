@@ -255,9 +255,9 @@ describe('groups', () => {
       ['In progress', 2, false, '2'],
     ]);
   });
-  it('status grouped by group (To-do / In progress / Complete)', () => {
+  it('status grouped by group: old English group names (To-do / In progress / Complete) show in Korean', () => {
     const v = view({ format: { collection_group_by: { type: 'status', property: 'st', groupBy: 'group', sort: { type: 'ascending' } } } });
-    expect(runQuery(rows, collection, v, ctx).groups!.map((g) => [g.label, g.color, g.rows.length])).toEqual([['To-do', 'gray', 3], ['In progress', 'blue', 2], ['Complete', 'green', 1]]);
+    expect(runQuery(rows, collection, v, ctx).groups!.map((g) => [g.label, g.color, g.rows.length])).toEqual([['할 일', 'gray', 3], ['진행 중', 'blue', 2], ['완료', 'green', 1]]);
   });
   it('multi-select puts rows in several groups; uncategorized "No Tags" first; hideEmptyGroups', () => {
     const v = view({ format: { collection_group_by: { type: 'multi_select', property: 'tags', sort: { type: 'manual' }, hideEmptyGroups: true } } });
@@ -296,7 +296,7 @@ describe('groups', () => {
   });
   it('group assignment for new rows / drags', () => {
     const g = computeGroups(rows, { type: 'status', property: 'st', groupBy: 'group', sort: { type: 'ascending' } }, schema, ctx);
-    expect(groupAssignment(g.find((x) => x.label === 'Complete')!, status)).toEqual({ kind: 'status', value: 'Done' });
+    expect(groupAssignment(g.find((x) => x.label === '완료')!, status)).toEqual({ kind: 'status', value: 'Done' });
   });
 });
 

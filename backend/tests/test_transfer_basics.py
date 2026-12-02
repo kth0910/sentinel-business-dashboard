@@ -47,6 +47,8 @@ def test_parse_table_limits():
 
 def test_infer_types():
     assert infer_column_type("완료", ["Yes", "no", "TRUE"]) == "checkbox"
+    # 화면에 보이는 한국어 체크박스 표기
+    assert infer_column_type("완료", ["체크됨", "체크 해제됨", "예", "아니요"]) == "checkbox"
     assert infer_column_type("금액", ["1,200", "$3.50", "40%"]) == "number"
     assert infer_column_type("날짜", ["2026-12-01", "2026년 1월 3일", "12/02/2026"]) == "date"
     assert infer_column_type("주소", ["https://a.com", "http://b.kr/x"]) == "url"
@@ -196,6 +198,8 @@ def test_encode_row_value():
     assert encode_row_value({"type": "number"}, "abc") is None
     assert encode_row_value({"type": "select"}, "a,b") == [["a b"]]
     assert encode_row_value({"type": "checkbox"}, "✅") == [["Yes"]]
+    assert encode_row_value({"type": "checkbox"}, "체크됨") == [["Yes"]]
+    assert encode_row_value({"type": "checkbox"}, "체크 해제됨") == [["No"]]
     assert encode_row_value({"type": "date"}, {"date": "2026-01-01", "end": "2026-01-02"})[0][1][0][1]["type"] == "daterange"
     assert encode_row_value({"type": "text"}, "") is None
 

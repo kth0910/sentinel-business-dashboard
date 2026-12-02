@@ -3,6 +3,7 @@
 import type { BlockRecord, PropertySchema, SelectOption } from '../records.ts';
 import { addDays, addMonths, addYears, formatDay, monthLabel, msToYmd, relativeBucket, RELATIVE_BUCKET_LABELS, relativeBucketRank, startOfDay, startOfMonth, startOfWeek, startOfYear, weekLabel, ymdToMs } from './dates.ts';
 import { formatNumber } from './numbers.ts';
+import { statusGroupLabel } from './schema.ts';
 import type { GroupBy, GroupResult, GroupValue, PropertyValue, QueryContext, SavedGroup, Schema, StatusGroup } from './types.ts';
 import { getPropertyValue, pageTitle, userName, valueToText } from './values.ts';
 
@@ -59,7 +60,7 @@ function bucketsFor(v: PropertyValue, prop: PropertySchema, gb: GroupBy, kind: s
       if (gb.groupBy === 'group') {
         const g = v.group;
         if (!g) return none();
-        return [{ value: { type: 'status', value: { type: 'by_group', group: g.name } }, label: g.name, color: g.color, rank: 0, uncategorized: false }];
+        return [{ value: { type: 'status', value: { type: 'by_group', group: g.name } }, label: statusGroupLabel(g.name), color: g.color, rank: 0, uncategorized: false }];
       }
       return [{ value: { type: 'status', value: { type: 'by_option', option: v.option.value } }, label: v.option.value, color: v.option.color, option: v.option, rank: 0, uncategorized: false }];
     }
@@ -142,7 +143,7 @@ function staticCandidates(prop: PropertySchema, gb: GroupBy, kind: string): Cand
   }
   if (kind === 'status') {
     const groups = (prop.groups ?? []) as StatusGroup[];
-    if (gb.groupBy === 'group') return groups.map((g, i) => ({ value: { type: 'status', value: { type: 'by_group', group: g.name } }, label: g.name, color: g.color, rank: i, uncategorized: false }));
+    if (gb.groupBy === 'group') return groups.map((g, i) => ({ value: { type: 'status', value: { type: 'by_group', group: g.name } }, label: statusGroupLabel(g.name), color: g.color, rank: i, uncategorized: false }));
     const ordered: SelectOption[] = [];
     for (const g of groups) for (const id of g.optionIds ?? []) {
       const o = prop.options?.find((x) => x.id === id);

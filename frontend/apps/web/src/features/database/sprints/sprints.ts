@@ -6,7 +6,7 @@ import type { BlockRecord, CollectionRecord, CollectionViewRecord, PropertySchem
 import { newId } from '@nc/shared/ids.ts';
 import {
   DEFAULT_SPRINT_SETTINGS, SPRINTS_COLLECTION_URI, SPRINT_ROLES, TASK_ROLES, dayIndex, dayString, defaultGroupBy, encodeDateRange,
-  nextWeekday, planSprintCompletion, rolePropertyOf, sprintInfoOf, sprintSpan, type SprintInfo, type SprintSettings,
+  SPRINT_STATUS_NAMES, STATUS_GROUP_NAMES, findStatusGroup, nextWeekday, planSprintCompletion, rolePropertyOf, sprintInfoOf, sprintSpan, type SprintInfo, type SprintSettings,
 } from '@nc/shared/database/index.ts';
 import { records } from '../../../lib/store/records.ts';
 import { createBlockIn, deleteBlocksIn, getBlock, me, run } from '../../../lib/blocks.ts';
@@ -62,12 +62,13 @@ export function turnOnSprints(tasks: CollectionRecord, settings: Partial<SprintS
     const sprintRel = newPropertyId(tasks.schema);
     const ptr = (id: string) => ({ id, table: 'collection', spaceId: tasks.space_id });
     tx.update('collection', sc, ['schema', 'title'], { name: '스프린트 이름' });
-    // option values stay English: shared sprintStatusOf / planSprintCompletion / sprint filter variables match them by name
+    // option names: 현재 / 다음 / 지난 / 이전 / 예정. Shared sprintStatusOf / planSprintCompletion / sprint filter variables
+    // compare them by role (sprintStatusRole), so Sprints databases made earlier with English names keep working
     tx.set('collection', sc, ['schema', statusPid], {
       name: '스프린트 상태', type: 'select', description: '스프린트가 진행 중인지 추적합니다.',
       options: [
-        { id: newId(), value: 'Current', color: 'blue' }, { id: newId(), value: 'Next', color: 'green' }, { id: newId(), value: 'Last', color: 'gray' },
-        { id: newId(), value: 'Past', color: 'default' }, { id: newId(), value: 'Future', color: 'purple' },
+        { id: newId(), value: SPRINT_STATUS_NAMES.Current, color: 'blue' }, { id: newId(), value: SPRINT_STATUS_NAMES.Next, color: 'green' }, { id: newId(), value: SPRINT_STATUS_NAMES.Last, color: 'gray' },
+        { id: newId(), value: SPRINT_STATUS_NAMES.Past, color: 'default' }, { id: newId(), value: SPRINT_STATUS_NAMES.Future, color: 'purple' },
       ],
     } as PropertySchema);
     tx.set('collection', sc, ['schema', datesPid], { name: '날짜', type: 'date' } as PropertySchema);
@@ -75,8 +76,10 @@ export function turnOnSprints(tasks: CollectionRecord, settings: Partial<SprintS
     tx.set('collection', sc, ['schema', tasksRel], { name: '작업', type: 'relation', collection_id: tasks.id, collection_pointer: ptr(tasks.id), property: sprintRel, version: 'v2', autoRelate: { enabled: false } } as PropertySchema);
     tx.set('collection', tasks.id, ['schema', sprintRel], { name: '스프린트', type: 'relation', collection_id: sc, collection_pointer: ptr(sc), property: tasksRel, version: 'v2', limit: 1, autoRelate: { enabled: false } } as PropertySchema);
     const statusTask = rolePropertyOf(tasks, TASK_ROLES.status) ?? 'title';
+    // the Tasks database's own complete group (완료, or Complete in databases made before the translation)
+    const doneGroup = findStatusGroup(tasks.schema[statusTask]?.groups as { name: string }[] | undefined, 'complete')?.name ?? STATUS_GROUP_NAMES.complete;
     tx.set('collection', sc, ['schema', totalPid], { name: '전체 작업', type: 'rollup', relation_property: tasksRel, target_property: 'title', target_property_type: 'title', aggregation: 'count' } as PropertySchema);
-    tx.set('collection', sc, ['schema', donePid], { name: '완료된 작업', type: 'rollup', relation_property: tasksRel, target_property: statusTask, target_property_type: tasks.schema[statusTask]?.type ?? 'status', aggregation: { operator: 'count_per_group', groupName: 'Complete' } } as unknown as PropertySchema);
+    tx.set('collection', sc, ['schema', donePid], { name: '완료된 작업', type: 'rollup', relation_property: tasksRel, target_property: statusTask, target_property_type: tasks.schema[statusTask]?.type ?? 'status', aggregation: { operator: 'count_per_group', groupName: doneGroup } } as unknown as PropertySchema);
     tx.update('collection', sc, ['format'], {
       app_config_uri: SPRINTS_COLLECTION_URI,
       app_uri_map: { [SPRINT_ROLES.status]: statusPid, [SPRINT_ROLES.dates]: datesPid, [SPRINT_ROLES.id]: idPid, [SPRINT_ROLES.tasks]: tasksRel, [SPRINT_ROLES.total]: totalPid, [SPRINT_ROLES.completed]: donePid },
@@ -86,11 +89,11 @@ export function turnOnSprints(tasks: CollectionRecord, settings: Partial<SprintS
     const tl = createViewIn(tx, db.blockId, 'timeline', sc, { name: '타임라인', extraQuery: { timeline_by: datesPid }, extraFormat: { timeline_preference: { zoomLevel: 'month', centerTimestamp: Date.now() }, timeline_show_table: false, timeline_table_properties: [{ property: 'title', visible: true, width: 280 }], timeline_properties: [{ property: statusPid, visible: true }] } });
     tx.listAfter('block', db.blockId, ['view_ids'], tl, db.viewId);
     // Sprint 1 (current, this week's start day), 2 (next), 3 (future)
-    // row names stay "Sprint N" to match shared nextSprintName(), which names later sprints the same way
+    // rows "스프린트 N"; shared nextSprintName() names later sprints the same way
     const start = nextWeekday(dayIndex(todayStr()) - 6, s.start_day);
-    ['Current', 'Next', 'Future'].forEach((st, i) => {
+    [SPRINT_STATUS_NAMES.Current, SPRINT_STATUS_NAMES.Next, SPRINT_STATUS_NAMES.Future].forEach((st, i) => {
       const span = sprintSpan(start + i * s.duration_weeks * 7, s);
-      createBlockIn(tx, { type: 'page', parentId: sc, parentTable: 'collection', title: [[`Sprint ${i + 1}`]], properties: { [statusPid]: [[st]], [datesPid]: encodeDateRange(span.start, span.end), [idPid]: [[String(i + 1)]] }, list: null });
+      createBlockIn(tx, { type: 'page', parentId: sc, parentTable: 'collection', title: [[`스프린트 ${i + 1}`]], properties: { [statusPid]: [[st]], [datesPid]: encodeDateRange(span.start, span.end), [idPid]: [[String(i + 1)]] }, list: null });
     });
     // --- Tasks database: Sprint role + settings
     const boardId = newId();

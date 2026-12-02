@@ -1,5 +1,6 @@
 // Rollup / column aggregations: which aggregators exist per value type,
 // their menu buckets (Count / Percent / More options / Date) and how they reduce a list of per-page values.
+import { statusGroupMatches } from '../database/schema.ts';
 import { dateEndMs, dateStartMs, type LitDate } from '../formula/dates.ts';
 import { displayText, flattenDeep, list, num, UNDEF, type FValue, type TextResolver } from '../formula/values.ts';
 
@@ -170,7 +171,11 @@ export function aggregate(values: FValue[], spec: AggregationSpec | undefined, o
     case 'count_per_group':
     case 'percent_per_group': {
       const group = typeof spec === 'object' ? spec.groupName : undefined;
-      const n = items.filter((v) => v.type === 'text' && opts.statusGroupOf?.(displayText(v, r)) === group).length;
+      // old English and new Korean group names name the same group
+      const n = items.filter((v) => {
+        const name = v.type === 'text' ? opts.statusGroupOf?.(displayText(v, r)) : undefined;
+        return name !== undefined && statusGroupMatches({ name }, group);
+      }).length;
       return agg === 'count_per_group' ? { value: num(n) } : pct(n, total);
     }
   }
