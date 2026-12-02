@@ -149,11 +149,11 @@ export class AutomationPlanner {
   }
 
   evalFormula(src: string, excludeStep?: string): FValue {
-    if (src.length > LIMITS.formulaLength) throw new AutomationError('The formula could not be parsed', 'formula');
+    if (src.length > LIMITS.formulaLength) throw new AutomationError('수식을 해석할 수 없습니다', 'formula');
     const page = this.ctx.page ? this.get<BlockRecord>('block', this.ctx.page.id) ?? this.ctx.page : null;
     const col = page?.parent_table === 'collection' ? this.get<CollectionRecord>('collection', page.parent_id) : undefined;
     const r = evaluateSource(src, page, col?.schema ?? {}, this.formulaContext(excludeStep));
-    if (r.error) throw new AutomationError(r.error.kind === 'parse' ? 'The formula could not be parsed' : 'This action could not evaluate its formula', 'formula');
+    if (r.error) throw new AutomationError(r.error.kind === 'parse' ? '수식을 해석할 수 없습니다' : '이 동작의 수식을 계산할 수 없습니다', 'formula');
     return r.value;
   }
 
@@ -165,7 +165,7 @@ export class AutomationPlanner {
     switch (v.type) {
       case 'number': return Number.isFinite(v.value) ? [{ kind: 'number', value: v.value }] : [];
       case 'text': {
-        const resolver = { timeZone: this.ctx.timeZone, pageTitle: (id: string) => plainText(this.get<BlockRecord>('block', id)?.properties?.title) || 'Untitled', userName: (id: string) => this.get<any>('lit_user', id)?.name ?? '' };
+        const resolver = { timeZone: this.ctx.timeZone, pageTitle: (id: string) => plainText(this.get<BlockRecord>('block', id)?.properties?.title) || '제목 없음', userName: (id: string) => this.get<any>('lit_user', id)?.name ?? '' };
         return [{ kind: 'text', text: plainText(v.value, resolver), rich: v.value }];
       }
       case 'checkbox': return [{ kind: 'checkbox', value: v.value }];
@@ -195,7 +195,7 @@ export class AutomationPlanner {
       case 'file': return pv.files.map((f) => ({ kind: 'text' as const, text: f.url || f.name }));
       case 'place': return pv.place ? [{ kind: 'text', text: String(pv.place.name ?? pv.place.address ?? '') }] : [];
       case 'array': return pv.items.flatMap((x) => this.fromPropertyValue(x));
-      case 'error': throw new AutomationError('This action could not evaluate its formula', 'formula');
+      case 'error': throw new AutomationError('이 동작의 수식을 계산할 수 없습니다', 'formula');
       default: return [];
     }
   }
@@ -216,26 +216,26 @@ export class AutomationPlanner {
       case 'context': {
         const v = this.contextValue(ref.key as ContextKey, excludeStep);
         if (!v) {
-          if (ref.key === 'page') throw new AutomationError('Choose a target', 'missing_page');
+          if (ref.key === 'page') throw new AutomationError('대상을 선택하세요', 'missing_page');
           return [];
         }
         return this.fromFValue(v);
       }
       case 'property': {
         const page = this.ctx.page ? this.get<BlockRecord>('block', this.ctx.page.id) ?? this.ctx.page : undefined;
-        if (!page) throw new AutomationError('Choose a target', 'missing_page');
+        if (!page) throw new AutomationError('대상을 선택하세요', 'missing_page');
         const col = page.parent_table === 'collection' ? this.get<CollectionRecord>('collection', page.parent_id) : undefined;
-        if (!col?.schema[ref.property]) throw new AutomationError('The property no longer exists', 'deleted_property');
+        if (!col?.schema[ref.property]) throw new AutomationError('속성이 더 이상 없습니다', 'deleted_property');
         return this.fromPropertyValue(getPropertyValue(page, ref.property, col.schema, this.queryContext()));
       }
       case 'step': {
         const s = this.stepPages.get(ref.step);
-        if (!s) throw new AutomationError('The referenced variable is unavailable', 'missing_variable');
+        if (!s) throw new AutomationError('참조한 변수를 사용할 수 없습니다', 'missing_variable');
         return s.ids.map((id) => ({ kind: 'page' as const, id }));
       }
       case 'variable': {
         const v = this.contextValue(`var:${ref.step}:${ref.variable}`, excludeStep);
-        if (!v) throw new AutomationError('The referenced variable is unavailable', 'missing_variable');
+        if (!v) throw new AutomationError('참조한 변수를 사용할 수 없습니다', 'missing_variable');
         return this.fromFValue(v);
       }
       case 'formula': return this.fromFValue(this.evalFormula(ref.formula, excludeStep));
@@ -272,7 +272,7 @@ export class AutomationPlanner {
   }
 
   plainOf(parts: Resolved[]): string {
-    const resolver = { timeZone: this.ctx.timeZone, pageTitle: (id: string) => plainText(this.get<BlockRecord>('block', id)?.properties?.title) || 'Untitled', userName: (id: string) => this.get<any>('lit_user', id)?.name ?? '' };
+    const resolver = { timeZone: this.ctx.timeZone, pageTitle: (id: string) => plainText(this.get<BlockRecord>('block', id)?.properties?.title) || '제목 없음', userName: (id: string) => this.get<any>('lit_user', id)?.name ?? '' };
     return plainText(this.richOf(parts), resolver);
   }
 
@@ -302,7 +302,7 @@ export class AutomationPlanner {
           if (p.kind === 'number') { n = p.value; break; }
           if (p.kind === 'text') { const x = Number(p.text.replace(/,/g, '').trim()); if (p.text.trim() && Number.isFinite(x)) { n = x; break; } }
         }
-        if (n === null && parts.length) throw new AutomationError(`Invalid value for ${prop.name}`, 'wrong_type');
+        if (n === null && parts.length) throw new AutomationError(`${prop.name}에 올바르지 않은 값입니다`, 'wrong_type');
         return { raw: encodeNumber(n) ?? null, newOptions };
       }
       case 'checkbox': {
@@ -318,7 +318,7 @@ export class AutomationPlanner {
         const names = texts().flatMap((s) => (t === 'multi_select' ? splitMulti(s) : [s.trim()])).filter(Boolean);
         for (const n of names) {
           if ((prop.options ?? []).some((o) => o.value === n) || newOptions.some((o) => o.value === n)) continue;
-          if (t === 'status') throw new AutomationError(`“${n}” is not an option of ${prop.name}`, 'invalid_option');
+          if (t === 'status') throw new AutomationError(`“${n}”은(는) ${prop.name}의 옵션이 아닙니다`, 'invalid_option');
           newOptions.push({ id: this.ctx.newId(), value: n, color: OPTION_COLORS[((prop.options?.length ?? 0) + newOptions.length) % OPTION_COLORS.length] });
         }
         if (t !== 'multi_select') return { raw: encodeSelect(names.slice(-1)) ?? null, newOptions };
@@ -327,13 +327,13 @@ export class AutomationPlanner {
       }
       case 'person': {
         const ids = parts.filter((p) => p.kind === 'user').map((p) => (p as { id: string }).id);
-        if (parts.length && !ids.length) throw new AutomationError(`Invalid value for ${prop.name}`, 'wrong_type');
+        if (parts.length && !ids.length) throw new AutomationError(`${prop.name}에 올바르지 않은 값입니다`, 'wrong_type');
         const cur = (decodeStored(current, prop) as { ids?: string[] }).ids ?? [];
         return { raw: encodePeople(combine(cur, ids, edit.op)) ?? null, newOptions };
       }
       case 'relation': {
         const ids = parts.filter((p) => p.kind === 'page').map((p) => (p as { id: string }).id);
-        if (parts.length && !ids.length) throw new AutomationError(`Invalid value for ${prop.name}`, 'wrong_type');
+        if (parts.length && !ids.length) throw new AutomationError(`${prop.name}에 올바르지 않은 값입니다`, 'wrong_type');
         const cur = (decodeStored(current, prop) as { ids?: string[] }).ids ?? [];
         let next = combine(cur, ids, edit.op);
         if (prop.limit === 1 && next.length > 1) next = next.slice(-1);
@@ -341,7 +341,7 @@ export class AutomationPlanner {
       }
       case 'date': {
         const p = parts.find((x) => x.kind === 'date') as { date: DateValue } | undefined;
-        if (!p && parts.length) throw new AutomationError(`Invalid value for ${prop.name}`, 'wrong_type');
+        if (!p && parts.length) throw new AutomationError(`${prop.name}에 올바르지 않은 값입니다`, 'wrong_type');
         return { raw: p ? encodeDate(p.date) ?? null : null, newOptions };
       }
       case 'file': {
@@ -354,21 +354,21 @@ export class AutomationPlanner {
         return { raw: files.length ? files : null, newOptions };
       }
       default:
-        throw new AutomationError('This property type cannot be used here', 'invalid_property');
+        throw new AutomationError('이 속성 유형은 여기에서 쓸 수 없습니다', 'invalid_property');
     }
   }
 
   /** Apply property edits to one page (ops + new select options). */
   applyEdits(pageId: string, edits: PropertyEdit[], stepId: string) {
     const page = this.get<BlockRecord>('block', pageId);
-    if (!page || page.alive === false) throw new AutomationError('Choose a target', 'missing_page', stepId);
+    if (!page || page.alive === false) throw new AutomationError('대상을 선택하세요', 'missing_page', stepId);
     const col = page.parent_table === 'collection' ? this.get<CollectionRecord>('collection', page.parent_id) : undefined;
-    if (!col) throw new AutomationError('The database could not be found', 'missing_database', stepId);
+    if (!col) throw new AutomationError('데이터베이스를 찾을 수 없습니다', 'missing_database', stepId);
     let changed = false;
     for (const edit of edits) {
       const prop = col.schema[edit.property];
-      if (!prop) throw new AutomationError('The property no longer exists', 'deleted_property', stepId);
-      if (!EDITABLE_PROPERTY_TYPES.has(prop.type)) throw new AutomationError('This property type cannot be used here', 'invalid_property', stepId);
+      if (!prop) throw new AutomationError('속성이 더 이상 없습니다', 'deleted_property', stepId);
+      if (!EDITABLE_PROPERTY_TYPES.has(prop.type)) throw new AutomationError('이 속성 유형은 여기에서 쓸 수 없습니다', 'invalid_property', stepId);
       const parts = this.resolveAll(edit.values);
       const keyName = edit.property === 'title' || prop.type === 'title' ? 'title' : edit.property;
       const fresh = this.get<BlockRecord>('block', pageId)!;
@@ -389,23 +389,23 @@ export class AutomationPlanner {
   // ------------------------------------------------------------------ steps
 
   editProperty(step: Extract<AutomationAction, { type: 'edit_property' }>) {
-    if (!this.ctx.page) throw new AutomationError('Choose a target', 'missing_page', step.id);
-    if (!step.edits.length) throw new AutomationError('Add a property or remove this step', 'incomplete', step.id);
+    if (!this.ctx.page) throw new AutomationError('대상을 선택하세요', 'missing_page', step.id);
+    if (!step.edits.length) throw new AutomationError('속성을 추가하거나 이 단계를 삭제하세요', 'incomplete', step.id);
     this.applyEdits(this.ctx.page.id, step.edits, step.id);
     this.stepPages.set(step.id, { ids: [this.ctx.page.id], single: true });
   }
 
   addPage(step: Extract<AutomationAction, { type: 'add_page' }>): string {
     const col = this.get<CollectionRecord>('collection', step.collection_id);
-    if (!step.collection_id) throw new AutomationError('Choose a database for the new page', 'missing_database', step.id);
-    if (!col || col.alive === false) throw new AutomationError('The database could not be found', 'missing_database', step.id);
+    if (!step.collection_id) throw new AutomationError('새 페이지를 만들 데이터베이스를 선택하세요', 'missing_database', step.id);
+    if (!col || col.alive === false) throw new AutomationError('데이터베이스를 찾을 수 없습니다', 'missing_database', step.id);
     const host = this.get<BlockRecord>('block', col.parent_id);
-    if (!host || host.alive === false) throw new AutomationError('The database is in the trash', 'database_in_trash', step.id);
+    if (!host || host.alive === false) throw new AutomationError('데이터베이스가 휴지통에 있습니다', 'database_in_trash', step.id);
     let templateId = step.template_id ?? null;
     if (templateId) {
       const tpl = this.get<BlockRecord>('block', templateId);
-      if (!tpl || tpl.alive === false) throw new AutomationError('The selected template is in the trash', 'template_in_trash', step.id);
-      if (!(col.template_pages ?? []).includes(templateId)) throw new AutomationError('The page template is not valid', 'invalid_template', step.id);
+      if (!tpl || tpl.alive === false) throw new AutomationError('선택한 템플릿이 휴지통에 있습니다', 'template_in_trash', step.id);
+      if (!(col.template_pages ?? []).includes(templateId)) throw new AutomationError('페이지 템플릿이 올바르지 않습니다', 'invalid_template', step.id);
     } else templateId = null;
     const id = this.ctx.newId();
     const spaceId = (col.space_id as string | undefined) ?? host.space_id ?? this.ctx.spaceId;
@@ -441,16 +441,16 @@ export class AutomationPlanner {
       const parts = step.source.type === 'step' ? this.resolve({ type: 'step', step: step.source.step }) : this.resolve({ type: 'variable', step: step.source.step, variable: step.source.variable });
       targets = parts.filter((p) => p.kind === 'page').map((p) => (p as { id: string }).id);
     } else {
-      if (!step.collection_id) throw new AutomationError('Choose a database for this step', 'missing_database', step.id);
+      if (!step.collection_id) throw new AutomationError('이 단계의 데이터베이스를 선택하세요', 'missing_database', step.id);
       const col = this.get<CollectionRecord>('collection', step.collection_id);
-      if (!col || col.alive === false) throw new AutomationError('The database could not be found', 'missing_database', step.id);
+      if (!col || col.alive === false) throw new AutomationError('데이터베이스를 찾을 수 없습니다', 'missing_database', step.id);
       const qctx = this.queryContext();
       // the filter applies: only matching pages are edited
       const rows = this.rows(col.id).filter((r) => !step.filter || !step.filter.filters?.length || matchesFilter(r, step.filter, col.schema, qctx));
       targets = rows.map((r) => r.id);
     }
-    if (targets.length > LIMITS.pagesPerAction) throw new AutomationError(this.ctx.kind === 'button' ? 'This button affects too many pages' : 'Automation impacts too many pages', 'too_many_pages', step.id);
-    if (!step.edits.length) throw new AutomationError('Add a property or remove this step', 'incomplete', step.id);
+    if (targets.length > LIMITS.pagesPerAction) throw new AutomationError(this.ctx.kind === 'button' ? '이 버튼이 너무 많은 페이지에 영향을 줍니다' : '자동화가 너무 많은 페이지에 영향을 줍니다', 'too_many_pages', step.id);
+    if (!step.edits.length) throw new AutomationError('속성을 추가하거나 이 단계를 삭제하세요', 'incomplete', step.id);
     // pages the run can't open (rows restricted from the automation's creator, pages from a relation or a variable it
     // can't see) are left alone instead of failing — and pausing — the whole run
     targets = targets.filter((id) => { const b = this.get<BlockRecord>('block', id); return !!b && b.alive !== false; });
@@ -461,7 +461,7 @@ export class AutomationPlanner {
 
   defineVariables(step: Extract<AutomationAction, { type: 'define_variables' }>) {
     for (const v of step.variables.slice(0, LIMITS.variables)) {
-      if (!v.formula.trim()) throw new AutomationError('The formula must return a value', 'formula', step.id);
+      if (!v.formula.trim()) throw new AutomationError('수식이 값을 반환해야 합니다', 'formula', step.id);
       try {
         this.variables.set(`${step.id}:${v.id}`, this.evalFormula(v.formula, step.id));
       } catch (e) {
@@ -474,7 +474,7 @@ export class AutomationPlanner {
   /** Add blocks (button block): copies `templateIds` (the button's children) under `parentId`. */
   insertBlocks(step: Extract<AutomationAction, { type: 'insert_blocks' }>, button: BlockRecord) {
     const parent = this.get<BlockRecord>('block', button.parent_id);
-    if (!parent || button.parent_table !== 'block') throw new AutomationError('The selected block is in the trash', 'block_in_trash', step.id);
+    if (!parent || button.parent_table !== 'block') throw new AutomationError('선택한 블록이 휴지통에 있습니다', 'block_in_trash', step.id);
     const tpl = (button.content ?? []).filter((id) => this.get<BlockRecord>('block', id)?.alive !== false);
     if (!tpl.length) return [];
     const spaceId = parent.space_id;
@@ -530,10 +530,10 @@ export class AutomationPlanner {
       for (const k of step.target.dynamic ?? []) for (const p of this.resolve({ type: 'context', key: k })) if (p.kind === 'user') out.push(p.id);
     } else {
       const page = this.ctx.page ? this.get<BlockRecord>('block', this.ctx.page.id) : undefined;
-      if (!page) throw new AutomationError('Choose a target', 'missing_page', step.id);
+      if (!page) throw new AutomationError('대상을 선택하세요', 'missing_page', step.id);
       const col = page.parent_table === 'collection' ? this.get<CollectionRecord>('collection', page.parent_id) : undefined;
       const prop = col?.schema[step.target.property];
-      if (!prop) throw new AutomationError('Choose another target property or remove this step', 'deleted_property', step.id);
+      if (!prop) throw new AutomationError('다른 대상 속성을 선택하거나 이 단계를 삭제하세요', 'deleted_property', step.id);
       const v = getPropertyValue(page, step.target.property, col!.schema, this.queryContext());
       if (v.kind === 'person') out.push(...v.ids);
     }

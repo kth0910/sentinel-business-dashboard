@@ -77,12 +77,12 @@ describe('triggers', () => {
     expect(triggerMatches(all, { before, after: row('r1', { ...before.properties, done: [['Yes']], est: [['9']] }), collection: col })).toBe(true);
   });
   it('summary texts', () => {
-    expect(conditionText(col.schema.st, { op: 'is', values: ['Done'] })).toBe('Status matches Done');
-    expect(conditionText(col.schema.pri, { op: 'is', values: ['High'] })).toBe('Priority matches High');
-    expect(conditionText(col.schema.done, { op: 'is', values: ['checked'] })).toBe('Done is checked');
-    expect(conditionText(col.schema.who, { op: 'edited' })).toBe('Assignee changed');
+    expect(conditionText(col.schema.st, { op: 'is', values: ['Done'] })).toBe('Status: Done');
+    expect(conditionText(col.schema.pri, { op: 'is', values: ['High'] })).toBe('Priority: High');
+    expect(conditionText(col.schema.done, { op: 'is', values: ['checked'] })).toBe('Done: 체크됨');
+    expect(conditionText(col.schema.who, { op: 'edited' })).toBe('Assignee 변경');
     const caption = automationCaption({ type: 'event', mode: 'any', events: [{ id: 'e', type: 'page_added' }] }, [{ id: 's', type: 'edit_pages', collection_id: 'col-1', edits: [] }], { collectionId: 'col-1', schema: col.schema });
-    expect(caption).toBe('When page added, change pages here');
+    expect(caption).toBe('페이지 추가 시, 여기의 페이지 편집');
   });
 });
 
@@ -142,9 +142,9 @@ describe('planner', () => {
   it('errors: deleted property, missing database, status option', () => {
     const page = row('r1');
     const p = new AutomationPlanner(ctxWith([page], page));
-    expect(() => p.editProperty({ id: 's', type: 'edit_property', edits: [{ property: 'gone', op: 'set', values: [] }] })).toThrow('The property no longer exists');
-    expect(() => p.addPage({ id: 's', type: 'add_page', edits: [] })).toThrow('Choose a database for the new page');
-    expect(() => p.editProperty({ id: 's', type: 'edit_property', edits: [{ property: 'st', op: 'set', values: [{ type: 'option', name: 'Nope' }] }] })).toThrow(/not an option/);
+    expect(() => p.editProperty({ id: 's', type: 'edit_property', edits: [{ property: 'gone', op: 'set', values: [] }] })).toThrow('속성이 더 이상 없습니다');
+    expect(() => p.addPage({ id: 's', type: 'add_page', edits: [] })).toThrow('새 페이지를 만들 데이터베이스를 선택하세요');
+    expect(() => p.editProperty({ id: 's', type: 'edit_property', edits: [{ property: 'st', op: 'set', values: [{ type: 'option', name: 'Nope' }] }] })).toThrow(/옵션이 아닙니다/);
   });
   it('combine list ops', () => {
     expect(combine(['a', 'b'], ['b', 'c'], 'add')).toEqual(['a', 'b', 'c']);
@@ -159,7 +159,7 @@ describe('recurrence', () => {
     const r = presetRecurrence('day', Date.UTC(2026, 9, 20, 3, 0), 'Asia/Seoul', '09:00');
     // 2026-10-20 12:00 KST now → next is 2026-10-21 09:00 KST = 00:00 UTC
     expect(nextOccurrence(r, Date.UTC(2026, 9, 20, 3, 0))).toBe(Date.UTC(2026, 9, 21, 0, 0));
-    expect(recurrenceLabel(r)).toBe('Every day at 9:00 AM');
+    expect(recurrenceLabel(r)).toBe('매일 오전 9:00');
   });
   it('weekdays, 2 weeks, monthly last day, end conditions', () => {
     const wk = { frequency: 'week' as const, interval: 1, weekdays: [1, 2, 3, 4, 5], start: '2026-10-23', time: '10:00', time_zone: 'UTC' };
@@ -184,7 +184,7 @@ describe('validation / buttons / template variables / webhook', () => {
       { id: 'b', type: 'webhook', url: 'ftp://x', headers: [], properties: 'all' },
       { id: 'c', type: 'notify', target: { type: 'users', user_ids: [] }, message: [] },
     ], look);
-    expect(issues.map((i) => i.message)).toEqual(['Add trigger', 'Choose a database for the new page', 'Enter a valid URL', 'Choose at least one recipient', 'Add a notification message']);
+    expect(issues.map((i) => i.message)).toEqual(['트리거를 추가하세요', '새 페이지를 만들 데이터베이스를 선택하세요', '올바른 URL을 입력하세요', '받는 사람을 한 명 이상 선택하세요', '알림 메시지를 추가하세요']);
   });
   it('formula errors in actions (DB-FX-114.2 / 114.4)', () => {
     const look = { surface: 'automation' as const, collectionId: 'col-1', schema: col.schema, collection: (id: string) => (id === 'col-1' ? col : undefined), block: () => undefined, webhooksAllowed: true };
@@ -195,16 +195,16 @@ describe('validation / buttons / template variables / webhook', () => {
     const msgs = (actions: any[]) => validateAutomation(trigger, actions, look).map((i) => i.message);
     // a date property needs a date; Trigger page.Due is typed through the trigger data source
     expect(msgs([fx(`${prop('due')}.dateAdd(1, "days")`)])).toEqual([]);
-    expect(msgs([fx(`${prop('est')} + 1`)])).toEqual(['The formula has a type error']);
+    expect(msgs([fx(`${prop('est')} + 1`)])).toEqual(['수식에 유형 오류가 있습니다']);
     // "" as the empty branch leaves the type unknown — use empty()
-    expect(msgs([fx(`if(${prop('due')}, ${prop('due')}.dateAdd(1, "days"), "")`)])).toEqual(['The formula must return a value']);
+    expect(msgs([fx(`if(${prop('due')}, ${prop('due')}.dateAdd(1, "days"), "")`)])).toEqual(['수식이 값을 반환해야 합니다']);
     expect(msgs([fx(`if(${prop('due')}, ${prop('due')}.dateAdd(1, "days"), empty())`)])).toEqual([]);
     // people lists are fine for a person property, not for a date
     expect(msgs([fx(prop('who'), 'who')])).toEqual([]);
-    expect(msgs([fx(prop('who'), 'due')])).toEqual(['The formula has a type error']);
+    expect(msgs([fx(prop('who'), 'due')])).toEqual(['수식에 유형 오류가 있습니다']);
     // variables of one action can't reference each other; a later action can use them
     const v1 = encodeToken({ type: 'context', key: 'var:v:x' });
-    expect(msgs([{ id: 'v', type: 'define_variables', variables: [{ id: 'x', name: 'Variable 1', formula: '1' }, { id: 'y', name: 'Variable 2', formula: `${v1} + 1` }] }])).toEqual(['The referenced variable is unavailable']);
+    expect(msgs([{ id: 'v', type: 'define_variables', variables: [{ id: 'x', name: 'Variable 1', formula: '1' }, { id: 'y', name: 'Variable 2', formula: `${v1} + 1` }] }])).toEqual(['참조한 변수를 사용할 수 없습니다']);
     expect(msgs([
       { id: 'v', type: 'define_variables', variables: [{ id: 'x', name: 'Variable 1', formula: prop('due') }] },
       fx(v1),
@@ -212,7 +212,7 @@ describe('validation / buttons / template variables / webhook', () => {
     expect(msgs([
       { id: 'v', type: 'define_variables', variables: [{ id: 'x', name: 'Variable 1', formula: '"text"' }] },
       fx(v1),
-    ])).toEqual(['The formula has a type error']);
+    ])).toEqual(['수식에 유형 오류가 있습니다']);
   });
   it('converts first-wave button configs', () => {
     const steps = buttonBlockSteps({ format: { button_automation: { trigger: 'button_clicked', actions: [{ id: 'x', type: 'edit_pages', collectionId: 'col-1', propertyId: 'pri', value: 'High' }, { id: 'y', type: 'add_page', collectionId: 'col-1', title: 'Daily @today' }] } } } as any, () => col.schema);

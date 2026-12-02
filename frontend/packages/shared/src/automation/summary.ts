@@ -1,4 +1,4 @@
-// Labels of the automation builder and the summary card caption ("When Status matches Done, change pages in Tasks").
+// Labels of the automation builder and the summary card caption ("상태: 완료 시, 작업의 페이지 편집").
 import type { PropertySchema } from '../records.ts';
 import { frequencyText } from './recurrence.ts';
 import type { ActionType, AutomationAction, AutomationTrigger, ConditionOp, ContextKey, PropertyCondition, TriggerEvent } from './types.ts';
@@ -14,18 +14,18 @@ export interface ActionMeta {
 }
 
 export const ACTION_META: Record<ActionType, ActionMeta> = {
-  edit_property: { type: 'edit_property', label: 'Change property…', title: 'Change property', icon: 'sliders', description: 'Changes this page’s properties.' },
-  insert_blocks: { type: 'insert_blocks', label: 'Add blocks', title: 'Add blocks', icon: 'duplicate', description: 'Adds text or blocks to this page.' },
-  add_page: { type: 'add_page', label: 'Add a page to…', title: 'Add a page to', icon: 'plus', description: 'Creates a page in a database.' },
-  edit_pages: { type: 'edit_pages', label: 'Change pages in…', title: 'Change pages in', icon: 'pencilLine', description: 'Changes selected database page properties.' },
-  notify: { type: 'notify', label: 'Notify…', title: 'Notify', icon: 'bell', description: 'Sends an alert to one or more people in the workspace.' },
-  mail: { type: 'mail', label: 'Send email…', title: 'Send email', icon: 'gmail', description: 'Sends an alert to one or more people in the workspace.' },
-  webhook: { type: 'webhook', label: 'Send webhook', title: 'Send webhook', icon: 'curlyBraces', description: 'Makes a request to a custom URL.' },
-  confirm: { type: 'confirm', label: 'Ask for confirmation', title: 'Ask for confirmation', icon: 'questionMarkCircle', description: 'Asks for confirmation before continuing.' },
-  open: { type: 'open', label: 'Open page, form, or link', title: 'Open', icon: 'arrowDiagonalUpRight', description: 'Opens the selected page, form, or link.' },
-  agent: { type: 'agent', label: 'Message an agent', title: 'Message an agent', icon: 'chatBubble', description: 'Starts an agent conversation with your message.' },
-  slack: { type: 'slack', label: 'Notify in Slack…', title: 'Notify in Slack', icon: 'slack', description: 'Sends a Slack message to a person or channel.' },
-  define_variables: { type: 'define_variables', label: 'Set variables', title: 'Set variables', icon: 'equalSquare', description: 'Creates values that later steps can reuse.' },
+  edit_property: { type: 'edit_property', label: '속성 편집…', title: '속성 편집', icon: 'sliders', description: '이 페이지의 속성을 바꿉니다.' },
+  insert_blocks: { type: 'insert_blocks', label: '블록 추가', title: '블록 추가', icon: 'duplicate', description: '이 페이지에 텍스트나 블록을 추가합니다.' },
+  add_page: { type: 'add_page', label: '페이지 추가…', title: '페이지 추가', icon: 'plus', description: '데이터베이스에 페이지를 만듭니다.' },
+  edit_pages: { type: 'edit_pages', label: '페이지 편집…', title: '페이지 편집', icon: 'pencilLine', description: '선택한 데이터베이스 페이지의 속성을 바꿉니다.' },
+  notify: { type: 'notify', label: '알림 보내기…', title: '알림 보내기', icon: 'bell', description: '워크스페이스의 한 명 이상에게 알림을 보냅니다.' },
+  mail: { type: 'mail', label: '이메일 보내기…', title: '이메일 보내기', icon: 'gmail', description: '워크스페이스의 한 명 이상에게 이메일을 보냅니다.' },
+  webhook: { type: 'webhook', label: '웹훅 보내기', title: '웹훅 보내기', icon: 'curlyBraces', description: '사용자 지정 URL로 요청을 보냅니다.' },
+  confirm: { type: 'confirm', label: '확인 요청', title: '확인 요청', icon: 'questionMarkCircle', description: '계속하기 전에 확인을 요청합니다.' },
+  open: { type: 'open', label: '페이지, 폼, 링크 열기', title: '열기', icon: 'arrowDiagonalUpRight', description: '선택한 페이지, 폼, 링크를 엽니다.' },
+  agent: { type: 'agent', label: '에이전트에게 메시지 보내기', title: '에이전트에게 메시지 보내기', icon: 'chatBubble', description: '내 메시지로 에이전트 대화를 시작합니다.' },
+  slack: { type: 'slack', label: 'Slack으로 알림…', title: 'Slack으로 알림', icon: 'slack', description: '사람이나 채널에 Slack 메시지를 보냅니다.' },
+  define_variables: { type: 'define_variables', label: '변수 설정', title: '변수 설정', icon: 'equalSquare', description: '이후 단계에서 다시 쓸 값을 만듭니다.' },
 };
 
 /** Action menu order per surface. */
@@ -38,23 +38,23 @@ export const ACTION_ORDER: Record<'automation' | 'button_block' | 'button_proper
 /** Labels of context values ("@" values), per surface. */
 export function contextLabel(key: ContextKey, surface: 'automation' | 'button'): string {
   switch (key) {
-    case 'page': return surface === 'automation' ? 'Trigger page' : 'This page';
-    case 'actor': return surface === 'automation' ? 'Whoever triggered' : 'Whoever clicked';
-    case 'page_creator': return 'Page creator';
-    case 'now': return 'Time triggered';
-    case 'today': return 'Date triggered';
+    case 'page': return surface === 'automation' ? '트리거된 페이지' : '이 페이지';
+    case 'actor': return surface === 'automation' ? '트리거한 사람' : '클릭한 사람';
+    case 'page_creator': return '페이지 생성자';
+    case 'now': return '트리거된 시각';
+    case 'today': return '트리거된 날짜';
   }
 }
 
 export const CONDITION_LABELS: Record<ConditionOp, string> = {
-  edited: 'is edited',
-  cleared: 'is cleared',
-  is: 'matches',
-  is_not: 'does not match',
-  contains: 'contains',
-  does_not_contain: 'excludes',
-  starts_with: 'starts with',
-  ends_with: 'ends with',
+  edited: '편집됨',
+  cleared: '비워짐',
+  is: '일치',
+  is_not: '일치하지 않음',
+  contains: '포함',
+  does_not_contain: '제외',
+  starts_with: '다음으로 시작',
+  ends_with: '다음으로 끝남',
   equals: '=',
   not_equals: '≠',
   greater_than: '>',
@@ -71,30 +71,37 @@ export interface NameLookups {
 
 function quoteValues(prop: PropertySchema | undefined, cond: PropertyCondition, names: NameLookups): string {
   const vals = cond.values ?? [];
-  if (prop?.type === 'checkbox') return vals[0] === 'unchecked' ? 'unchecked' : 'checked';
-  const shown = vals.map((v) => (prop?.type === 'person' ? names.user?.(v) || 'Unknown' : prop?.type === 'relation' ? names.page?.(v) || 'Untitled' : v));
+  if (prop?.type === 'checkbox') return vals[0] === 'unchecked' ? '체크 해제됨' : '체크됨';
+  const shown = vals.map((v) => (prop?.type === 'person' ? names.user?.(v) || '알 수 없음' : prop?.type === 'relation' ? names.page?.(v) || '제목 없음' : v));
   return shown.join(', ');
 }
 
-/** "Status matches Done", "Tags includes Bug", "Done is checked", "Estimate > 3", "Assignee changed". */
+/** "상태: 완료", "태그에 버그 포함", "완료: 체크됨", "추정치 > 3", "담당자 변경". */
 export function conditionText(prop: PropertySchema | undefined, cond: PropertyCondition, names: NameLookups = {}): string {
-  const name = prop?.name ?? 'Deleted property';
-  if (!prop) return 'A deleted property changed';
+  const name = prop?.name ?? '삭제된 속성';
+  if (!prop) return '삭제된 속성 변경';
   const vals = cond.values ?? [];
-  if (cond.op === 'edited' || ((cond.op === 'is' || cond.op === 'contains') && !vals.length && prop.type !== 'checkbox')) return `${name} changed`;
-  if (cond.op === 'cleared') return `${name} was cleared`;
-  if (prop.type === 'checkbox') return `${name} is ${quoteValues(prop, cond, names)}`;
+  if (cond.op === 'edited' || ((cond.op === 'is' || cond.op === 'contains') && !vals.length && prop.type !== 'checkbox')) return `${name} 변경`;
+  if (cond.op === 'cleared') return `${name} 비움`;
+  if (prop.type === 'checkbox') return `${name}: ${quoteValues(prop, cond, names)}`;
   const v = quoteValues(prop, cond, names);
-  if ((prop.type === 'person' || prop.type === 'relation') && cond.op === 'contains') return vals.length > 1 ? `${name} includes one of ${v}` : `${name} includes ${v}`;
-  if ((prop.type === 'person' || prop.type === 'relation') && cond.op === 'does_not_contain') return vals.length > 1 ? `${name} excludes all of ${v}` : `${name} excludes ${v}`;
-  if (prop.type === 'status' && cond.op === 'is') return `${name} matches ${v}`;
-  return `${name} ${CONDITION_LABELS[cond.op]} ${v}`;
+  if ((prop.type === 'person' || prop.type === 'relation') && cond.op === 'contains') return vals.length > 1 ? `${name}에 ${v} 중 하나 포함` : `${name}에 ${v} 포함`;
+  if ((prop.type === 'person' || prop.type === 'relation') && cond.op === 'does_not_contain') return vals.length > 1 ? `${name}에 ${v} 모두 없음` : `${name}에 ${v} 없음`;
+  switch (cond.op) {
+    case 'is': return `${name}: ${v}`;
+    case 'is_not': return `${name}: ${v} 아님`;
+    case 'contains': return `${name}에 ${v} 포함`;
+    case 'does_not_contain': return `${name}에 ${v} 미포함`;
+    case 'starts_with': return `${name}이(가) ${v}(으)로 시작`;
+    case 'ends_with': return `${name}이(가) ${v}(으)로 끝남`;
+    default: return `${name} ${CONDITION_LABELS[cond.op]} ${v}`;
+  }
 }
 
 export function triggerEventText(ev: TriggerEvent, schema: Record<string, PropertySchema>, names: NameLookups = {}): string {
   switch (ev.type) {
-    case 'page_added': return 'Page added';
-    case 'any_property_edited': return 'Any property changed';
+    case 'page_added': return '페이지 추가';
+    case 'any_property_edited': return '아무 속성 변경';
     case 'property_edited': return conditionText(schema[ev.property], ev.condition, names);
   }
 }
@@ -104,50 +111,50 @@ function lowerFirst(s: string) {
 }
 
 export function triggerText(trigger: AutomationTrigger, schema: Record<string, PropertySchema>, names: NameLookups = {}): string {
-  if (trigger.type === 'button') return 'Button is clicked';
-  if (trigger.type === 'recurrence') return `Every ${frequencyText(trigger.recurrence)}`;
+  if (trigger.type === 'button') return '버튼 클릭';
+  if (trigger.type === 'recurrence') return frequencyText(trigger.recurrence);
   // event names read in lower case inside the sentence ("When page added, …"); property names keep their case
   const parts = trigger.events.map((e) => (e.type === 'property_edited' ? triggerEventText(e, schema, names) : lowerFirst(triggerEventText(e, schema, names))));
-  return parts.join(trigger.mode === 'all' ? ' and ' : ' or ');
+  return parts.join(trigger.mode === 'all' ? ' 그리고 ' : ' 또는 ');
 }
 
-/** Lowercase summary of one action ("change pages in Tasks", "notify 2 people"). */
+/** Short summary of one action ("작업의 페이지 편집", "2명에게 알림"). */
 export function actionText(a: AutomationAction, ctx: { collectionId?: string; schema?: Record<string, PropertySchema> } & NameLookups = {}): string {
   switch (a.type) {
     case 'edit_property': {
       const names = a.edits.map((e) => ctx.schema?.[e.property]?.name).filter(Boolean);
-      return names.length ? `edit ${names.join(', ')}` : 'change a property';
+      return names.length ? `${names.join(', ')} 편집` : '속성 편집';
     }
-    case 'add_page': return a.collection_id && a.collection_id === ctx.collectionId ? 'create a page here' : 'create a page elsewhere';
+    case 'add_page': return a.collection_id && a.collection_id === ctx.collectionId ? '여기에 페이지 만들기' : '다른 곳에 페이지 만들기';
     case 'edit_pages':
-      if (a.source) return 'change pages';
-      return a.collection_id && a.collection_id === ctx.collectionId ? 'change pages here' : `change pages in ${(a.collection_id && ctx.collection?.(a.collection_id)) || 'another database'}`;
+      if (a.source) return '페이지 편집';
+      return a.collection_id && a.collection_id === ctx.collectionId ? '여기의 페이지 편집' : `${(a.collection_id && ctx.collection?.(a.collection_id)) || '다른 데이터베이스'}의 페이지 편집`;
     case 'notify': {
-      if (a.target.type === 'property') return `notify ${ctx.schema?.[a.target.property]?.name ?? 'a property'}`;
+      if (a.target.type === 'property') return `${ctx.schema?.[a.target.property]?.name ?? '속성'}에 알림`;
       const n = a.target.user_ids.length + (a.target.dynamic?.length ?? 0);
-      if (n === 1 && a.target.user_ids[0]) return `notify ${ctx.user?.(a.target.user_ids[0]) || '1 person'}`;
-      return n === 1 ? 'notify 1 person' : `notify ${n} people`;
+      if (n === 1 && a.target.user_ids[0]) return `${ctx.user?.(a.target.user_ids[0]) || '1명'}에게 알림`;
+      return `${n}명에게 알림`;
     }
-    case 'webhook': return 'post to a webhook';
-    case 'define_variables': return `define ${a.variables.length} custom ${a.variables.length === 1 ? 'variable' : 'variables'}`;
-    case 'confirm': return 'show a confirmation';
-    case 'open': return 'open a page';
-    case 'insert_blocks': return 'insert blocks';
-    case 'agent': return 'send a message to an agent';
-    case 'mail': return 'send an email';
-    case 'slack': return 'send a Slack message';
+    case 'webhook': return '웹훅으로 전송';
+    case 'define_variables': return `사용자 지정 변수 ${a.variables.length}개 정의`;
+    case 'confirm': return '확인 표시';
+    case 'open': return '페이지 열기';
+    case 'insert_blocks': return '블록 삽입';
+    case 'agent': return '에이전트에게 메시지 보내기';
+    case 'mail': return '이메일 보내기';
+    case 'slack': return 'Slack 메시지 보내기';
   }
 }
 
-/** Summary card caption: "When {triggers}, {actions}" / "Every {frequency}, {actions}". */
+/** Summary card caption: "{triggers} 시, {actions}" / "{frequency}, {actions}". */
 export function automationCaption(trigger: AutomationTrigger, actions: AutomationAction[], ctx: { collectionId?: string; schema: Record<string, PropertySchema> } & NameLookups): string {
   const acts = actions.map((a) => actionText(a, ctx));
-  const list = acts.length <= 1 ? acts.join('') : `${acts.slice(0, -1).join(', ')} and ${acts[acts.length - 1]}`;
-  if (trigger.type === 'recurrence') return `Every ${frequencyText(trigger.recurrence)}, ${list || '…'}`;
-  return `When ${triggerText(trigger, ctx.schema, ctx) || '…'}, ${list || '…'}`;
+  const list = acts.length <= 1 ? acts.join('') : `${acts.slice(0, -1).join(', ')}, ${acts[acts.length - 1]}`;
+  if (trigger.type === 'recurrence') return `${frequencyText(trigger.recurrence)}, ${list || '…'}`;
+  return `${triggerText(trigger, ctx.schema, ctx) || '…'} 시, ${list || '…'}`;
 }
 
-/** Default automation name: "{creatorName}’s automation". */
+/** Default automation name: "{creatorName}의 자동화". */
 export function defaultAutomationName(creatorName: string | undefined): string {
-  return creatorName ? `${creatorName}’s automation` : 'Automation';
+  return creatorName ? `${creatorName}의 자동화` : '자동화';
 }
