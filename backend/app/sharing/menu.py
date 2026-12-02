@@ -7,7 +7,7 @@
 """
 from typing import Any
 
-from app.databases.common import apply_as_user, require_user
+from app.databases.common import apply_as_user, record_map_of, require_user
 from app.members.common import parse_invitees, users_by_invitee
 from app.notifications.notify import push_notification
 from app.records.permissions import RANK, Lookup, effective_role, is_space_member, role_at_least
@@ -287,3 +287,122 @@ async def invite_page_permissions(ctx: RpcContext, body: dict[str, Any]) -> dict
     for i in targets:
         await rm.add("lit_user", await rm.lookup.get("lit_user", i), "reader")
     return {"userIds": targets, "recordMap": rm.map}
+
+
+SHARING_DENIED = "전체 권한이 있는 사람만 공유를 바꿀 수 있습니다."
+
+
+async def _managed_page(lookup: Lookup, page_id: Any, user_id: str) -> dict:
+    """공유를 바꿀 페이지: 없거나 휴지통이거나 역할 none이면 404, editor가 아니면 403."""
+    page, role = await load_page(lookup, page_id, user_id)
+    if page.get("alive") is False:
+        raise NotFoundError(PAGE_NOT_FOUND)
+    if role != "editor":
+        raise PermissionDenied(SHARING_DENIED)
+    return page
+
+
+def _page_role(v: Any, default: str) -> str:
+    return v if v in PAGE_ROLES else default
+
+
+@rpc("restrictPageAccess")
+async def restrict_page_access(ctx: RpcContext, body: dict[str, Any]) -> dict[str, Any]:
+    """원본 restrictPageAccess(공개 링크 줄 뺌): 지금 접근을 페이지로 복사하고 부모와 공유를 끊는다.
+    같은 호출로 한 사람·그룹을 빼거나 역할을 바꾸거나 일반 접근을 바꿀 수 있고, 보낸 사람은 늘 editor로 남는다."""
+    uid = require_user(ctx)
+    lookup = Lookup(ctx.db)
+    page = await _managed_page(lookup, body.get("pageId"), uid)
+    remove_user, remove_group = body.get("removeUserId"), body.get("removeGroupId")
+    user_id, group_id, general = body.get("userId"), body.get("groupId"), body.get("general")
+    new_role = body.get("role") if body.get("role") in PAGE_ROLES else None
+    change = bool(remove_user or remove_group or (user_id and new_role) or (group_id and new_role)
+                  or general in ("private", "workspace"))
+    if page.get("permissions_unlinked") and not change:
+        return {"unlinked": True, "recordMap": {}}
+
+    chain = [page, *await block_ancestors(lookup, page)]
+    merged: dict[str, dict] = {}
+
+    def keep(key: str, p: dict) -> None:
+        prev = merged.get(key)
+        if not prev or _rank(p.get("role")) > _rank(prev.get("role")):
+            merged[key] = dict(p)
+
+    for b in chain:
+        for p in _perms(b):
+            t = p.get("type")
+            if p.get("role") == "none":
+                continue
+            if t == "user_permission" and p.get("user_id"):
+                keep(f"u:{p['user_id']}", p)
+            elif t == "group_permission" and p.get("group_id"):
+                keep(f"g:{p['group_id']}", p)
+            elif t == "space_permission":
+                keep("space", p)
+            elif t == "team_permission" and p.get("team_id"):
+                keep(f"t:{p['team_id']}", p)
+        if b.get("permissions_unlinked"):
+            break
+    root = chain[-1]
+    if not root.get("permissions_unlinked"):
+        if root.get("parent_table") == "team":
+            team = await lookup.team(root.get("parent_id"))
+            if team:
+                settings = _d(team.get("settings"))
+                keep(f"t:{team['id']}", {"type": "team_permission", "team_id": team["id"],
+                                         "role": _page_role(settings.get("default_page_role"), "editor")})
+                for m in team.get("membership") or []:
+                    if isinstance(m, dict) and m.get("role") == "owner" and m.get("user_id"):
+                        keep(f"u:{m['user_id']}", {"type": "user_permission", "user_id": m["user_id"], "role": "editor"})
+                if (settings.get("type") or "open") == "open":
+                    keep("space", {"type": "space_permission",
+                                   "role": _page_role(settings.get("workspace_page_role"), "read_and_write")})
+        elif root.get("parent_table") == "space" and not _perms(root):
+            keep("space", {"type": "space_permission", "role": "editor"})
+
+    if remove_user:
+        merged.pop(f"u:{remove_user}", None)
+    if remove_group:
+        merged.pop(f"g:{remove_group}", None)
+    now = now_ms()
+    # 한 사람·그룹의 역할 바꾸기(보낸 사람 본인은 아래에서 editor로 남는다)
+    if user_id and new_role and str(user_id) != uid and await lookup.get("lit_user", str(user_id)):
+        merged[f"u:{user_id}"] = {"type": "user_permission", "user_id": str(user_id), "role": new_role,
+                                  "added_timestamp": now}
+    if group_id and new_role and f"g:{group_id}" in merged:
+        merged[f"g:{group_id}"] = {**merged[f"g:{group_id}"], "role": new_role}
+    if general == "private":
+        merged = {k: v for k, v in merged.items() if k != "space" and not k.startswith("t:")}
+    elif general == "workspace":
+        merged["space"] = {"type": "space_permission", "role": _page_role(body.get("generalRole"), "read_and_write"),
+                           "added_timestamp": now}
+    merged[f"u:{uid}"] = {"type": "user_permission", "user_id": uid, "role": "editor", "added_timestamp": now}
+    perms = list(merged.values())
+    before = _perms(page)
+    own = (page.get("permissions_pre_unlink") or []) if page.get("permissions_unlinked") else before
+    space = await lookup.space(page.get("space_id"))
+    # guard도 막지만 정해진 문구로 바뀌므로, 화면에 이유를 보이려고 먼저 본다
+    if new_guest_ids(space, before, perms) and guests_disabled(space, await team_of_block(lookup.get, page["id"]), uid):
+        raise PermissionDenied(GUESTS_OFF_MESSAGE)
+
+    changes = await apply_as_user(ctx, uid, page.get("space_id"), [{
+        "pointer": {"table": "block", "id": page["id"], "spaceId": page.get("space_id")}, "path": [],
+        "command": "update", "args": {"permissions": perms, "permissions_unlinked": True, "permissions_pre_unlink": own},
+    }])
+    return {"unlinked": True, "permissions": len(perms), "recordMap": await record_map_of(ctx.db, uid, changes)}
+
+
+@rpc("restoreInheritedAccess")
+async def restore_inherited_access(ctx: RpcContext, body: dict[str, Any]) -> dict[str, Any]:
+    """원본 restoreInheritedAccess: 끊기 전 자기 목록으로 되돌리고 다시 부모에서 상속한다."""
+    uid = require_user(ctx)
+    page = await _managed_page(Lookup(ctx.db), body.get("pageId"), uid)
+    if not page.get("permissions_unlinked"):
+        return {"unlinked": False, "recordMap": {}}
+    changes = await apply_as_user(ctx, uid, page.get("space_id"), [{
+        "pointer": {"table": "block", "id": page["id"], "spaceId": page.get("space_id")}, "path": [],
+        "command": "update", "args": {"permissions": page.get("permissions_pre_unlink") or [],
+                                      "permissions_unlinked": None, "permissions_pre_unlink": None},
+    }])
+    return {"unlinked": False, "recordMap": await record_map_of(ctx.db, uid, changes)}
