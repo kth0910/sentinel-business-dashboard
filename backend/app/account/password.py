@@ -14,6 +14,7 @@ from app.account.sessions import token_hash
 from app.auth.models import AuthSession, User
 from app.auth.passwords import hash_password, verify_password
 from app.auth.providers import AuthProvider
+from app.realtime.endpoint import hub
 from app.rpc.errors import UnauthorizedError, ValidationError
 from app.rpc.registry import RpcContext, rpc
 
@@ -84,4 +85,5 @@ async def change_password(ctx: RpcContext, body: dict[str, Any]) -> dict[str, An
         delete(AuthSession).where(AuthSession.user_id == user.id, AuthSession.token_hash != token_hash(ctx.token))
     )
     await ctx.db.commit()
+    hub.end_sessions(user.id, keep=token_hash(ctx.token))
     return {}

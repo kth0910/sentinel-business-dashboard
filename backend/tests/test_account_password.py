@@ -6,6 +6,7 @@ from app.account import password as password_module
 from app.auth.company import CompanyLoginProvider
 from app.auth.users import COMPANY_SOURCE, create_user
 from tests.members_fixtures import PASSWORD, call
+from tests.test_account_sessions import connect_sockets, disconnect_all
 
 NEW_PASSWORD = "새비밀번호-2026-abc"
 LOGIN_URL = "https://company.invalid/sentimgr/login"
@@ -31,16 +32,22 @@ def _company_provider(local=frozenset({"hong@example.com"})):
 
 
 async def test_change_password_local_account(client, db):
-    await create_user(db, "hong@example.com", "홍길동", PASSWORD)
+    hong = await create_user(db, "hong@example.com", "홍길동", PASSWORD)
     other_device = (await _login(client, "hong@example.com")).status_code
     assert other_device == 200
     other_token = client.cookies.get("lit_session")
     assert (await _login(client, "hong@example.com")).status_code == 200
     sec = (await call(client, "getAccountSecurity")).json()
     assert sec["hasPassword"] is True
-    res = await call(client, "changePassword", {"password": NEW_PASSWORD, "currentPassword": PASSWORD})
-    assert res.status_code == 200, res.text
-    assert res.json() == {}
+    conns = await connect_sockets([(hong.id, other_token), (hong.id, client.cookies.get("lit_session"))])
+    try:
+        res = await call(client, "changePassword", {"password": NEW_PASSWORD, "currentPassword": PASSWORD})
+        assert res.status_code == 200, res.text
+        assert res.json() == {}
+        # 다른 기기의 실시간 연결도 닫힌다
+        assert [cl.open for cl in conns] == [False, True]
+    finally:
+        await disconnect_all(conns)
     # 지금 세션은 그대로, 다른 기기 세션은 끝난다
     assert (await call(client, "loadAccountData")).status_code == 200
     me = client.cookies.get("lit_session")

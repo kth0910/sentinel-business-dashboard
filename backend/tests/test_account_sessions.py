@@ -1,5 +1,7 @@
 """설정 › 계정 › 기기: 세션 목록, 다른 기기 로그아웃, 세션 하나 끝내기(원본 workspace.ts)."""
+from app.account.sessions import session_id, token_hash
 from app.auth.users import create_user
+from app.realtime.endpoint import hub
 from tests.members_fixtures import PASSWORD, call
 
 
@@ -104,3 +106,48 @@ async def test_sessions_need_login(client, db):
     for name in ("getMySessions", "logoutOtherSessions", "revokeSession"):
         res = await call(client, name, {"id": "x"})
         assert res.status_code == 401, name
+
+
+class Socket:
+    """허브에 붙이는 가짜 실시간 연결(닫혔는지만 본다). 다른 계정 테스트도 쓴다."""
+
+    def __init__(self):
+        self.closed = False
+
+    async def send_text(self, data: str) -> None:
+        pass
+
+    async def close(self) -> None:
+        self.closed = True
+
+
+async def connect_sockets(pairs):
+    """(user_id, 세션 토큰)마다 앱 허브에 연결 하나를 붙이고 허브 클라이언트 목록을 돌려준다."""
+    out = []
+    for uid, token in pairs:
+        out.append(await hub.connect(Socket(), uid, "c", session=token_hash(token)))
+    return out
+
+
+async def disconnect_all(clients):
+    for cl in clients:
+        await hub.disconnect(cl)
+
+
+async def test_ended_sessions_close_realtime_connections(client, db):
+    hong, kim = await _users(db)
+    t1 = await _login(client, "hong@example.com")
+    t2 = await _login(client, "hong@example.com")
+    t_kim = await _login(client, "kim@example.com")
+    t3 = await _login(client, "hong@example.com")
+    conns = await connect_sockets([(hong, t1), (hong, t2), (kim, t_kim), (hong, t3)])
+    try:
+        # 세션 하나 끝내기: 그 세션의 연결만 닫힌다
+        res = await call(client, "revokeSession", {"id": session_id(token_hash(t1))})
+        assert res.status_code == 200
+        assert [cl.open for cl in conns] == [False, True, True, True]
+        # 다른 기기 로그아웃: 지금 세션과 다른 사람의 연결은 남는다
+        assert (await call(client, "logoutOtherSessions")).status_code == 200
+        assert [cl.open for cl in conns] == [False, False, True, True]
+    finally:
+        await disconnect_all(conns)

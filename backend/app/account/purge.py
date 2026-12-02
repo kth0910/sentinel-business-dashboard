@@ -10,7 +10,7 @@ from sqlalchemy import delete, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.databases.rowdefaults import auto_increment_counters
-from app.files.purge import delete_space_refs, delete_unreferenced_files
+from app.files.purge import delete_space_refs, delete_unreferenced_files, delete_user_refs
 from app.members.team_invite import team_invite_links
 from app.notifications.requests import access_requests
 from app.records.store import TABLES, block_links, changes, records, search_index
@@ -39,16 +39,18 @@ async def purge_space(db: AsyncSession, space_id: str) -> list[str]:
         if table == "space":
             cond = or_(cond, records.c.id == space_id)
         await db.execute(delete(records).where(records.c.tbl == table, cond))
-    return await delete_unreferenced_files(db, space_id, referenced)
+    return await delete_unreferenced_files(db, referenced, space_id=space_id)
 
 
 # 한 사람만 보는 기록 레코드(본문의 user_id가 그 사람)
 OWN_RECORD_TABLES = ("notification", "page_visit", "follow")
 
 
-async def purge_user_records(db: AsyncSession, user_id: str) -> None:
+async def purge_user_records(db: AsyncSession, user_id: str) -> list[str]:
     """지운 계정의 개인 기록을 지운다: 알림·방문 기록·팔로우, user_root·user_settings, 본인 space_view,
-    처리 전 접근 요청. `lit_user`는 옛 페이지·댓글의 작성자 표시에 쓰이므로 남긴다(익명화는 부르는 쪽)."""
+    처리 전 접근 요청, 그리고 계정 레코드(`lit_user` 포함)의 파일 참조. `lit_user`는 옛 페이지·댓글의 작성자
+    표시에 쓰이므로 남긴다(익명화는 부르는 쪽이 먼저 한다). 줄을 지운 파일 ID(커밋 뒤 디스크에서 지울 것)를 돌려준다."""
+    referenced = await delete_user_refs(db, user_id)
     for table in OWN_RECORD_TABLES:
         await db.execute(delete(records).where(records.c.tbl == table, records.c.data["user_id"].astext == user_id))
     await db.execute(delete(records).where(records.c.tbl.in_(("user_root", "user_settings")), records.c.id == user_id))
@@ -56,3 +58,4 @@ async def purge_user_records(db: AsyncSession, user_id: str) -> None:
     await db.execute(
         delete(access_requests).where(access_requests.c.requester_id == user_id, access_requests.c.status == "pending")
     )
+    return await delete_unreferenced_files(db, referenced)

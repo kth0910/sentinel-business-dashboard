@@ -1,8 +1,7 @@
 """설정 › 계정 › 기기(원본 workspace.ts getMySessions·logoutOtherSessions·revokeSession).
 
 세션 표는 토큰의 SHA-256만 저장한다. 화면에 주는 세션 ID는 원본처럼 토큰 SHA-256 앞 24자(= token_hash[:24])라
-토큰도 해시 전체도 내보내지 않는다. 끝낸 세션의 열린 실시간 연결은 끊지 않는다(원본 endUserSessions는 옮기지 않음):
-그 탭의 다음 요청이 401이 된다.
+토큰도 해시 전체도 내보내지 않는다. 끝낸 세션의 열린 실시간 연결은 닫는다(원본 endUserSessions, 허브 end_sessions).
 """
 import hashlib
 from datetime import datetime, timezone
@@ -12,6 +11,7 @@ from sqlalchemy import delete, select
 
 from app.account.common import require_user
 from app.auth.models import AuthSession
+from app.realtime.endpoint import hub
 from app.rpc.errors import NotFoundError, ValidationError
 from app.rpc.registry import RpcContext, rpc
 
@@ -58,6 +58,7 @@ async def logout_other_sessions(ctx: RpcContext, body: dict[str, Any]) -> dict[s
         delete(AuthSession).where(AuthSession.user_id == uid, AuthSession.token_hash != token_hash(ctx.token))
     )
     await ctx.db.commit()
+    hub.end_sessions(uid, keep=token_hash(ctx.token))
     return {"count": res.rowcount or 0}
 
 
@@ -75,4 +76,5 @@ async def revoke_session(ctx: RpcContext, body: dict[str, Any]) -> dict[str, Any
         raise ValidationError("지금 쓰는 세션은 로그아웃으로 끝내세요.")
     await ctx.db.execute(delete(AuthSession).where(AuthSession.token_hash == target, AuthSession.user_id == uid))
     await ctx.db.commit()
+    hub.end_sessions(uid, only=target)
     return {}

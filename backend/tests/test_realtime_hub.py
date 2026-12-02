@@ -208,6 +208,20 @@ async def test_failed_send_drops_client_from_broadcast():
     await hub.broadcast([block("b1")], None)  # 예외 없이 지나가야 한다
 
 
+async def test_end_sessions():
+    hub = Hub(FakeAccess())
+    a = await hub.connect(FakeConn(), "u1", "a", session="s1")
+    b = await hub.connect(FakeConn(), "u1", "b", session="s2")
+    c = await hub.connect(FakeConn(), "u2", "c", session="s3")
+    assert hub.end_sessions("u1", only="s1") == 1
+    assert (a.open, b.open, c.open) == (False, True, True)
+    assert hub.end_sessions("u1", keep="s2") == 0
+    assert hub.end_sessions("u1") == 1
+    assert (b.open, c.open) == (False, True)
+    for cl in (a, b, c):
+        await hub.disconnect(cl)
+
+
 async def test_notify_user():
     hub = Hub(FakeAccess())
     c1, _ = await join(hub, "u1")

@@ -17,6 +17,7 @@ from app.auth.sessions import clear_session_cookie
 from app.config import get_settings
 from app.files.purge import remove_disk_files
 from app.members.common import detach_member, role_of
+from app.realtime.endpoint import hub
 from app.records.permissions import is_space_member
 from app.records.serverwrite import ServerWrite
 from app.records.store import now_ms, records
@@ -96,9 +97,10 @@ async def deletion_impact(db: AsyncSession, user_id: str) -> Impact:
             p for p in space.get("permissions") or []
             if isinstance(p, dict) and p.get("type") == "user_permission" and p.get("user_id") and p.get("role") != "none"
         ]
-        owners = [p["user_id"] for p in members if p.get("role") == "owner"]
-        if len(members) <= 1 or owners == [user_id]:
-            impact.to_delete.append((space, len(members) - 1))
+        others = {p["user_id"] for p in members} - {user_id}
+        owners = {p["user_id"] for p in members if p.get("role") == "owner"}
+        if not others or owners == {user_id}:
+            impact.to_delete.append((space, len(others)))
         else:
             impact.to_leave.append(space)
     return impact
@@ -146,7 +148,6 @@ async def delete_account(ctx: RpcContext, body: dict[str, Any]) -> dict[str, Any
             removed += await delete_space(w, await w.get("space", space["id"]) or space)
         for space in impact.to_leave:
             await detach_member(w, await w.get("space", space["id"]) or space, uid)
-        await purge_user_records(w.db, uid)
         profile = await w.get("lit_user", uid)
         if profile:
             anon = {k: v for k, v in profile.items() if k != "profile_photo"}
@@ -154,8 +155,11 @@ async def delete_account(ctx: RpcContext, body: dict[str, Any]) -> dict[str, Any
                 **anon, "email": "", "name": DELETED_USER_NAME, "given_name": "", "family_name": "",
                 "deleted_time": now_ms(),
             })
+        # 익명화한 뒤에 부른다: 프로필 사진 등 계정 레코드의 파일 참조도 지운다
+        removed += await purge_user_records(w.db, uid)
         await w.db.execute(delete(AuthSession).where(AuthSession.user_id == uid))
         await w.db.execute(delete(User).where(User.id == uid))
     remove_disk_files(removed)
+    hub.end_sessions(uid)
     ctx.cookies.append(clear_session_cookie(ctx.secure))
     return {"deletedWorkspaces": len(impact.to_delete)}

@@ -7,8 +7,12 @@ from app.notifications.notify import push_notification
 from app.notifications.requests import access_requests, create_request
 from app.records.serverwrite import ServerWrite
 from app.records.store import get_record, records
-from tests.db_fixtures import add_permissions
+from app.files.rules import path_of
+from app.files.store import files
+from tests.db_fixtures import add_permissions, set_fields
+from tests.file_fixtures import PNG_1PX, upload, upload_dir  # noqa: F401  (upload_dir는 픽스처)
 from tests.members_fixtures import PASSWORD, add_now, as_user, call, mws  # noqa: F401
+from tests.test_account_sessions import connect_sockets, disconnect_all
 from tests.test_company_login import GOOD_PASSWORD, FakeCompany, make_provider
 
 HONG = "hong@example.com"
@@ -31,6 +35,11 @@ async def _setup(client, db, mws):
 
 async def test_deletion_preview(client, db, mws):
     x, y, z = await _setup(client, db, mws)
+    # 같은 사람의 소유자 줄이 두 번 있어도 유일한 소유자다
+    xs = await get_record(db, "space", x)
+    await set_fields(db, "space", x, permissions=[
+        *xs["permissions"], {"type": "user_permission", "user_id": mws["u1"], "role": "owner"},
+    ])
     res = await call(client, "getAccountDeletionPreview")
     assert res.status_code == 200, res.text
     p = res.json()
@@ -74,13 +83,34 @@ async def _own_records(db, user_id):
     )).scalar_one()
 
 
-async def test_delete_account(client, db, mws):
+async def test_delete_account(client, db, mws, upload_dir):
     x, y, z = await _setup(client, db, mws)
     u1, u2 = mws["u1"], mws["u2"]
     z_home = (await get_record(db, "team", (await get_record(db, "space", z))["default_team_ids"][0]))["team_pages"][0]
-    # 다른 기기 세션, 본인 기록(방문·팔로우·알림), 처리 전 접근 요청
-    other_device = client.cookies.get("lit_session")
+    # 프로필 사진(Z에 올림): 로그인한 사람은 누구나 프로필을 읽으니 사진도 받을 수 있다
+    photo = await upload(client, PNG_1PX, space_id=z)
+    assert photo.status_code == 200, photo.text
+    photo_id, photo_url = photo.json()["id"], photo.json()["url"]
+    await set_fields(db, "lit_user", u1, profile_photo=photo_url)
+    await as_user(client, "kim@example.com")
+    assert (await client.get(photo_url)).status_code == 200
+    # 다른 기기 세션(로그아웃하지 않고 쿠키만 바꿈), 본인 기록(방문·팔로우·알림), 처리 전 접근 요청
     await as_user(client, HONG)
+    other_device = client.cookies.get("lit_session")
+    client.cookies.clear()
+    assert (await call(client, "signInWithEmail", {"email": HONG, "password": PASSWORD})).status_code == 200
+    assert len((await call(client, "getMySessions")).json()["sessions"]) == 2
+    conns = await connect_sockets([(u1, other_device), (u1, client.cookies.get("lit_session"))])
+    try:
+        await _delete_and_check(client, db, mws, x, y, z, z_home, other_device, photo_id, photo_url, upload_dir)
+        # 지운 계정의 실시간 연결은 모두 닫힌다
+        assert [cl.open for cl in conns] == [False, False]
+    finally:
+        await disconnect_all(conns)
+
+
+async def _delete_and_check(client, db, mws, x, y, z, z_home, other_device, photo_id, photo_url, upload_dir):
+    u1, u2 = mws["u1"], mws["u2"]
     assert (await call(client, "markPageVisited", {"block": {"id": z_home}})).status_code == 200
     assert (await call(client, "setPageNotifySettings", {"pageId": z_home, "level": "all_comments"})).status_code == 200
     async with ServerWrite(db) as w:
@@ -106,6 +136,11 @@ async def test_delete_account(client, db, mws):
     profile = await get_record(db, "lit_user", u1)
     assert profile["name"] == "삭제된 사용자" and profile["email"] == "" and profile.get("deleted_time")
     assert "profile_photo" not in profile
+    # 프로필 사진은 참조가 남지 않아 줄과 디스크 파일이 지워진다
+    assert await db.scalar(select(func.count()).select_from(files).where(files.c.id == photo_id)) == 0
+    assert not path_of(upload_dir, photo_id).exists()
+    await as_user(client, "kim@example.com")
+    assert (await client.get(photo_url)).status_code == 404
     # 본인 기록과 처리 전 요청은 지우고, 다른 사람 것은 남는다
     assert await _own_records(db, u1) == 0
     assert await _own_records(db, u2) == 1

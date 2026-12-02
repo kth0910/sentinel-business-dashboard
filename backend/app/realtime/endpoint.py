@@ -1,4 +1,5 @@
 """GET /ws?clientId=... 웹소켓. lit_session 쿠키로 사용자를 확인하고, 허브에 연결해 메시지를 넘긴다."""
+import hashlib
 from urllib.parse import urlsplit
 
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect
@@ -39,12 +40,15 @@ async def ws_endpoint(ws: WebSocket) -> None:
     if not origin_allowed(ws.headers.get("origin"), ws.headers.get("host")):
         await ws.close(code=CLOSE_FORBIDDEN_ORIGIN)
         return
-    user_id = await authenticate(ws.cookies.get(COOKIE_NAME))
+    token = ws.cookies.get(COOKIE_NAME)
+    user_id = await authenticate(token)
     if not user_id:
         await ws.close(code=CLOSE_UNAUTHORIZED)
         return
     await ws.accept()
-    client = await hub.connect(ws, user_id, ws.query_params.get("clientId") or "")
+    # 세션을 끝내면(다른 기기 로그아웃·계정 삭제 등) 그 세션의 연결을 닫을 수 있게 토큰 해시를 기억한다
+    session = hashlib.sha256(token.encode()).hexdigest() if token else ""
+    client = await hub.connect(ws, user_id, ws.query_params.get("clientId") or "", session=session)
     try:
         while True:
             raw = await ws.receive_text()
