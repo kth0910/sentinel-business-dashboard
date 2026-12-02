@@ -666,7 +666,7 @@ function PublishTab({ model, page }: { model: SharingModel; page: BlockRecord | 
         <div className="nc-setting-row">
           <div className="label">{t('lp.page.link_expires', 'Link expires')}</div>
           <div role="button" className="nc-select-btn" onClick={(e) => expiryMenu(e.currentTarget, (ms) => updatePublished(pub.pageId, { expiry_time: ms ?? undefined }))}>
-            {expiry ? expiry.toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : t('lp.page.never', 'Never')}
+            {expiry ? expiry.toLocaleString('ko-KR', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : t('lp.page.never', 'Never')}
             <Icon name="chevronDown" size={14} />
           </div>
         </div>

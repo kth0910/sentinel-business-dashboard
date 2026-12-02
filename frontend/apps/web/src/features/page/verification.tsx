@@ -58,16 +58,16 @@ export function verifyAccess(pageId: string): { ok: boolean; reason?: string } {
   return { ok: true };
 }
 
-const fmtDate = (ms: number) => new Date(ms).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+const fmtDate = (ms: number) => new Date(ms).toLocaleDateString('ko-KR', { month: 'short', day: 'numeric', year: 'numeric' });
 
 function fromNow(ms: number): string {
   const d = Date.now() - ms;
   const day = 86400_000;
-  if (d < 60_000) return 'just now';
-  if (d < 3600_000) return `${Math.round(d / 60_000)} minutes ago`;
-  if (d < day) return `${Math.round(d / 3600_000)} hours ago`;
+  if (d < 60_000) return '방금';
+  if (d < 3600_000) return `${Math.round(d / 60_000)}분 전`;
+  if (d < day) return `${Math.round(d / 3600_000)}시간 전`;
   const n = Math.round(d / day);
-  return n === 1 ? '1 day ago' : `${n} days ago`;
+  return `${n}일 전`;
 }
 
 /** Blue check badge (verified) / gray (expired): a rosette with a check. */

@@ -31,13 +31,13 @@ interface Version { id: string; createdTime: number; authorIds: string[]; curren
 export function versionTimestamp(ms: number): string {
   const d = new Date(ms);
   const now = new Date();
-  const time = d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
+  const time = d.toLocaleTimeString('ko-KR', { hour: 'numeric', minute: '2-digit' });
   const day = (x: Date) => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
   const diff = Math.round((day(now) - day(d)) / 86400000);
   if (diff === 0) return t('lp.page.today_at', 'Today at {time}', { time });
   if (diff === 1) return t('lp.page.yesterday_at', 'Yesterday at {time}', { time });
-  if (diff < 7) return t('lp.page.at', '{weekday} at {time}', { weekday: d.toLocaleDateString('en-US', { weekday: 'long' }), time });
-  return t('lp.page.at_8709', '{date} at {time}', { date: d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: d.getFullYear() === now.getFullYear() ? undefined : 'numeric' }), time });
+  if (diff < 7) return t('lp.page.at', '{weekday} at {time}', { weekday: d.toLocaleDateString('ko-KR', { weekday: 'long' }), time });
+  return t('lp.page.at_8709', '{date} at {time}', { date: d.toLocaleDateString('ko-KR', { month: 'short', day: 'numeric', year: d.getFullYear() === now.getFullYear() ? undefined : 'numeric' }), time });
 }
 
 const GROUPS: { id: string; label: string; short: string; ms: number }[] = [

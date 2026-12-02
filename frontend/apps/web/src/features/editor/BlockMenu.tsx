@@ -22,7 +22,6 @@ import { UserAvatar, userName } from '../presence/Avatar.tsx';
 import { recentColors } from './inline/format.ts';
 import { PREF, setPref } from './prefs.ts';
 import { ColorSwatch } from './colorSwatch.tsx';
-import { COLOR_LABELS_KO, blockLabelKo, colorTextLabel, colorBackgroundLabel } from './labels.ts';
 import { presentFrom } from './slashItems.ts';
 import { showTextDirectionControls } from '../settings/userSettings.ts';
 import { developerMenuSection } from '../settings/developerMode.ts';
@@ -30,7 +29,7 @@ import { useSkills } from '../ai/aiStores.ts';
 import { AI_ENABLED } from '../ai/enabled.ts';
 
 function blockLabel(b: BlockRecord): string {
-  const name = blockLabelKo(b.type) ?? '블록';
+  const name = (BLOCK_LABELS as Record<string, string | undefined>)[b.type] ?? '블록';
   return b.format?.toggleable ? `토글 ${name}` : name;
 }
 
@@ -68,7 +67,7 @@ export { ColorSwatch };
 
 function colorLabel(c: string): string {
   const base = c.replace('_background', '') as (typeof COLOR_NAMES)[number];
-  return `${COLOR_LABELS_KO[base] ?? base} ${c.endsWith('_background') ? '배경' : '텍스트'}`;
+  return `${COLOR_LABELS[base] ?? base} ${c.endsWith('_background') ? '배경' : '텍스트'}`;
 }
 
 export function colorMenu(ids: string[]): MenuDef {
@@ -86,8 +85,8 @@ export function colorMenu(ids: string[]): MenuDef {
     role: 'menu',
     sections: [
       ...(last ? [{ title: '최근 사용', items: [{ label: colorLabel(last), icon: <ColorSwatch color={last} />, shortcut: '⌘⇧H', onSelect: () => apply(last) }] }] : []),
-      { title: '텍스트 색', items: COLOR_NAMES.map((c) => ({ label: colorTextLabel(c), icon: <ColorSwatch color={c} />, onSelect: () => apply(c) })) },
-      { title: '배경색', items: COLOR_NAMES.map((c) => ({ label: colorBackgroundLabel(c), icon: <ColorSwatch color={c === 'default' ? 'default_background' : `${c}_background`} />, onSelect: () => apply(c === 'default' ? 'default' : `${c}_background`) })) },
+      { title: '텍스트 색', items: COLOR_NAMES.map((c) => ({ label: `${COLOR_LABELS[c]} 텍스트`, icon: <ColorSwatch color={c} />, onSelect: () => apply(c) })) },
+      { title: '배경색', items: COLOR_NAMES.map((c) => ({ label: `${COLOR_LABELS[c]} 배경`, icon: <ColorSwatch color={c === 'default' ? 'default_background' : `${c}_background`} />, onSelect: () => apply(c === 'default' ? 'default' : `${c}_background`) })) },
     ],
   };
 }

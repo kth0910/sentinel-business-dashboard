@@ -125,7 +125,7 @@ export function DateCalendar({ value, onChange, onClear, showReminder = true }: 
       </div>
       <div className="nc-dp-cal">
         <div className="nc-dp-caption">
-          <div className="nc-dp-label">{month.toLocaleDateString('en-US', { month: 'short', year: 'numeric' })}</div>
+          <div className="nc-dp-label">{month.toLocaleDateString('ko-KR', { month: 'long', year: 'numeric' })}</div>
           <div className="nc-dp-nav">
             <div role="button" className="nc-dp-today" onClick={() => setMonth(new Date(today.getFullYear(), today.getMonth(), 1))}>오늘</div>
             <div role="button" aria-label="이전 달" className="nc-dp-arrow" onClick={() => setMonth(new Date(month.getFullYear(), month.getMonth() - 1, 1))}><Icon name="chevronLeft" size={16} /></div>

@@ -114,7 +114,7 @@ export function turnIntoItems(opts?: { includeSynced?: boolean }): TurnIntoItem[
 const TURN_KO: Record<string, string> = {
   Text: '텍스트', 'Heading 1': '제목 1', 'Heading 2': '제목 2', 'Heading 3': '제목 3', 'Heading 4': '제목 4', Page: '페이지', 'Page in': '다른 페이지 안으로',
   'Bulleted list': '글머리 기호 목록', 'Numbered list': '번호 매기기 목록', 'Task list': '할 일 목록', 'Toggle list': '토글 목록', Code: '코드', Quote: '인용',
-  Callout: '콜아웃', 'Block equation': '블록 수식', 'Synced block': '동기화 블록',
+  Callout: '콜아웃', 'Block equation': '수학 공식 블록', 'Synced block': '동기화 블록',
   'Toggle heading 1': '토글 제목 1', 'Toggle heading 2': '토글 제목 2', 'Toggle heading 3': '토글 제목 3', 'Toggle heading 4': '토글 제목 4',
 };
 

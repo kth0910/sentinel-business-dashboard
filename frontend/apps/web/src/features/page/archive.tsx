@@ -52,7 +52,7 @@ export function unarchivePage(pageId: string, opts: { toast?: boolean } = {}) {
 }
 
 function archivedDate(ms: number): string {
-  return new Date(ms).toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' });
+  return new Date(ms).toLocaleDateString('ko-KR', { month: 'long', day: 'numeric', year: 'numeric' });
 }
 
 /** Yellow banner on archived pages: direct archive with Unarchive, or the

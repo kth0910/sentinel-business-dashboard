@@ -553,7 +553,7 @@ function ViewsChart({ days, createdTime }: { days: AnalyticsData['days']; create
   const bw = single ? 1 : Math.max(2, Math.min(10, slot * 0.5));
   const xOf = (i: number) => (single ? (left + right) / 2 : left + slot * (i + 0.5));
   const y = (v: number) => axisY - (v / topV) * plotH;
-  const fmt = (ms: number) => new Date(ms).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+  const fmt = (ms: number) => new Date(ms).toLocaleDateString('ko-KR', { month: 'short', day: 'numeric' });
   const labelIdx = series.length <= 7 ? series.map((_, i) => i) : [0, Math.floor(series.length / 2), series.length - 1];
   const h = hover !== null ? series[hover] : null;
   return (

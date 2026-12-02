@@ -16,7 +16,6 @@ import { openMoveToDialog } from '../page/MoveTo.tsx';
 import { applySlashOverrides, extraSlashItems } from './blocks/registry.ts';
 import { useUI } from '../../lib/store/ui.ts';
 import { ColorSwatch } from './colorSwatch.tsx';
-import { colorTextLabel, colorBackgroundLabel } from './labels.ts';
 import { stickyFormat } from './prefs.ts';
 import { turnIntoItems } from './inline/turnInto.ts';
 import { AI_ENABLED } from '../ai/enabled.ts';
@@ -292,12 +291,12 @@ export function slashCatalog(): SlashItem[] {
     // "/skill": pick a skill and run it on this block (features/ai handles nc:ai-skill-menu —)
     t('ai-skill', 'Skills', 'Actions', 'paperBolt', (ctx) => window.dispatchEvent(new CustomEvent('nc:ai-skill-menu', { detail: ctx })), { keywords: ['skill', 'skills', 'ai skill', 'run skill'] }),
 
-    ...COLOR_NAMES.map((c) => t(`color-${c}`, `${COLOR_LABELS[c]} text`, 'Text color', colorIcon(c), color(c === 'default' ? 'default' : c), {
-      keywords: ['color', 'colour', 'text color', 'font color', ...(c === 'gray' ? ['grey'] : [])],
+    ...COLOR_NAMES.map((c) => t(`color-${c}`, `${COLOR_LABELS[c]} 텍스트`, 'Text color', colorIcon(c), color(c === 'default' ? 'default' : c), {
+      keywords: ['color', 'colour', 'text color', 'font color', `${c} text`, ...(c === 'gray' ? ['grey'] : [])],
     })),
-    ...COLOR_NAMES.map((c) => t(`bg-${c}`, `${COLOR_LABELS[c]} background`, 'Background color', colorIcon(c === 'default' ? 'default_background' : `${c}_background`), color(c === 'default' ? 'default' : `${c}_background`), {
+    ...COLOR_NAMES.map((c) => t(`bg-${c}`, `${COLOR_LABELS[c]} 배경`, 'Background color', colorIcon(c === 'default' ? 'default_background' : `${c}_background`), color(c === 'default' ? 'default' : `${c}_background`), {
       // Search title override: “Color Background”
-      keywords: ['color', 'colour', 'background', 'highlight', ...(c === 'gray' ? ['grey', 'grey background'] : [])],
+      keywords: ['color', 'colour', 'background', 'highlight', `${c} background`, ...(c === 'gray' ? ['grey', 'grey background'] : [])],
     })),
   ];
   // block modules (editor/blocks/*.block.tsx) replace how some items create their block (callout v2, tabs, embeds…);
@@ -308,17 +307,10 @@ export function slashCatalog(): SlashItem[] {
 
 /** 화면 이름·배지를 한국어로 바꾸고, 영어 원래 이름은 검색어로 남긴다(“/heading”처럼 영어로도 찾게). */
 function koItem(it: SlashItem): SlashItem {
-  const ko = SLASH_KO[it.label] ?? colorItemKo(it.id);
+  const ko = SLASH_KO[it.label];
   const badge = it.badge ? BADGE_KO[it.badge] ?? it.badge : undefined;
   if (!ko) return badge === it.badge ? it : { ...it, badge };
   return { ...it, label: ko, badge, keywords: [...(it.keywords ?? []), it.label.toLowerCase()] };
-}
-
-function colorItemKo(id: string): string | undefined {
-  const m = /^(color|bg)-(.+)$/.exec(id);
-  if (!m || !(COLOR_NAMES as readonly string[]).includes(m[2])) return undefined;
-  const c = m[2] as (typeof COLOR_NAMES)[number];
-  return m[1] === 'color' ? colorTextLabel(c) : colorBackgroundLabel(c);
 }
 
 const BADGE_KO: Record<string, string> = { New: '신규', Beta: '베타' };
@@ -332,7 +324,7 @@ const SLASH_KO: Record<string, string> = {
   'Dashboard view': '대시보드 보기', 'Calendar view': '캘린더 보기', 'Timeline view': '타임라인 보기', 'Map view': '지도 보기',
   'Column bar chart': '세로 막대 차트', 'Row bar chart': '가로 막대 차트', 'Line chart': '꺾은선 차트', 'Donut chart': '도넛 차트', 'Number chart': '숫자 차트',
   Form: '폼', 'Database - Inline': '데이터베이스 - 인라인', 'Database full page': '데이터베이스 - 전체 페이지', 'Linked data source view': '연결된 데이터 소스 보기',
-  'Contents list': '목차', 'Block equation': '블록 수식', Button: '버튼', Breadcrumb: '이동 경로', Tabs: '탭', 'Mirrored block': '동기화 블록',
+  'Contents list': '목차', 'Block equation': '수학 공식 블록', Button: '버튼', Breadcrumb: '이동 경로', Tabs: '탭', 'Mirrored block': '동기화 블록',
   'Toggle heading 1': '토글 제목 1', 'Toggle heading 2': '토글 제목 2', 'Toggle heading 3': '토글 제목 3',
   '2 columns': '2개 열', '3 columns': '3개 열', '4 columns': '4개 열', '5 columns': '5개 열', 'Code - Mermaid': '코드 - Mermaid', 'AI Block': 'AI 블록',
   'Mention someone': '사람 멘션', 'Mention pages and data sources': '페이지·데이터 소스 멘션', 'Date or reminder': '날짜 또는 리마인더', Emoji: '이모지',

@@ -113,7 +113,7 @@ function MenuFooter({ pageId }: { pageId: string }) {
           </div>
           <div className="when">{versionTimestamp(page.last_edited_time)}</div>
         </div>
-        <div className="count">{words === 1 ? '1 word' : `${words.toLocaleString('en-US')} words`}</div>
+        <div className="count">{`단어 ${words.toLocaleString('ko-KR')}개`}</div>
       </div>
     </div>
   );

@@ -32,7 +32,7 @@ function MeetingNotesBlock({ block, depth, readOnly }: BlockProps) {
           </div>
           <div style={{ flex: 1, minWidth: 0 }}>
             <div style={{ fontSize: 16, fontWeight: 600 }}>{title}</div>
-            <div style={{ fontSize: 12, color: 'var(--lp-text-secondary)' }}>{created.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })} at {created.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })}</div>
+            <div style={{ fontSize: 12, color: 'var(--lp-text-secondary)' }}>{created.toLocaleDateString('ko-KR', { month: 'short', day: 'numeric', year: 'numeric' })} {created.toLocaleTimeString('ko-KR', { hour: 'numeric', minute: '2-digit' })}</div>
           </div>
           {!readOnly && (
             <button
