@@ -17,6 +17,7 @@ import app.members.teams  # noqa: F401  (페이지를 팀스페이스로 바꾸�
 import app.members.team_invite  # noqa: F401  (팀스페이스 초대 링크 RPC 등록)
 import app.members.groups  # noqa: F401  (권한 그룹 RPC 등록)
 import app.members.people  # noqa: F401  (사람 디렉터리·프로필·검색 RPC 등록)
+import app.members.guests  # noqa: F401  (게스트 목록·빼기·멤버로 올리기·멤버 요청 RPC 등록)
 import app.databases.reads  # noqa: F401  (데이터베이스 읽기 RPC 등록)
 import app.databases.rows  # noqa: F401  (데이터베이스 행 복제·CSV 가져오기 RPC 등록)
 import app.databases.duplicate  # noqa: F401  (블록·데이터베이스 복제 RPC 등록)

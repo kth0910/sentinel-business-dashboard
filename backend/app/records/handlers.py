@@ -448,20 +448,6 @@ async def get_feed_views(ctx: RpcContext, body: dict[str, Any]) -> dict[str, Any
     return {"views": {}, "recordMap": {"__version__": 3}}
 
 
-@rpc("getWorkspaceGuests")
-async def get_workspace_guests(ctx: RpcContext, body: dict[str, Any]) -> dict[str, Any]:
-    # 게스트 목록은 공유 계획에서 실제로 구현한다
-    _require_user(ctx)
-    return {"guests": [], "recordMap": {"__version__": 3}}
-
-
-@rpc("getMembershipRequestState")
-async def get_membership_request_state(ctx: RpcContext, body: dict[str, Any]) -> dict[str, Any]:
-    # 게스트 멤버십 요청 상태는 공유 계획에서 구현한다
-    _require_user(ctx)
-    return {"guest": False}
-
-
 @rpc("getJoinableWorkspaces")
 async def get_joinable_workspaces(ctx: RpcContext, body: dict[str, Any]) -> dict[str, Any]:
     # 이메일 도메인으로 참여하는 기능은 쓰지 않는다

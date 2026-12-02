@@ -237,8 +237,6 @@ STUB_KEYS = {
     "getMySessions": {"sessions"},
     "getAccountSecurity": {"hasPassword", "mfa", "emails", "maxEmails"},
     "getPasskeys": {"passkeys"},
-    "getWorkspaceGuests": {"guests", "recordMap"},
-    "getMembershipRequestState": {"guest"},
     "getJoinableWorkspaces": {"spaces"},
     "getAutomations": {"automationIds", "canEdit", "editProblem", "role", "webhooksAllowed", "recordMap"},
     "getFeedViews": {"views", "recordMap"},
