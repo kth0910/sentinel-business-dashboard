@@ -6,7 +6,7 @@ import { useEffect } from 'react';
 import { useUI } from '../../lib/store/ui.ts';
 
 export function databaseDocumentTitle(dbName: string, viewName: string | undefined, multipleViews: boolean): string {
-  let t = dbName.trim() || 'New database';
+  let t = dbName.trim() || '새 데이터베이스';
   if (multipleViews && viewName) t = `${t} | ${viewName}`;
   return `${t.slice(0, 100)} | CoolNotion!`;
 }

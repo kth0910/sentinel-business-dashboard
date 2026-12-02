@@ -10,7 +10,7 @@ import { isTaskDatabase } from './taskdb.ts';
 
 /** Words of a database’s items: “item” or “task” in a Tasks database. */
 export function itemNoun(collection: CollectionRecord | undefined): { item: string; items: string } {
-  return isTaskDatabase(collection) ? { item: 'task', items: 'tasks' } : { item: 'item', items: 'items' };
+  return isTaskDatabase(collection) ? { item: '작업', items: '작업' } : { item: '항목', items: '항목' };
 }
 
 /* * "Turn on sub-items": an existing self relation (its two-way counterpart becomes the parent side) or a new pair * "Sub-item" / "Parent item" (Parent limited to 1 page). Views keep their settings (default: nested in toggle).
@@ -26,14 +26,14 @@ export function turnOnSubitems(collection: CollectionRecord, opts: { relation?: 
       if (!inverse || inverse === sub || !collection.schema[inverse]) {
         // a one-way (or symmetric) self relation gets a parent counterpart
         inverse = newPropertyId(collection.schema);
-        tx.set('collection', collection.id, ['schema', inverse], { name: `Parent ${noun}`, type: 'relation', collection_id: collection.id, collection_pointer: pointer, property: sub, version: 'v2', limit: 1, autoRelate: { enabled: false } } as PropertySchema);
+        tx.set('collection', collection.id, ['schema', inverse], { name: `상위 ${noun}`, type: 'relation', collection_id: collection.id, collection_pointer: pointer, property: sub, version: 'v2', limit: 1, autoRelate: { enabled: false } } as PropertySchema);
         tx.update('collection', collection.id, ['schema', sub], { property: inverse });
       }
     } else {
       sub = newPropertyId(collection.schema);
       const inverse = newPropertyId({ ...collection.schema, [sub]: true });
-      tx.set('collection', collection.id, ['schema', sub], { name: opts.name?.trim() || `Sub-${noun}`, type: 'relation', collection_id: collection.id, collection_pointer: pointer, property: inverse, version: 'v2', autoRelate: { enabled: false } } as PropertySchema);
-      tx.set('collection', collection.id, ['schema', inverse], { name: `Parent ${noun}`, type: 'relation', collection_id: collection.id, collection_pointer: pointer, property: sub, version: 'v2', limit: 1, autoRelate: { enabled: false } } as PropertySchema);
+      tx.set('collection', collection.id, ['schema', sub], { name: opts.name?.trim() || `하위 ${noun}`, type: 'relation', collection_id: collection.id, collection_pointer: pointer, property: inverse, version: 'v2', autoRelate: { enabled: false } } as PropertySchema);
+      tx.set('collection', collection.id, ['schema', inverse], { name: `상위 ${noun}`, type: 'relation', collection_id: collection.id, collection_pointer: pointer, property: sub, version: 'v2', limit: 1, autoRelate: { enabled: false } } as PropertySchema);
     }
     tx.update('collection', collection.id, ['format'], { subitem_property: sub });
   });

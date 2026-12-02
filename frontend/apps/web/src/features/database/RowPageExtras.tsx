@@ -26,12 +26,12 @@ export function RowComments({ pageId, canComment }: { pageId: string; canComment
   const rootRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const box = rootRef.current?.querySelector<HTMLElement>('.nc-comment-composer [role="textbox"]');
-    if (box && !box.getAttribute('aria-label')) box.setAttribute('aria-label', box.getAttribute('placeholder') ?? 'Add a comment…');
+    if (box && !box.getAttribute('aria-label')) box.setAttribute('aria-label', box.getAttribute('placeholder') ?? '댓글 추가…');
   });
   return (
     <div ref={rootRef} className="layout-content nc-row-comments">
       <div className="nc-row-comments-inner">
-        <div className="nc-row-comments-title">Comments</div>
+        <div className="nc-row-comments-title">댓글</div>
         <div className="lit-page-view-discussion nc-row-comments-body">
           {page && <PostReactionPills row={page} />}
           {open.map((d) => (
@@ -53,7 +53,7 @@ export function EmptyRowHint({ page }: { page: BlockRecord }) {
   return (
     <div className="nc-empty-row-hint">
       <span className="nc-empty-row-continue" onMouseDown={(e) => { e.preventDefault(); appendToPage(page.id); }}>
-        {canCreateTemplate ? <>Press ‘enter’ to continue with an empty page, or{' '}</> : 'Press ‘enter’ to continue with an empty page'}
+        {canCreateTemplate ? <>‘Enter’ 키를 눌러 빈 페이지로 계속하거나{' '}</> : '‘Enter’ 키를 눌러 빈 페이지로 계속하세요'}
       </span>
       {canCreateTemplate && <span
         role="button"
@@ -65,7 +65,7 @@ export function EmptyRowHint({ page }: { page: BlockRecord }) {
           openPeek(id, 'center_peek');
         }}
       >
-        create a template
+        템플릿을 만드세요
       </span>}
       <EmptyRowTemplates page={page} />
     </div>

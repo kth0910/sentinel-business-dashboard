@@ -72,13 +72,13 @@ export function turnOnDependencies(collection: CollectionRecord, opts: { relatio
       blocking = newPropId(schema);
       const inverse = newPropId({ ...schema, [blocking]: true });
       const pointer = { id: collection.id, table: 'collection', spaceId: collection.space_id };
-      tx.set('collection', collection.id, ['schema', blocking], { name: opts.name?.trim() || 'Blocking', type: 'relation', collection_id: collection.id, collection_pointer: pointer, property: inverse, version: 'v2', autoRelate: { enabled: false } } as PropertySchema);
-      tx.set('collection', collection.id, ['schema', inverse], { name: 'Blocked by', type: 'relation', collection_id: collection.id, collection_pointer: pointer, property: blocking, version: 'v2', autoRelate: { enabled: false } } as PropertySchema);
+      tx.set('collection', collection.id, ['schema', blocking], { name: opts.name?.trim() || '차단 중', type: 'relation', collection_id: collection.id, collection_pointer: pointer, property: inverse, version: 'v2', autoRelate: { enabled: false } } as PropertySchema);
+      tx.set('collection', collection.id, ['schema', inverse], { name: '차단 요소', type: 'relation', collection_id: collection.id, collection_pointer: pointer, property: blocking, version: 'v2', autoRelate: { enabled: false } } as PropertySchema);
     }
     let dateProperty = opts.dateProperty ?? firstDateProperty(collection.schema);
     if (!dateProperty) {
       dateProperty = newPropId({ ...schema, [blocking]: true });
-      tx.set('collection', collection.id, ['schema', dateProperty], { name: 'Date', type: 'date' } as PropertySchema);
+      tx.set('collection', collection.id, ['schema', dateProperty], { name: '날짜', type: 'date' } as PropertySchema);
     }
     tx.update('collection', collection.id, ['format'], {
       collection_default_arrows_by: blocking,

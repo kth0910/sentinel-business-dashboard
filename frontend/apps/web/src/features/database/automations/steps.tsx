@@ -59,7 +59,7 @@ export function newStep(type: ActionType, opts: { collectionId?: string; propId?
     case 'edit_pages': return { id, type, collection_id: undefined, filter: null, edits: [] };
     case 'notify': return { id, type, target: { type: 'users', user_ids: [] }, message: [] };
     case 'webhook': return { id, type, url: '', headers: [], properties: 'all' };
-    case 'define_variables': return { id, type, variables: [{ id: newId(), name: 'Variable 1', formula: '' }] };
+    case 'define_variables': return { id, type, variables: [{ id: newId(), name: '변수 1', formula: '' }] };
     case 'confirm': return { id, type, message: '' };
     case 'open': return { id, type, target: null, peek: 'side_peek' };
     case 'insert_blocks': return { id, type, position: 'below' };
@@ -78,19 +78,19 @@ export function openActionMenu(anchor: HTMLElement, props: { surface: Surface; c
       const editable = editablePropsOf(props.collectionId);
       items.push({
         id: type, label: meta.label, icon: meta.icon,
-        submenu: () => ({ width: 240, search: 'Search properties…', sections: [{ items: editable.map(([pid, p]) => ({ id: pid, label: p.name, icon: <PropertyIcon prop={p} size={16} />, onSelect: () => props.onPick(newStep('edit_property', { propId: pid, prop: p })) })) }] }),
+        submenu: () => ({ width: 240, search: '속성 검색…', sections: [{ items: editable.map(([pid, p]) => ({ id: pid, label: p.name, icon: <PropertyIcon prop={p} size={16} />, onSelect: () => props.onPick(newStep('edit_property', { propId: pid, prop: p })) })) }] }),
       });
       continue;
     }
     const webhookCount = props.steps.filter((s) => s.type === 'webhook').length;
     const disabled = type === 'mail' || type === 'slack' || (type === 'webhook' && (props.webhooksAllowed === false || webhookCount >= LIMITS.webhookActions));
     items.push({
-      id: type, label: meta.label, icon: meta.icon, badge: type === 'mail' ? 'New' : undefined, disabled,
-      description: type === 'mail' ? 'Connect a Gmail account to send mail' : type === 'slack' ? 'Connect Slack to use this action' : type === 'webhook' && props.webhooksAllowed === false ? 'This feature is disabled in your workspace' : type === 'webhook' && webhookCount >= LIMITS.webhookActions ? `Up to ${LIMITS.webhookActions} webhook actions` : undefined,
+      id: type, label: meta.label, icon: meta.icon, badge: type === 'mail' ? '신규' : undefined, disabled,
+      description: type === 'mail' ? '메일을 보내려면 Gmail 계정을 연결하세요' : type === 'slack' ? '이 작업을 사용하려면 Slack을 연결하세요' : type === 'webhook' && props.webhooksAllowed === false ? '워크스페이스에서 이 기능이 꺼져 있습니다' : type === 'webhook' && webhookCount >= LIMITS.webhookActions ? `웹후크 작업은 최대 ${LIMITS.webhookActions}개까지 추가할 수 있습니다` : undefined,
       onSelect: () => props.onPick(newStep(type, { collectionId: props.collectionId })),
     });
   }
-  return openKeepMenu(anchor, { width: 266, search: 'Search actions…', emptyText: 'No results', sections: [{ items }] }, { placement: 'bottom-start', offset: 0, parent: overlayIdOf(anchor), backdrop: 'transparent' });
+  return openKeepMenu(anchor, { width: 266, search: '작업 검색…', emptyText: '결과 없음', sections: [{ items }] }, { placement: 'bottom-start', offset: 0, parent: overlayIdOf(anchor), backdrop: 'transparent' });
 }
 
 // ------------------------------------------------------------------ shared pickers
@@ -113,10 +113,10 @@ function useDataSources() {
 export function openDataSourcePicker(anchor: HTMLElement, opts: { current?: string; extra?: MenuItemDef[]; onPick: (collectionId: string) => void }) {
   const spaceId = useSession.getState().spaceId;
   const show = (cols: CollectionRecord[]) => openKeepMenu(anchor, {
-    width: 300, search: 'Search for a data source…', emptyText: 'No results',
+    width: 300, search: '데이터 소스 검색…', emptyText: '결과 없음',
     sections: [
-      ...(opts.extra?.length ? [{ title: 'From this workflow', items: opts.extra }] : []),
-      { title: 'Data sources', items: cols.map((c) => ({ id: c.id, label: collectionName(c), text: collectionName(c), icon: <PageIcon block={records.get<BlockRecord>('block', c.parent_id)} size={18} />, checked: c.id === opts.current, onSelect: () => opts.onPick(c.id) })) },
+      ...(opts.extra?.length ? [{ title: '이 워크플로에서', items: opts.extra }] : []),
+      { title: '데이터 소스', items: cols.map((c) => ({ id: c.id, label: collectionName(c), text: collectionName(c), icon: <PageIcon block={records.get<BlockRecord>('block', c.parent_id)} size={18} />, checked: c.id === opts.current, onSelect: () => opts.onPick(c.id) })) },
     ],
   }, { placement: 'bottom-start', parent: overlayIdOf(anchor), backdrop: 'transparent' });
   api<{ results: { collectionId: string }[]; recordMap: any }>('searchDataSources', { spaceId, limit: 100 }).then((res) => {
@@ -133,9 +133,9 @@ function DataSourcePill({ collectionId, onPick, readOnly, extra, label }: { coll
   useDataSources();
   const col = collectionId ? records.get<CollectionRecord>('collection', collectionId) : undefined;
   return (
-    <Pill title="Choose a dataset" placeholder={!col && !label} disabled={readOnly} onClick={(e) => openDataSourcePicker(e.currentTarget, { current: collectionId, extra, onPick })}>
+    <Pill title="데이터 소스 선택" placeholder={!col && !label} disabled={readOnly} onClick={(e) => openDataSourcePicker(e.currentTarget, { current: collectionId, extra, onPick })}>
       {col ? <PageIcon block={records.get<BlockRecord>('block', col.parent_id)} size={16} /> : null}
-      <span>{label ?? (col ? collectionName(col) : 'Choose a dataset')}</span>
+      <span>{label ?? (col ? collectionName(col) : '데이터 소스 선택')}</span>
     </Pill>
   );
 }
@@ -156,10 +156,10 @@ function EditRows({ c, collectionId, edits, onChange, readOnly, addLabel }: { c:
         const textual = prop && ['title', 'text', 'url', 'email', 'phone_number', 'number'].includes(prop.type) && e.op === 'set';
         return (
           <div key={`${e.property}-${i}`} className="nc-auto-row">
-            <div className="nc-auto-row-label">{prop ? <PropertyIcon prop={prop} size={16} /> : <Icon name="warning" size={16} />}<span>{prop?.name ?? 'Deleted property'}</span></div>
+            <div className="nc-auto-row-label">{prop ? <PropertyIcon prop={prop} size={16} /> : <Icon name="warning" size={16} />}<span>{prop?.name ?? '삭제된 속성'}</span></div>
             <div className="nc-auto-row-value">
               {textual ? (
-                <RefsField c={c} value={e.values} onChange={(v) => set(i, { ...e, values: v })} placeholder={prop.type === 'title' ? 'Untitled' : prop.type === 'number' ? 'Number' : 'Empty'} ariaLabel={`${prop.name} value`} multiline={prop.type === 'text'} />
+                <RefsField c={c} value={e.values} onChange={(v) => set(i, { ...e, values: v })} placeholder={prop.type === 'title' ? '제목 없음' : prop.type === 'number' ? '숫자' : '비어 있음'} ariaLabel={`${prop.name} 값`} multiline={prop.type === 'text'} />
               ) : (
                 <span role="button" className="nc-auto-pill" style={{ height: 'auto', minHeight: 24, flexWrap: 'wrap', whiteSpace: 'normal' }} onClick={(ev) => !readOnly && prop && collectionId && openValuePicker(ev.currentTarget, { c, prop, collectionId, edit: e, onChange: (next) => set(i, next) })}>
                   <span style={{ color: 'var(--lp-text-secondary)' }}>{s.before}</span>
@@ -168,16 +168,16 @@ function EditRows({ c, collectionId, edits, onChange, readOnly, addLabel }: { c:
                 </span>
               )}
             </div>
-            {!readOnly && <span role="button" className="nc-auto-icon-btn nc-auto-row-remove" aria-label="Remove" data-tooltip="Remove" onClick={() => onChange(edits.filter((_, j) => j !== i))}><Icon name="xMarkSmall" size={14} /></span>}
+            {!readOnly && <span role="button" className="nc-auto-icon-btn nc-auto-row-remove" aria-label="제거" data-tooltip="제거" onClick={() => onChange(edits.filter((_, j) => j !== i))}><Icon name="xMarkSmall" size={14} /></span>}
           </div>
         );
       })}
       {!readOnly && collectionId && editable.length > 0 && (
         <span role="button" className="nc-auto-link" onClick={(ev) => openKeepMenu(ev.currentTarget, {
-          width: 240, search: 'Search properties…',
+          width: 240, search: '속성 검색…',
           sections: [{ items: editable.map(([pid, p]) => ({ id: pid, label: p.name, icon: <PropertyIcon prop={p} size={16} />, onSelect: () => onChange([...edits, defaultEditFor(pid, p)]) })) }],
         }, { placement: 'bottom-start', parent: overlayIdOf(ev.currentTarget), backdrop: 'transparent' })}>
-          <Icon name="plusSmall" size={16} />{addLabel ?? (edits.length ? 'Edit another property' : 'Edit a property')}
+          <Icon name="plusSmall" size={16} />{addLabel ?? (edits.length ? '다른 속성 편집' : '속성 편집')}
         </span>
       )}
     </>
@@ -201,7 +201,7 @@ function FilterEditor({ collectionId, filter, onChange }: { collectionId: string
   const [open, setOpen] = useState<number | null>(null);
   return (
     <div style={{ padding: 8, display: 'flex', flexDirection: 'column', gap: 6, width: 360 }} data-menu-keys="ignore">
-      {!leaves.length && <div className="nc-auto-hint" style={{ padding: '2px 4px' }}>No filters. Every page in {collectionName(col)} is edited.</div>}
+      {!leaves.length && <div className="nc-auto-hint" style={{ padding: '2px 4px' }}>필터가 없습니다. {collectionName(col)}의 모든 페이지를 편집합니다.</div>}
       {leaves.map((leaf, i) => {
         const prop = schema[leaf.property];
         const ops = filterOperatorsFor(prop);
@@ -209,22 +209,22 @@ function FilterEditor({ collectionId, filter, onChange }: { collectionId: string
         return (
           <div key={i} style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
             <div className="nc-auto-header-row">
-              <span className="nc-auto-hint" style={{ width: 34 }}>{i === 0 ? 'Where' : <span role="button" className="nc-auto-mode-btn" onClick={() => { const m = mode === 'and' ? 'or' : 'and'; setMode(m); commit(leaves, m); }}>{mode === 'and' ? 'And' : 'Or'}</span>}</span>
-              <Pill onClick={(e) => openKeepMenu(e.currentTarget, { width: 220, search: 'Search properties…', sections: [{ items: props.map(([pid, p]) => ({ id: pid, label: p.name, icon: <PropertyIcon prop={p} size={16} />, onSelect: () => commit(leaves.map((x, j) => (j === i ? { property: pid, filter: { operator: defaultFilterOperator(p) } } : x))) })) }] }, { placement: 'bottom-start', parent: overlayIdOf(e.currentTarget), backdrop: 'transparent' })}>
-                {prop && <PropertyIcon prop={prop} size={14} />}<span>{prop?.name ?? 'Property'}</span>
+              <span className="nc-auto-hint" style={{ width: 34 }}>{i === 0 ? '조건' : <span role="button" className="nc-auto-mode-btn" onClick={() => { const m = mode === 'and' ? 'or' : 'and'; setMode(m); commit(leaves, m); }}>{mode === 'and' ? '그리고' : '또는'}</span>}</span>
+              <Pill onClick={(e) => openKeepMenu(e.currentTarget, { width: 220, search: '속성 검색…', sections: [{ items: props.map(([pid, p]) => ({ id: pid, label: p.name, icon: <PropertyIcon prop={p} size={16} />, onSelect: () => commit(leaves.map((x, j) => (j === i ? { property: pid, filter: { operator: defaultFilterOperator(p) } } : x))) })) }] }, { placement: 'bottom-start', parent: overlayIdOf(e.currentTarget), backdrop: 'transparent' })}>
+                {prop && <PropertyIcon prop={prop} size={14} />}<span>{prop?.name ?? '속성'}</span>
               </Pill>
               <Pill onClick={(e) => openKeepMenu(e.currentTarget, { width: 200, sections: [{ items: ops.map((o) => ({ id: o, label: FILTER_OPERATOR_LABELS[o] ?? o, checked: o === leaf.filter.operator, onSelect: () => commit(leaves.map((x, j) => (j === i ? { ...x, filter: { ...x.filter, operator: o, ...(o === 'is_empty' || o === 'is_not_empty' ? { value: undefined } : {}) } } : x))) })) }] }, { placement: 'bottom-start', parent: overlayIdOf(e.currentTarget), backdrop: 'transparent' })}>
                 <span>{(FILTER_OPERATOR_LABELS[leaf.filter.operator] ?? leaf.filter.operator).toLowerCase()}</span>
               </Pill>
-              <span role="button" className="nc-auto-pill" onClick={() => setOpen(open === i ? null : i)}><span>{label.rest && label.active ? label.rest : 'Value'}</span></span>
-              <span role="button" className="nc-auto-icon-btn" aria-label="Delete filter" data-tooltip="Delete filter" onClick={() => commit(leaves.filter((_, j) => j !== i))}><Icon name="trash" size={14} /></span>
+              <span role="button" className="nc-auto-pill" onClick={() => setOpen(open === i ? null : i)}><span>{label.rest && label.active ? label.rest : '값'}</span></span>
+              <span role="button" className="nc-auto-icon-btn" aria-label="필터 삭제" data-tooltip="필터 삭제" onClick={() => commit(leaves.filter((_, j) => j !== i))}><Icon name="trash" size={14} /></span>
             </div>
             {open === i && prop && <div style={{ border: '1px solid var(--lp-border-secondary)', borderRadius: 8 }}><FilterValueEditor leaf={leaf} prop={prop} onChange={(l) => commit(leaves.map((x, j) => (j === i ? l : x)))} /></div>}
           </div>
         );
       })}
-      <span role="button" className="nc-auto-link" onClick={(e) => openKeepMenu(e.currentTarget, { width: 220, search: 'Search properties…', sections: [{ items: props.map(([pid, p]) => ({ id: pid, label: p.name, icon: <PropertyIcon prop={p} size={16} />, onSelect: () => { commit([...leaves, { property: pid, filter: { operator: defaultFilterOperator(p) } }]); setOpen(leaves.length); } })) }] }, { placement: 'bottom-start', parent: overlayIdOf(e.currentTarget), backdrop: 'transparent' })}>
-        <Icon name="plusSmall" size={16} />Add filter rule
+      <span role="button" className="nc-auto-link" onClick={(e) => openKeepMenu(e.currentTarget, { width: 220, search: '속성 검색…', sections: [{ items: props.map(([pid, p]) => ({ id: pid, label: p.name, icon: <PropertyIcon prop={p} size={16} />, onSelect: () => { commit([...leaves, { property: pid, filter: { operator: defaultFilterOperator(p) } }]); setOpen(leaves.length); } })) }] }, { placement: 'bottom-start', parent: overlayIdOf(e.currentTarget), backdrop: 'transparent' })}>
+        <Icon name="plusSmall" size={16} />필터 규칙 추가
       </span>
     </div>
   );
@@ -262,25 +262,25 @@ function OpenTargetPicker({ c, current, onChange, close }: { c: EditorCtx; curre
   return (
     <PopoverSurface width={300} className="nc-auto-pop" maxHeight="50vh">
       <div className="nc-auto-pop-search" style={{ paddingTop: 8 }} data-menu-keys="ignore">
-        <div className="nc-input focused"><input autoFocus placeholder={urlAllowed ? 'Find or paste a link…' : 'Type to find…'} value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter' && isUrl && urlAllowed) pick({ type: 'url', url: query }); }} /></div>
+        <div className="nc-input focused"><input autoFocus placeholder={urlAllowed ? '검색하거나 링크 붙여넣기…' : '검색어 입력…'} value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter' && isUrl && urlAllowed) pick({ type: 'url', url: query }); }} /></div>
       </div>
       <div className="nc-auto-pop-list">
         {isUrl && (
           <>
-            <div className="nc-auto-pop-section">Link</div>
+            <div className="nc-auto-pop-section">링크</div>
             {urlAllowed
               ? <div role="option" className="nc-auto-opt" onClick={() => pick({ type: 'url', url: query })}><Icon name="link" size={18} /><span className="grow">{query}</span></div>
-              : <div className="nc-auto-hint" style={{ padding: '0 8px 6px' }}>A URL can be linked only as the first workflow action.</div>}
+              : <div className="nc-auto-hint" style={{ padding: '0 8px 6px' }}>URL은 워크플로의 첫 번째 작업에서만 열 수 있습니다.</div>}
           </>
         )}
-        {(match(contextLabel('page', ctxSurface(c))) || out.length > 0) && <div className="nc-auto-pop-section">{c.surface === 'automation' ? 'From this workflow' : 'From this button'}</div>}
+        {(match(contextLabel('page', ctxSurface(c))) || out.length > 0) && <div className="nc-auto-pop-section">{c.surface === 'automation' ? '이 워크플로에서' : '이 버튼에서'}</div>}
         {match(contextLabel('page', ctxSurface(c))) && <div role="option" className="nc-auto-opt" onClick={() => pick({ type: 'context', key: 'page' })}><Icon name="page" size={18} /><span className="grow">{contextLabel('page', ctxSurface(c))}</span></div>}
         {out.filter((r) => match(refLabel(r, c).label)).map((r) => (
           <div key={(r as { step: string }).step} role="option" className="nc-auto-opt" onClick={() => pick({ type: 'step', step: (r as { step: string }).step })}><Icon name="page" size={18} /><span className="grow">{refLabel(r, c).label}</span></div>
         ))}
-        {ids.length > 0 && <div className="nc-auto-pop-section">Pages</div>}
+        {ids.length > 0 && <div className="nc-auto-pop-section">페이지</div>}
         {ids.map((id) => (
-          <div key={id} role="option" className="nc-auto-opt" onClick={() => pick({ type: 'page', page_id: id })}><PageIcon block={records.get<BlockRecord>('block', id)} size={18} /><span className="grow">{pageTitle(records.get<BlockRecord>('block', id)) || 'Untitled'}</span></div>
+          <div key={id} role="option" className="nc-auto-opt" onClick={() => pick({ type: 'page', page_id: id })}><PageIcon block={records.get<BlockRecord>('block', id)} size={18} /><span className="grow">{pageTitle(records.get<BlockRecord>('block', id)) || '제목 없음'}</span></div>
         ))}
       </div>
     </PopoverSurface>
@@ -292,9 +292,9 @@ function openTargetMenu(anchor: HTMLElement, c: EditorCtx, current: Extract<Auto
 }
 
 function openTargetLabel(t: Extract<AutomationAction, { type: 'open' }>['target'], c: EditorCtx): string {
-  if (!t) return 'Choose an entry, form, or URL';
+  if (!t) return '항목, 양식 또는 URL 선택';
   switch (t.type) {
-    case 'page': return pageTitle(records.get<BlockRecord>('block', t.page_id)) || 'Untitled';
+    case 'page': return pageTitle(records.get<BlockRecord>('block', t.page_id)) || '제목 없음';
     case 'url': return t.url;
     case 'step': return refLabel({ type: 'step', step: t.step }, c).label;
     case 'context': return contextLabel('page', ctxSurface(c));
@@ -309,9 +309,9 @@ function sourceDatabase(source: NonNullable<Extract<AutomationAction, { type: 'e
   return undefined;
 }
 
-const PEEK_LABELS: Record<PeekTarget, string> = { side_peek: 'Side peek', center_peek: 'Center peek', full_page: 'Full page', new_tab: 'New tab' };
+const PEEK_LABELS: Record<PeekTarget, string> = { side_peek: '사이드 미리보기', center_peek: '중앙 미리보기', full_page: '전체 페이지', new_tab: '새 탭' };
 const INSERT_LABELS: Record<string, [string, string]> = {
-  below: ['Below button', 'below button'], above: ['Above button', 'above button'], top: ['At the top of the entry', 'at the top of the entry'], bottom: ['At the bottom of the entry', 'at the bottom of the entry'],
+  below: ['버튼 아래', '버튼 아래'], above: ['버튼 위', '버튼 위'], top: ['항목 맨 위', '항목 맨 위'], bottom: ['항목 맨 아래', '항목 맨 아래'],
 };
 
 // ------------------------------------------------------------------ one card
@@ -328,22 +328,23 @@ function StepBody({ step, c, onChange, readOnly, props }: { step: AutomationActi
       return {
         title: (
           <>
-            <b>Add page to</b>
             <DataSourcePill collectionId={step.collection_id} readOnly={readOnly} onPick={(id) => onChange({ ...step, collection_id: id, template_id: null, edits: id === step.collection_id ? step.edits : [{ property: 'title', op: 'set', values: [] }] })} />
+            <span>에</span>
             {target && (
               <>
-                <span>as</span>
-                <Pill title="Select template" disabled={readOnly} placeholder={!tpl} onClick={(e) => openKeepMenu(e.currentTarget, { width: 260, sections: [{ title: 'Select template', items: [
-                  { id: 'empty', label: 'Empty', icon: 'pageEmpty', checked: !step.template_id, onSelect: () => onChange({ ...step, template_id: null }) },
-                  ...templates.map((t) => ({ id: t.id, label: toPlainText(t.properties?.title) || 'Untitled', icon: <PageIcon block={t} size={18} />, checked: t.id === step.template_id, onSelect: () => onChange({ ...step, template_id: t.id }) })),
+                <Pill title="템플릿 선택" disabled={readOnly} placeholder={!tpl} onClick={(e) => openKeepMenu(e.currentTarget, { width: 260, sections: [{ title: '템플릿 선택', items: [
+                  { id: 'empty', label: '빈 페이지', icon: 'pageEmpty', checked: !step.template_id, onSelect: () => onChange({ ...step, template_id: null }) },
+                  ...templates.map((t) => ({ id: t.id, label: toPlainText(t.properties?.title) || '제목 없음', icon: <PageIcon block={t} size={18} />, checked: t.id === step.template_id, onSelect: () => onChange({ ...step, template_id: t.id }) })),
                 ] }] }, { placement: 'bottom-start', parent: overlayIdOf(e.currentTarget), backdrop: 'transparent' })}>
-                  <span>{tpl ? toPlainText(tpl.properties?.title) || 'Untitled' : 'Empty'}</span>
+                  <span>{tpl ? toPlainText(tpl.properties?.title) || '제목 없음' : '빈 페이지'}</span>
                 </Pill>
+                <span>템플릿으로</span>
               </>
             )}
+            <b>페이지 추가</b>
           </>
         ),
-        body: step.collection_id ? <EditRows c={c} collectionId={step.collection_id} edits={step.edits} readOnly={readOnly} addLabel={step.edits.length ? 'Edit another property' : 'Edit a property'} onChange={(edits) => onChange({ ...step, edits })} /> : null,
+        body: step.collection_id ? <EditRows c={c} collectionId={step.collection_id} edits={step.edits} readOnly={readOnly} addLabel={step.edits.length ? '다른 속성 편집' : '속성 편집'} onChange={(edits) => onChange({ ...step, edits })} /> : null,
       };
     }
     case 'edit_pages': {
@@ -353,14 +354,16 @@ function StepBody({ step, c, onChange, readOnly, props }: { step: AutomationActi
       return {
         title: (
           <>
-            <b>Edit</b>
-            {!step.source && (
-              <Pill disabled={readOnly || !step.collection_id} onClick={(e) => step.collection_id && openFilterEditor(e.currentTarget, { collectionId: step.collection_id, filter: step.filter, onChange: (f) => onChange({ ...step, filter: f }) })}>
-                <span>{n ? `pages that match ${n} ${n === 1 ? 'filter' : 'filters'}` : 'all pages'}</span>
-              </Pill>
-            )}
-            <span>in</span>
             <DataSourcePill collectionId={step.source ? undefined : step.collection_id} label={fromStep} readOnly={readOnly} extra={extra} onPick={(id) => onChange({ ...step, source: null, collection_id: id, filter: id === step.collection_id ? step.filter : null, edits: id === step.collection_id ? step.edits : [] })} />
+            {!step.source && (
+              <>
+                <span>의</span>
+                <Pill disabled={readOnly || !step.collection_id} onClick={(e) => step.collection_id && openFilterEditor(e.currentTarget, { collectionId: step.collection_id, filter: step.filter, onChange: (f) => onChange({ ...step, filter: f }) })}>
+                  <span>{n ? `필터 ${n}개와 일치하는 페이지` : '모든 페이지'}</span>
+                </Pill>
+              </>
+            )}
+            <b>편집</b>
           </>
         ),
         body: (step.collection_id || step.source) ? <EditRows c={c} collectionId={step.source ? sourceDatabase(step.source, c.steps) ?? props.collectionId : step.collection_id} edits={step.edits} readOnly={readOnly} onChange={(edits) => onChange({ ...step, edits })} /> : null,
@@ -373,13 +376,14 @@ function StepBody({ step, c, onChange, readOnly, props }: { step: AutomationActi
       return {
         title: (
           <>
-            <b>Send a notice to</b>
-            {blockButton ? <span>specific people</span> : (
+            <b>알림 보내기</b>
+            <span>대상:</span>
+            {blockButton ? <span>특정 사람</span> : (
               <Pill disabled={readOnly} onClick={(e) => openKeepMenu(e.currentTarget, { width: 200, sections: [{ items: [
-                { id: 'users', label: 'People', checked: t.type === 'users', onSelect: () => onChange({ ...step, target: { type: 'users', user_ids: [] } }) },
-                { id: 'prop', label: 'Property', checked: t.type === 'property', disabled: !people.length, onSelect: () => onChange({ ...step, target: { type: 'property', property: people[0]?.[0] ?? '' } }) },
+                { id: 'users', label: '사람', checked: t.type === 'users', onSelect: () => onChange({ ...step, target: { type: 'users', user_ids: [] } }) },
+                { id: 'prop', label: '속성', checked: t.type === 'property', disabled: !people.length, onSelect: () => onChange({ ...step, target: { type: 'property', property: people[0]?.[0] ?? '' } }) },
               ] }] }, { placement: 'bottom-start', parent: overlayIdOf(e.currentTarget), backdrop: 'transparent' })}>
-                <span>{t.type === 'property' ? 'Property' : 'People'}</span>
+                <span>{t.type === 'property' ? '속성' : '사람'}</span>
               </Pill>
             )}
           </>
@@ -390,16 +394,16 @@ function StepBody({ step, c, onChange, readOnly, props }: { step: AutomationActi
               <div className="nc-auto-row">
                 <div className="nc-auto-row-value">
                   {(t.dynamic ?? []).map((k) => <span key={k} className="nc-auto-chip"><Icon name="person" size={12} />{contextLabel(k, ctxSurface(c))}</span>)}
-                  {t.user_ids.map((id) => <span key={id} className="nc-auto-pill static"><UserAvatar userId={id} size={18} /><span>{records.get<any>('lit_user', id)?.name ?? 'Unknown'}</span></span>)}
+                  {t.user_ids.map((id) => <span key={id} className="nc-auto-pill static"><UserAvatar userId={id} size={18} /><span>{records.get<any>('lit_user', id)?.name ?? '알 수 없음'}</span></span>)}
                   {!readOnly && (
                     <span role="button" className="nc-auto-pill placeholder" onClick={(e) => openKeepMenu(e.currentTarget, {
-                      width: 280, search: `Choose up to ${LIMITS.notifyUsers} people…`,
+                      width: 280, search: `최대 ${LIMITS.notifyUsers}명 선택…`,
                       sections: [
-                        { title: 'From this workflow'.replace('automation', c.surface === 'automation' ? 'automation' : 'button'), items: (['actor', ...(c.surface === 'automation' ? ['page_creator'] : [])] as ('actor' | 'page_creator')[]).map((k) => ({ id: k, label: contextLabel(k, ctxSurface(c)), icon: 'person', checked: (t.dynamic ?? []).includes(k), onSelect: () => { const d = t.dynamic ?? []; onChange({ ...step, target: { ...t, dynamic: d.includes(k) ? d.filter((x) => x !== k) : [...d, k] } }); } })) },
-                        { title: 'Send a notice to', items: workspaceMembers().map((u) => ({ id: u.id, label: u.name || u.email, text: `${u.name} ${u.email}`, icon: <UserAvatar userId={u.id} size={20} />, checked: t.user_ids.includes(u.id), onSelect: () => onChange({ ...step, target: { ...t, user_ids: t.user_ids.includes(u.id) ? t.user_ids.filter((x) => x !== u.id) : [...t.user_ids, u.id].slice(0, LIMITS.notifyUsers) } }) })) },
+                        { title: c.surface === 'automation' ? '이 워크플로에서' : '이 버튼에서', items: (['actor', ...(c.surface === 'automation' ? ['page_creator'] : [])] as ('actor' | 'page_creator')[]).map((k) => ({ id: k, label: contextLabel(k, ctxSurface(c)), icon: 'person', checked: (t.dynamic ?? []).includes(k), onSelect: () => { const d = t.dynamic ?? []; onChange({ ...step, target: { ...t, dynamic: d.includes(k) ? d.filter((x) => x !== k) : [...d, k] } }); } })) },
+                        { title: '알림 받을 사람', items: workspaceMembers().map((u) => ({ id: u.id, label: u.name || u.email, text: `${u.name} ${u.email}`, icon: <UserAvatar userId={u.id} size={20} />, checked: t.user_ids.includes(u.id), onSelect: () => onChange({ ...step, target: { ...t, user_ids: t.user_ids.includes(u.id) ? t.user_ids.filter((x) => x !== u.id) : [...t.user_ids, u.id].slice(0, LIMITS.notifyUsers) } }) })) },
                       ],
                     }, { placement: 'bottom-start', parent: overlayIdOf(e.currentTarget), backdrop: 'transparent' })}>
-                      <span>{t.user_ids.length + (t.dynamic?.length ?? 0) ? 'Edit' : `Choose up to ${LIMITS.notifyUsers} people…`}</span>
+                      <span>{t.user_ids.length + (t.dynamic?.length ?? 0) ? '편집' : `최대 ${LIMITS.notifyUsers}명 선택…`}</span>
                     </span>
                   )}
                 </div>
@@ -408,13 +412,13 @@ function StepBody({ step, c, onChange, readOnly, props }: { step: AutomationActi
               <div className="nc-auto-row">
                 <div className="nc-auto-row-value">
                   <Pill disabled={readOnly} placeholder={!t.property} onClick={(e) => openKeepMenu(e.currentTarget, { width: 220, sections: [{ items: people.map(([pid, p]) => ({ id: pid, label: p.name, icon: <PropertyIcon prop={p} size={16} />, checked: pid === t.property, onSelect: () => onChange({ ...step, target: { type: 'property', property: pid } }) })) }] }, { placement: 'bottom-start', parent: overlayIdOf(e.currentTarget), backdrop: 'transparent' })}>
-                    <span>{t.property && people.find(([pid]) => pid === t.property)?.[1].name || 'Select a property'}</span>
+                    <span>{t.property && people.find(([pid]) => pid === t.property)?.[1].name || '속성 선택'}</span>
                   </Pill>
                 </div>
               </div>
             )}
-            <div className="nc-auto-field-label">Message</div>
-            <RefsField c={c} value={step.message} onChange={(message) => onChange({ ...step, message })} placeholder="Write a message, @ to mention" multiline ariaLabel="Message" />
+            <div className="nc-auto-field-label">메시지</div>
+            <RefsField c={c} value={step.message} onChange={(message) => onChange({ ...step, message })} placeholder="메시지 입력, @로 언급" multiline ariaLabel="메시지" />
           </>
         ),
       };
@@ -425,81 +429,81 @@ function StepBody({ step, c, onChange, readOnly, props }: { step: AutomationActi
       const all = step.properties === 'all';
       const selected = all ? sendable.map(([id]) => id) : (step.properties as string[]);
       return {
-        title: <b>Send webhook</b>,
+        title: <b>웹후크 보내기</b>,
         body: (
           <>
             <div className="nc-auto-field-label">URL</div>
             <input className="nc-auto-input" aria-label="URL" placeholder="https://" value={step.url} readOnly={readOnly} onChange={(e) => onChange({ ...step, url: e.target.value })} />
             {c.surface === 'automation' && col && (
               <>
-                <div className="nc-auto-field-label">Content</div>
+                <div className="nc-auto-field-label">내용</div>
                 <span role="button" className="nc-auto-pill" style={{ alignSelf: 'flex-start' }} onClick={(e) => !readOnly && openKeepMenu(e.currentTarget, {
                   width: 280,
                   sections: [
-                    { items: [{ id: 'all', label: 'Choose all existing fields', description: 'New fields are not added automatically', checked: all, onSelect: () => { onChange({ ...step, properties: all ? [] : 'all' }); return false; } }] },
+                    { items: [{ id: 'all', label: '기존 속성 모두 선택', description: '새 속성은 자동으로 추가되지 않습니다', checked: all, onSelect: () => { onChange({ ...step, properties: all ? [] : 'all' }); return false; } }] },
                     { items: sendable.map(([pid, p]) => ({ id: pid, label: p.name, icon: <PropertyIcon prop={p} size={16} />, checked: selected.includes(pid), onSelect: () => { const next = selected.includes(pid) ? selected.filter((x) => x !== pid) : [...selected, pid]; onChange({ ...step, properties: next }); return false; } })) },
                   ],
                 }, { placement: 'bottom-start', parent: overlayIdOf(e.currentTarget), backdrop: 'transparent' })}>
-                  <span>{all ? 'All properties' : selected.length ? `${selected.length} ${selected.length === 1 ? 'property' : 'properties'}` : 'No properties'}</span>
+                  <span>{all ? '모든 속성' : selected.length ? `속성 ${selected.length}개` : '속성 없음'}</span>
                   <Icon name="arrowChevronSingleDownSmall" size={14} />
                 </span>
               </>
             )}
             {step.headers.map((h, i) => (
               <div key={i} className="nc-auto-header-row">
-                <input className="nc-auto-input" aria-label="Key" placeholder="Key" value={h.key} readOnly={readOnly} onChange={(e) => onChange({ ...step, headers: step.headers.map((x, j) => (j === i ? { ...x, key: e.target.value } : x)) })} />
+                <input className="nc-auto-input" aria-label="키" placeholder="키" value={h.key} readOnly={readOnly} onChange={(e) => onChange({ ...step, headers: step.headers.map((x, j) => (j === i ? { ...x, key: e.target.value } : x)) })} />
                 <HeaderValueInput value={h.value} readOnly={readOnly} onChange={(value) => onChange({ ...step, headers: step.headers.map((x, j) => (j === i ? { ...x, value } : x)) })} />
-                {!readOnly && <span role="button" className="nc-auto-icon-btn" aria-label="Delete custom header" onClick={() => onChange({ ...step, headers: step.headers.filter((_, j) => j !== i) })}><Icon name="xMarkSmall" size={14} /></span>}
+                {!readOnly && <span role="button" className="nc-auto-icon-btn" aria-label="사용자 지정 헤더 삭제" onClick={() => onChange({ ...step, headers: step.headers.filter((_, j) => j !== i) })}><Icon name="xMarkSmall" size={14} /></span>}
               </div>
             ))}
-            {!readOnly && step.headers.length < LIMITS.customHeaders && <span role="button" className="nc-auto-link" onClick={() => onChange({ ...step, headers: [...step.headers, { id: newId(), key: '', value: '' }] })}><Icon name="plusSmall" size={16} />Create custom header</span>}
+            {!readOnly && step.headers.length < LIMITS.customHeaders && <span role="button" className="nc-auto-link" onClick={() => onChange({ ...step, headers: [...step.headers, { id: newId(), key: '', value: '' }] })}><Icon name="plusSmall" size={16} />사용자 지정 헤더 추가</span>}
           </>
         ),
       };
     }
     case 'define_variables':
       return {
-        title: <b>Define variables</b>,
+        title: <b>변수 정의</b>,
         body: (
           <>
             {step.variables.map((v, i) => (
               <div key={v.id} className="nc-auto-row">
                 <div className="nc-auto-row-label" style={{ width: 130 }}>
-                  <input className="nc-auto-input" aria-label="Variable name" value={v.name} readOnly={readOnly} onChange={(e) => onChange({ ...step, variables: step.variables.map((x, j) => (j === i ? { ...x, name: e.target.value } : x)) })} />
+                  <input className="nc-auto-input" aria-label="변수 이름" value={v.name} readOnly={readOnly} onChange={(e) => onChange({ ...step, variables: step.variables.map((x, j) => (j === i ? { ...x, name: e.target.value } : x)) })} />
                 </div>
                 <div className="nc-auto-row-value">
                   <span style={{ color: 'var(--lp-text-tertiary)' }}>=</span>
                   <span role="button" className={`nc-auto-pill ${v.formula ? '' : 'placeholder'}`} onClick={(e) => !readOnly && openAutomationFormula(e.currentTarget, { c, initial: v.formula, onSave: (src) => onChange({ ...step, variables: step.variables.map((x, j) => (j === i ? { ...x, formula: src } : x)) }) })}>
-                    <span style={{ fontWeight: 600, color: 'var(--lp-icon-secondary)' }}>∑</span><span>{v.formula ? 'Edit formula' : 'Add a formula'}</span>
+                    <span style={{ fontWeight: 600, color: 'var(--lp-icon-secondary)' }}>∑</span><span>{v.formula ? '수식 편집' : '수식 추가'}</span>
                   </span>
                 </div>
                 {!readOnly && (
-                  <span role="button" className="nc-auto-icon-btn nc-auto-row-remove" aria-label="More" onClick={(e) => openKeepMenu(e.currentTarget, { width: 200, sections: [{ items: [
-                    { id: 'dup', label: 'Duplicate', icon: 'duplicate', onSelect: () => onChange({ ...step, variables: [...step.variables.slice(0, i + 1), { ...v, id: newId(), name: `${v.name} (1)` }, ...step.variables.slice(i + 1)] }) },
-                    { id: 'del', label: 'Delete', icon: 'trash', disabled: step.variables.length <= 1, onSelect: () => onChange({ ...step, variables: step.variables.filter((_, j) => j !== i) }) },
+                  <span role="button" className="nc-auto-icon-btn nc-auto-row-remove" aria-label="더 보기" onClick={(e) => openKeepMenu(e.currentTarget, { width: 200, sections: [{ items: [
+                    { id: 'dup', label: '복제', icon: 'duplicate', onSelect: () => onChange({ ...step, variables: [...step.variables.slice(0, i + 1), { ...v, id: newId(), name: `${v.name} (1)` }, ...step.variables.slice(i + 1)] }) },
+                    { id: 'del', label: '삭제', icon: 'trash', disabled: step.variables.length <= 1, onSelect: () => onChange({ ...step, variables: step.variables.filter((_, j) => j !== i) }) },
                   ] }] }, { placement: 'bottom-end', parent: overlayIdOf(e.currentTarget), backdrop: 'transparent' })}><Icon name="ellipsisSmall" size={14} /></span>
                 )}
               </div>
             ))}
-            {!readOnly && step.variables.length < LIMITS.variables && <span role="button" className="nc-auto-link" onClick={() => onChange({ ...step, variables: [...step.variables, { id: newId(), name: `Variable ${step.variables.length + 1}`, formula: '' }] })}><Icon name="plusSmall" size={16} />Define one more variable…</span>}
+            {!readOnly && step.variables.length < LIMITS.variables && <span role="button" className="nc-auto-link" onClick={() => onChange({ ...step, variables: [...step.variables, { id: newId(), name: `변수 ${step.variables.length + 1}`, formula: '' }] })}><Icon name="plusSmall" size={16} />변수 하나 더 정의…</span>}
           </>
         ),
       };
     case 'confirm':
       return {
-        title: <b>Show confirmation</b>,
+        title: <b>확인 창 표시</b>,
         body: (
           <>
-            <div className="nc-auto-field-label">Confirmation message</div>
-            <input className="nc-auto-input" aria-label="Confirmation message" placeholder="Continue with this action?" value={step.message} readOnly={readOnly} onChange={(e) => onChange({ ...step, message: e.target.value })} />
+            <div className="nc-auto-field-label">확인 메시지</div>
+            <input className="nc-auto-input" aria-label="확인 메시지" placeholder="이 작업을 계속할까요?" value={step.message} readOnly={readOnly} onChange={(e) => onChange({ ...step, message: e.target.value })} />
             <div className="nc-auto-header-row">
               <div style={{ flex: 1 }}>
-                <div className="nc-auto-field-label">Text for the continue button</div>
-                <input className="nc-auto-input" aria-label="Text for the continue button" placeholder="Continue" value={step.continue_label ?? ''} readOnly={readOnly} onChange={(e) => onChange({ ...step, continue_label: e.target.value })} />
+                <div className="nc-auto-field-label">계속 버튼 텍스트</div>
+                <input className="nc-auto-input" aria-label="계속 버튼 텍스트" placeholder="계속" value={step.continue_label ?? ''} readOnly={readOnly} onChange={(e) => onChange({ ...step, continue_label: e.target.value })} />
               </div>
               <div style={{ flex: 1 }}>
-                <div className="nc-auto-field-label">Text for the cancel button</div>
-                <input className="nc-auto-input" aria-label="Text for the cancel button" placeholder="Cancel" value={step.cancel_label ?? ''} readOnly={readOnly} onChange={(e) => onChange({ ...step, cancel_label: e.target.value })} />
+                <div className="nc-auto-field-label">취소 버튼 텍스트</div>
+                <input className="nc-auto-input" aria-label="취소 버튼 텍스트" placeholder="취소" value={step.cancel_label ?? ''} readOnly={readOnly} onChange={(e) => onChange({ ...step, cancel_label: e.target.value })} />
               </div>
             </div>
           </>
@@ -509,15 +513,16 @@ function StepBody({ step, c, onChange, readOnly, props }: { step: AutomationActi
       return {
         title: (
           <>
-            <b>Open</b>
-            <Pill disabled={readOnly} placeholder={!step.target} title="Choose an entry, form, or URL" onClick={(e) => openTargetMenu(e.currentTarget, c, step, onChange)}>
+            <Pill disabled={readOnly} placeholder={!step.target} title="항목, 양식 또는 URL 선택" onClick={(e) => openTargetMenu(e.currentTarget, c, step, onChange)}>
               {step.target?.type === 'page' ? <PageIcon block={records.get<BlockRecord>('block', step.target.page_id)} size={16} /> : null}
               <span>{openTargetLabel(step.target, c)}</span>
             </Pill>
-            <span>in</span>
+            <span>을(를)</span>
             <Pill disabled={readOnly} onClick={(e) => openKeepMenu(e.currentTarget, { width: 180, sections: [{ items: (Object.keys(PEEK_LABELS) as PeekTarget[]).map((p) => ({ id: p, label: PEEK_LABELS[p], checked: (step.peek ?? 'side_peek') === p, onSelect: () => onChange({ ...step, peek: p }) })) }] }, { placement: 'bottom-start', parent: overlayIdOf(e.currentTarget), backdrop: 'transparent' })}>
               <span>{PEEK_LABELS[step.peek ?? 'side_peek']}</span>
             </Pill>
+            <span>에서</span>
+            <b>열기</b>
           </>
         ),
         body: null,
@@ -526,26 +531,27 @@ function StepBody({ step, c, onChange, readOnly, props }: { step: AutomationActi
       return {
         title: (
           <>
-            <b>Insert blocks</b>
             <Pill disabled={readOnly} onClick={(e) => openKeepMenu(e.currentTarget, { width: 200, sections: [{ items: Object.entries(INSERT_LABELS).map(([k, [label]]) => ({ id: k, label, checked: step.position === k, onSelect: () => onChange({ ...step, position: k as 'below' }) })) }] }, { placement: 'bottom-start', parent: overlayIdOf(e.currentTarget), backdrop: 'transparent' })}>
-              <span>{INSERT_LABELS[step.position]?.[1] ?? 'below button'}</span>
+              <span>{INSERT_LABELS[step.position]?.[1] ?? '버튼 아래'}</span>
             </Pill>
+            <span>에</span>
+            <b>블록 삽입</b>
           </>
         ),
         body: props.renderInsertBlocks?.(step) ?? null,
       };
     case 'agent':
       return {
-        title: <><b>Send message to:</b><span className="nc-auto-pill static"><Icon name="aiFace" size={14} /><span>CoolNotion! AI</span></span></>,
+        title: <><b>메시지 보내기:</b><span className="nc-auto-pill static"><Icon name="aiFace" size={14} /><span>CoolNotion! AI</span></span></>,
         body: (
           <>
-            <div className="nc-auto-field-label">Message</div>
-            <input className="nc-auto-input" aria-label="Message" placeholder="Message" value={step.message} readOnly={readOnly} onChange={(e) => onChange({ ...step, message: e.target.value })} />
+            <div className="nc-auto-field-label">메시지</div>
+            <input className="nc-auto-input" aria-label="메시지" placeholder="메시지" value={step.message} readOnly={readOnly} onChange={(e) => onChange({ ...step, message: e.target.value })} />
           </>
         ),
       };
     default:
-      return { title: <b>{meta.title}</b>, body: <div className="nc-auto-hint">{step.type === 'mail' ? 'Connect a Gmail account in Settings › Connections to send mail.' : 'Connect Slack in Settings › Connections to send Slack notifications.'}</div> };
+      return { title: <b>{meta.title}</b>, body: <div className="nc-auto-hint">{step.type === 'mail' ? '메일을 보내려면 설정 › 연결에서 Gmail 계정을 연결하세요.' : 'Slack 알림을 보내려면 설정 › 연결에서 Slack을 연결하세요.'}</div> };
   }
 }
 
@@ -567,18 +573,18 @@ function StepCard({ step, index, props, issues, onDragStart, onDropAt, dragging,
       width: 220,
       sections: [
         { items: [
-          { id: 'dup', label: 'Duplicate', icon: 'duplicate', onSelect: () => props.onChange([...steps.slice(0, index + 1), { ...structuredClone(step), id: newId() }, ...steps.slice(index + 1)]) },
-          { id: 'up', label: 'Move up', icon: 'arrowUp', disabled: index === 0, onSelect: () => { const n = steps.slice(); [n[index - 1], n[index]] = [n[index], n[index - 1]]; props.onChange(n); } },
-          { id: 'down', label: 'Move down', icon: 'arrowDown', disabled: index === steps.length - 1, onSelect: () => { const n = steps.slice(); [n[index + 1], n[index]] = [n[index], n[index + 1]]; props.onChange(n); } },
+          { id: 'dup', label: '복제', icon: 'duplicate', onSelect: () => props.onChange([...steps.slice(0, index + 1), { ...structuredClone(step), id: newId() }, ...steps.slice(index + 1)]) },
+          { id: 'up', label: '위로 이동', icon: 'arrowUp', disabled: index === 0, onSelect: () => { const n = steps.slice(); [n[index - 1], n[index]] = [n[index], n[index - 1]]; props.onChange(n); } },
+          { id: 'down', label: '아래로 이동', icon: 'arrowDown', disabled: index === steps.length - 1, onSelect: () => { const n = steps.slice(); [n[index + 1], n[index]] = [n[index], n[index + 1]]; props.onChange(n); } },
         ] },
         { items: [
-          { id: 'above', label: 'Create action above', icon: 'plus', onSelect: () => { setTimeout(() => insertAt(index, anchor), 0); } },
-          { id: 'below', label: 'Create action below', icon: 'plus', onSelect: () => { setTimeout(() => insertAt(index + 1, anchor), 0); } },
+          { id: 'above', label: '위에 작업 추가', icon: 'plus', onSelect: () => { setTimeout(() => insertAt(index, anchor), 0); } },
+          { id: 'below', label: '아래에 작업 추가', icon: 'plus', onSelect: () => { setTimeout(() => insertAt(index + 1, anchor), 0); } },
         ] },
         { items: [
-          ...(HELP_URL && step.type === 'webhook' ? [{ id: 'learn', label: 'Explore webhooks', icon: 'questionMarkCircle', onSelect: () => window.open(HELP_URL!, '_blank', 'noopener') }] : []),
-          ...(HELP_URL && step.type === 'define_variables' ? [{ id: 'learn', label: 'Explore variables', icon: 'questionMarkCircle', onSelect: () => window.open(HELP_URL!, '_blank', 'noopener') }] : []),
-          { id: 'del', label: 'Delete', icon: 'trash', onSelect: () => props.onChange(steps.filter((s) => s.id !== step.id)) },
+          ...(HELP_URL && step.type === 'webhook' ? [{ id: 'learn', label: '웹후크 알아보기', icon: 'questionMarkCircle', onSelect: () => window.open(HELP_URL!, '_blank', 'noopener') }] : []),
+          ...(HELP_URL && step.type === 'define_variables' ? [{ id: 'learn', label: '변수 알아보기', icon: 'questionMarkCircle', onSelect: () => window.open(HELP_URL!, '_blank', 'noopener') }] : []),
+          { id: 'del', label: '삭제', icon: 'trash', onSelect: () => props.onChange(steps.filter((s) => s.id !== step.id)) },
         ] },
       ],
     }, { placement: 'bottom-end', parent: overlayIdOf(anchor), backdrop: 'transparent', onClose: () => setMenuOpen(false) });
@@ -591,7 +597,7 @@ function StepCard({ step, index, props, issues, onDragStart, onDropAt, dragging,
       onDrop={(e) => { e.preventDefault(); const r = (e.currentTarget as HTMLElement).getBoundingClientRect(); onDropAt(e.clientY < r.top + r.height / 2); }}
     >
       {!props.readOnly && (
-        <span className="nc-auto-drag" draggable aria-label={`Drag step ${index + 1} to reposition it`} data-tooltip={`Drag step ${index + 1} to reposition it`} onDragStart={(e) => { e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', step.id); onDragStart(); }}>
+        <span className="nc-auto-drag" draggable aria-label={`드래그해서 ${index + 1}단계 위치 옮기기`} data-tooltip={`드래그해서 ${index + 1}단계 위치 옮기기`} onDragStart={(e) => { e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', step.id); onDragStart(); }}>
           <Icon name="dragHandle" size={14} />
         </span>
       )}
@@ -600,7 +606,7 @@ function StepCard({ step, index, props, issues, onDragStart, onDropAt, dragging,
         <div className="nc-auto-card-title">{title}</div>
         {!props.readOnly && (
           <div className={`nc-auto-card-actions ${menuOpen ? 'open' : ''}`}>
-            <span role="button" className="nc-auto-icon-btn" aria-label="More" data-tooltip="More" onClick={(e) => more(e.currentTarget)}><Icon name="ellipsisSmall" size={16} /></span>
+            <span role="button" className="nc-auto-icon-btn" aria-label="더 보기" data-tooltip="더 보기" onClick={(e) => more(e.currentTarget)}><Icon name="ellipsisSmall" size={16} /></span>
           </div>
         )}
       </div>
@@ -641,13 +647,13 @@ export function StepList(props: StepListProps) {
           {steps.length > 0 && <div className="nc-auto-connector short" style={{ alignSelf: 'center' }} />}
           <div
             role="button"
-            aria-label="Add action"
+            aria-label="작업 추가"
             aria-haspopup="dialog"
             className="nc-auto-add"
             onClick={(e) => openActionMenu(e.currentTarget, { ...props, steps, onPick: (s) => props.onChange([...steps, s]) })}
           >
             <span className="nc-auto-add-icon"><Icon name="plusSmall" size={16} /></span>
-            <span className="nc-auto-add-label">{steps.length ? 'Create another step' : 'New action'}</span>
+            <span className="nc-auto-add-label">{steps.length ? '다른 단계 추가' : '새 작업'}</span>
           </div>
         </>
       )}
@@ -666,11 +672,11 @@ function HeaderValueInput({ value, readOnly, onChange }: { value: string; readOn
   return (
     <input
       className="nc-auto-input"
-      aria-label="Value"
-      placeholder="Value"
+      aria-label="값"
+      placeholder="값"
       value={shown}
       readOnly={readOnly}
-      title={masked ? 'The saved value is hidden. Type to replace it.' : undefined}
+      title={masked ? '저장된 값은 숨겨져 있습니다. 입력하면 새 값으로 바뀝니다.' : undefined}
       onFocus={(e) => { setDraft(value); if (value === WEBHOOK_SECRET_MASK) e.currentTarget.select(); }}
       onBlur={() => setDraft(null)}
       onChange={(e) => {
