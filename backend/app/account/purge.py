@@ -9,12 +9,14 @@
 from sqlalchemy import delete, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.automations.model import automation_runs
 from app.databases.rowdefaults import auto_increment_counters
 from app.files.purge import delete_space_refs, delete_unreferenced_files, delete_user_refs
 from app.history.store import page_activity, page_snapshots, page_views, snapshot_bookmarks
 from app.members.team_invite import team_invite_links
 from app.notifications.requests import access_requests
 from app.records.store import TABLES, block_links, changes, records, search_index
+from app.templates.gallery import template_adds
 
 
 def _ids(table: str, space_id: str):
@@ -41,6 +43,9 @@ async def purge_space(db: AsyncSession, space_id: str) -> list[str]:
         delete(auto_increment_counters).where(auto_increment_counters.c.collection_id.in_(_ids("collection", space_id)))
     )
     await db.execute(delete(access_requests).where(access_requests.c.space_id == space_id))
+    # 자동화 실행 기록·템플릿 추가 기록(템플릿·자동화 계획). 템플릿 평가는 공간에 딸리지 않아 남긴다
+    await db.execute(delete(automation_runs).where(automation_runs.c.automation_id.in_(_ids("automation", space_id))))
+    await db.execute(delete(template_adds).where(template_adds.c.space_id == space_id))
     await db.execute(delete(changes).where(changes.c.space_id == space_id))
     for table in TABLES:
         cond = records.c.space_id == space_id

@@ -12,6 +12,7 @@ from typing import Any
 from sqlalchemy import and_, delete, select, text, tuple_
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.automations.model import automation_runs
 from app.databases.common import require_user
 from app.files.refs import file_refs
 from app.history.access import role_of
@@ -35,7 +36,7 @@ MAX_DEPTH = 40
 # 영구 삭제가 따라가는 레코드 종류와 그 부모 종류
 _CHILD_TABLES = {
     "block": ("block", "collection_view", "collection", "discussion"),
-    "collection": ("block",),
+    "collection": ("block", "automation"),
     "discussion": ("comment",),
 }
 
@@ -198,6 +199,9 @@ async def purge(db: AsyncSession, items: list[tuple[str, str]], page_ids: list[s
         await db.execute(delete(records).where(tuple_(records.c.tbl, records.c.id).in_(part)))
         await db.execute(delete(file_refs).where(tuple_(file_refs.c.tbl, file_refs.c.record_id).in_(part)))
     await delete_index(db, [rid for table, rid in items if table == "block"])
+    autos = [rid for table, rid in items if table == "automation"]
+    for i in range(0, len(autos), CHUNK):
+        await db.execute(delete(automation_runs).where(automation_runs.c.automation_id.in_(autos[i : i + CHUNK])))
     for i in range(0, len(page_ids), CHUNK):
         ids = page_ids[i : i + CHUNK]
         snap_ids = select(page_snapshots.c.id).where(page_snapshots.c.page_id.in_(ids))

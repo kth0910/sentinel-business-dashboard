@@ -187,3 +187,22 @@ async def test_delete_follows_real_children_only(client, db, hws, clock):
     assert await get_record(db, "block", a) is None
     assert await get_record(db, "block", b) is not None
     assert await get_record(db, "block", tb) is not None
+
+
+async def test_delete_removes_automations(client, db, hws, clock):
+    """데이터베이스를 품은 페이지를 영구 삭제하면 그 데이터베이스의 자동화 레코드와 실행 기록도 지운다."""
+    from app.automations.model import automation_runs
+    from tests.test_automations import SCHEMA, edit_rule
+
+    sp, p = hws["space"], hws["P"]
+    a = await add_page(client, sp, p, "자동화 문서")
+    d = await create_database(client, sp, a, schema=SCHEMA, rows=[{"title": "행"}])
+    res = await call(client, "saveAutomation", {"collectionId": d["collection"], "automation": edit_rule("note", "끝")})
+    assert res.status_code == 200, res.text
+    aid = res.json()["automationId"]
+    await db.execute(insert(automation_runs).values(id=new_id(), automation_id=aid, time=1, status="success"))
+    await db.commit()
+    await _trash(db, a)
+    await _delete(client, a)
+    assert await get_record(db, "automation", aid) is None
+    assert await _count(db, automation_runs, automation_runs.c.automation_id, [aid]) == 0
