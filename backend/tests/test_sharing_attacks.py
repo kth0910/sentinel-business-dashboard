@@ -2,6 +2,7 @@
 검토 결과와 보류한 것: docs/superpowers/plans/2026-12-02-sharing-review.md"""
 from app.records.permissions import Lookup, effective_role
 from app.records.store import get_record, new_id
+from app.sharing.policy import PUBLIC_MOVE_REFUSALS
 from tests.db_fixtures import add_permissions, create_database, set_fields, text
 from tests.members_fixtures import as_user, call
 from tests.share_fixtures import mws, perm, perms_of, sws  # noqa: F401
@@ -559,4 +560,6 @@ async def test_editor_can_copy_but_not_take_page_to_private(client, db, sws):
     m = await _own_private(client, sp, u2)
     res = await apply(client, tx(_move(sp, c, m)))
     assert res.status_code == 403, res.text
+    # 화면에는 정해진 "권한 없음" 대신 옮길 수 없는 이유가 간다(내부 기록 키는 붙지 않는다)
+    assert res.json()["message"] in PUBLIC_MOVE_REFUSALS, res.text
     assert (await get_record(db, "block", c))["parent_id"] == p and await _role(db, c, u1) == "editor"

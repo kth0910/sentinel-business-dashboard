@@ -85,6 +85,9 @@ class TransactionManager {
   private redoStack: HistoryEntry[] = [];
   private saveListeners = new Set<SaveListener>();
   private lastError: string | null = null;
+  /** ids of the batch being sent now, and who waits for each transaction's answer (settled) */
+  private sending = new Set<string>();
+  private waiters = new Map<string, ((ok: boolean) => void)[]>();
   onError: ((message: string) => void) | null = null;
   onSelectionRestore: ((sel: SelectionSnapshot | undefined) => void) | null = null;
 
@@ -194,6 +197,7 @@ class TransactionManager {
     this.inflight = true;
     const batch = this.outbox.splice(0, 50);
     const ids = new Set(batch.map((t) => t.id));
+    this.sending = ids;
     try {
       const res = await api<{ recordMap?: any }>('applyChanges', { requestId: crypto.randomUUID(), transactions: batch.map(wireTransaction) });
       records.batch(() => {
@@ -201,14 +205,19 @@ class TransactionManager {
         records.ackTransactions(ids);
       });
       this.lastError = null;
+      this.sending = new Set();
+      this.settle(ids, true);
     } catch (e) {
       if (e instanceof ApiError && e.status >= 400 && e.status < 500 && e.status !== 408 && e.status !== 429) {
         records.rejectTransactions(ids);
+        this.sending = new Set();
+        this.settle(ids, false);
         this.lastError = e.message;
         this.onError?.(e.message || (e.status === 403 ? '이 페이지를 편집할 권한이 없습니다.' : '변경 내용을 저장하지 못했습니다.'));
       } else {
         // network/server failure: retry later, keeping order
         this.outbox.unshift(...batch);
+        this.sending = new Set();
         this.lastError = 'offline';
         this.inflight = false;
         setTimeout(() => void this.flush(), 2000);
@@ -219,6 +228,20 @@ class TransactionManager {
     this.inflight = false;
     this.emit();
     if (this.outbox.length) void this.flush();
+  }
+
+  /** Resolves true once the server accepts transaction `id` (or it is no longer waiting), false if the server
+   *  rejects it and the change is rolled back: say "moved" only after this, not right after the optimistic change. */
+  settled(id: string): Promise<boolean> {
+    if (!this.sending.has(id) && !this.outbox.some((t) => t.id === id)) return Promise.resolve(true);
+    return new Promise((resolve) => this.waiters.set(id, [...(this.waiters.get(id) ?? []), resolve]));
+  }
+
+  private settle(ids: Set<string>, ok: boolean) {
+    for (const id of ids) {
+      for (const resolve of this.waiters.get(id) ?? []) resolve(ok);
+      this.waiters.delete(id);
+    }
   }
 
   pendingCount() {
