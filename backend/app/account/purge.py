@@ -40,3 +40,19 @@ async def purge_space(db: AsyncSession, space_id: str) -> list[str]:
             cond = or_(cond, records.c.id == space_id)
         await db.execute(delete(records).where(records.c.tbl == table, cond))
     return await delete_unreferenced_files(db, space_id, referenced)
+
+
+# 한 사람만 보는 기록 레코드(본문의 user_id가 그 사람)
+OWN_RECORD_TABLES = ("notification", "page_visit", "follow")
+
+
+async def purge_user_records(db: AsyncSession, user_id: str) -> None:
+    """지운 계정의 개인 기록을 지운다: 알림·방문 기록·팔로우, user_root·user_settings, 본인 space_view,
+    처리 전 접근 요청. `lit_user`는 옛 페이지·댓글의 작성자 표시에 쓰이므로 남긴다(익명화는 부르는 쪽)."""
+    for table in OWN_RECORD_TABLES:
+        await db.execute(delete(records).where(records.c.tbl == table, records.c.data["user_id"].astext == user_id))
+    await db.execute(delete(records).where(records.c.tbl.in_(("user_root", "user_settings")), records.c.id == user_id))
+    await db.execute(delete(records).where(records.c.tbl == "space_view", records.c.parent_id == user_id))
+    await db.execute(
+        delete(access_requests).where(access_requests.c.requester_id == user_id, access_requests.c.status == "pending")
+    )
