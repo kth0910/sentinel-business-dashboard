@@ -51,7 +51,22 @@ def parse_table(text: str, kind: str = "csv") -> list[list[str]]:
         raise TableTooLarge from None
 
 
+_FORMULA_START = ("=", "+", "-", "@", "\t", "\r")
+
+
+def _defuse_formula(v: str) -> str:
+    """엑셀·구글 시트가 수식으로 실행하는 셀(CSV 수식 주입)은 앞에 '를 붙인다. 음수 같은 숫자는 그대로."""
+    if not v.startswith(_FORMULA_START):
+        return v
+    try:
+        float(v)
+        return v
+    except ValueError:
+        return "'" + v
+
+
 def csv_escape(v: str) -> str:
+    v = _defuse_formula(v)
     return f'"{v.replace(chr(34), chr(34) * 2)}"' if any(c in v for c in '",\n\r') else v
 
 

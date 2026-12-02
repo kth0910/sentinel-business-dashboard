@@ -78,6 +78,13 @@ def test_to_csv_roundtrip():
     assert parse_table(text) == rows
 
 
+def test_to_csv_blocks_formula_cells():
+    # 엑셀이 수식으로 실행하지 않게 앞에 '를 붙인다. 음수 같은 숫자는 그대로 둔다
+    rows = [["=HYPERLINK(\"http://x\")", "+1+2", "@SUM(A1)", "-cmd", "\t=1", "-5", "-3.5", "1-2", "a=b"]]
+    out = parse_table(to_csv(rows))[0]
+    assert out == ["'=HYPERLINK(\"http://x\")", "'+1+2", "'@SUM(A1)", "'-cmd", "'\t=1", "-5", "-3.5", "1-2", "a=b"]
+
+
 # ---------- ZIP ----------
 
 def test_read_zip_cleans_names():
