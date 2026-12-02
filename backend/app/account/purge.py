@@ -11,6 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.databases.rowdefaults import auto_increment_counters
 from app.files.purge import delete_space_refs, delete_unreferenced_files, delete_user_refs
+from app.history.store import page_activity, page_snapshots, page_views, snapshot_bookmarks
 from app.members.team_invite import team_invite_links
 from app.notifications.requests import access_requests
 from app.records.store import TABLES, block_links, changes, records, search_index
@@ -28,6 +29,13 @@ async def purge_space(db: AsyncSession, space_id: str) -> list[str]:
     await db.execute(delete(search_index).where(search_index.c.block_id.in_(blocks)))
     await db.execute(delete(block_links).where(block_links.c.block_id.in_(blocks)))
     await db.execute(delete(block_links).where(block_links.c.target_id.in_(blocks)))
+    # 페이지 기록(기록·휴지통 계획): space_id가 빈 줄도 있어 페이지 ID로도 지운다
+    snaps = select(page_snapshots.c.id).where(
+        or_(page_snapshots.c.space_id == space_id, page_snapshots.c.page_id.in_(blocks))
+    )
+    await db.execute(delete(snapshot_bookmarks).where(snapshot_bookmarks.c.snapshot_id.in_(snaps)))
+    for table in (page_snapshots, page_activity, page_views):
+        await db.execute(delete(table).where(or_(table.c.space_id == space_id, table.c.page_id.in_(blocks))))
     await db.execute(delete(team_invite_links).where(team_invite_links.c.team_id.in_(_ids("team", space_id))))
     await db.execute(
         delete(auto_increment_counters).where(auto_increment_counters.c.collection_id.in_(_ids("collection", space_id)))
@@ -58,4 +66,7 @@ async def purge_user_records(db: AsyncSession, user_id: str) -> list[str]:
     await db.execute(
         delete(access_requests).where(access_requests.c.requester_id == user_id, access_requests.c.status == "pending")
     )
+    # 한 사람만 보는 기록: 버전 이름 붙이기·조회 기록. 편집 활동(page_activity)은 페이지 기록이라 남긴다
+    await db.execute(delete(snapshot_bookmarks).where(snapshot_bookmarks.c.user_id == user_id))
+    await db.execute(delete(page_views).where(page_views.c.user_id == user_id))
     return await delete_unreferenced_files(db, referenced)

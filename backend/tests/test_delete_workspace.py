@@ -8,6 +8,7 @@ from app.databases.rowdefaults import auto_increment_counters
 from app.files.refs import file_refs
 from app.files.rules import path_of
 from app.files.store import files
+from app.history.store import page_activity
 from app.members.team_invite import team_invite_links
 from app.notifications.notify import push_notification
 from app.notifications.requests import access_requests, create_request
@@ -128,6 +129,7 @@ async def test_delete_workspace_purges_only_that_space(client, db, mws, upload_d
             "search": await _count(db, search_index, search_index.c.space_id == space_id),
             "refs": await _count(db, file_refs, file_refs.c.space_id == space_id),
             "requests": await _count(db, access_requests, access_requests.c.space_id == space_id),
+            "activity": await _count(db, page_activity, page_activity.c.space_id == space_id),
         }
 
     before_x = await snapshot(x)
