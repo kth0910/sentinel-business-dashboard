@@ -29,11 +29,14 @@ beforeEach(() => {
 });
 
 describe('rejected saves', () => {
-  it('403 shows a Korean permission toast', async () => {
-    vi.mocked(api).mockRejectedValue(new ApiError(403, 'PermissionError', 'forbidden'));
+  it('403 shows the server message, or a permission fallback when it is empty', async () => {
+    vi.mocked(api).mockRejectedValue(new ApiError(403, 'PermissionError', '읽을 수 없는 파일은 넣을 수 없습니다.'));
     commitOne();
     await transactions.flush();
-    expect(useUI.getState().toasts.map((t) => t.message)).toEqual(['이 페이지를 편집할 권한이 없습니다.']);
+    vi.mocked(api).mockRejectedValue(new ApiError(403, 'PermissionError', ''));
+    commitOne();
+    await transactions.flush();
+    expect(useUI.getState().toasts.map((t) => t.message)).toEqual(['읽을 수 없는 파일은 넣을 수 없습니다.', '이 페이지를 편집할 권한이 없습니다.']);
   });
 
   it('413 shows the server message, or a fallback when it is empty', async () => {

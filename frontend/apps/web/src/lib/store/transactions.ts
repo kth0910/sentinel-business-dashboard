@@ -205,7 +205,7 @@ class TransactionManager {
       if (e instanceof ApiError && e.status >= 400 && e.status < 500 && e.status !== 408 && e.status !== 429) {
         records.rejectTransactions(ids);
         this.lastError = e.message;
-        this.onError?.(e.status === 403 ? '이 페이지를 편집할 권한이 없습니다.' : e.message || '변경 내용을 저장하지 못했습니다.');
+        this.onError?.(e.message || (e.status === 403 ? '이 페이지를 편집할 권한이 없습니다.' : '변경 내용을 저장하지 못했습니다.'));
       } else {
         // network/server failure: retry later, keeping order
         this.outbox.unshift(...batch);
