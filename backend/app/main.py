@@ -36,6 +36,7 @@ import app.links.handlers  # noqa: F401  (링크 미리보기 RPC 등록: 북마
 import app.sharing.menu  # noqa: F401  (공유 메뉴 RPC 등록)
 import app.history.versions  # noqa: F401  (버전 기록 RPC 등록)
 import app.history.updates  # noqa: F401  (업데이트·분석·조회 기록 RPC 등록)
+import app.history.trash  # noqa: F401  (휴지통 목록·영구 삭제 RPC 등록)
 from app.auth.providers import get_auth_provider
 from app.config import get_settings
 from app.db import SessionLocal, get_db
