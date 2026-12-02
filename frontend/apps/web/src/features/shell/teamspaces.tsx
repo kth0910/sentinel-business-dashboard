@@ -22,6 +22,7 @@ import { t } from './i18n.ts';
 import { TeamIcon } from './sidebar/TeamIcon.tsx';
 import { canCreateTeamspace, policyTooltip } from '../settings/spaceSettings.ts';
 import { msg, rich } from '../settings/ui.tsx';
+import { PUBLIC_WEB_ENABLED } from '../page/publicWeb.ts';
 import './teamspaces.css';
 
 export type TeamspaceSettingsTab = 'general' | 'members' | 'permissions' | 'security';
@@ -571,7 +572,7 @@ function TeamSecurity({ team, space }: { team: TeamRecord; space?: SpaceRecord }
         </div>
       </SettingRow>
       <div className="nc-ts-section-title">{t('lp.shell.page_security', 'Page Security')}</div>
-      {rows.map((row) => {
+      {rows.filter((row) => PUBLIC_WEB_ENABLED || row.key !== 'disable_public_access').map((row) => {
         const own = typeof st[row.key] === 'boolean' ? (st[row.key] as boolean) : undefined;
         const value = own ?? row.ws;
         const overriding = own !== undefined && own !== row.ws;

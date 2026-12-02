@@ -3,6 +3,7 @@
 // (searchIndex.ts: result location "Workspace / General", picking one scrolls to the row and flashes it).
 // Admin-only sections (Teamspaces, Security, Identity, Requests, Billing) are shown to workspace admins only.
 import { AI_ENABLED } from '../ai/enabled.ts';
+import { PUBLIC_WEB_ENABLED } from '../page/publicWeb.ts';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { isSpaceAdmin } from '@nc/shared/permissions.ts';
@@ -52,7 +53,7 @@ interface NavItem {
 const AI_SETTINGS_KEYS: readonly string[] = ['lit-ai', 'meeting-notes', 'lit-mcp'];
 
 function navGroups(): { title: string; items: NavItem[] }[] {
-  return allNavGroups().map((g) => (AI_ENABLED ? g : { ...g, items: g.items.filter((i) => !AI_SETTINGS_KEYS.includes(i.key)) }));
+  return allNavGroups().map((g) => ({ ...g, items: g.items.filter((i) => (AI_ENABLED || !AI_SETTINGS_KEYS.includes(i.key)) && (PUBLIC_WEB_ENABLED || i.key !== 'public-pages')) }));
 }
 
 function allNavGroups(): { title: string; items: NavItem[] }[] {
@@ -233,7 +234,7 @@ export function SettingsModal() {
     case 'connections': body = <ConnectionsSection />; break;
     case 'lit-mcp': body = AI_ENABLED ? <LitMcpSection /> : null; break;
     case 'verified-pages': body = <VerifiedPagesSection />; break;
-    case 'public-pages': body = <PublicPagesSection />; break;
+    case 'public-pages': body = PUBLIC_WEB_ENABLED ? <PublicPagesSection /> : null; break;
     case 'emoji': body = <EmojiSection />; break;
     case 'developers': body = <DeveloperSection />; break;
     case 'requests': body = <RequestsSection />; break;
