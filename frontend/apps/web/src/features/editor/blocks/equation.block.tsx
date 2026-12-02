@@ -88,7 +88,7 @@ function EquationEditor({ blockId, initial, close, onCommit }: { blockId: string
           />
         </div>
         <button className="nc-blk-btn primary" style={{ flexShrink: 0 }} onMouseDown={(e) => e.preventDefault()} onClick={done}>
-          Done <span style={{ fontSize: 14, marginInlineStart: 2 }}>↵</span>
+          완료 <span style={{ fontSize: 14, marginInlineStart: 2 }}>↵</span>
         </button>
       </div>
     </PopoverSurface>

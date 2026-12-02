@@ -304,7 +304,7 @@ function atomText(a: Annotation): string {
     }
     case 'u': {
       const u = records.get<any>('lit_user', a[1] as string);
-      return `@${u?.name || u?.email || 'Unknown'}`;
+      return `@${u?.name || u?.email || '알 수 없는 사용자'}`;
     }
     case 'g': {
       const space = records.get<any>('space', (a[2] as string | undefined) ?? '');

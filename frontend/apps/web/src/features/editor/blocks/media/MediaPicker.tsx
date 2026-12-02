@@ -329,7 +329,7 @@ function StockTab({ kind, onPick }: { kind: 'unsplash' | 'giphy'; onPick: (url: 
         {items.map((it) => (
           <div key={it.url} role="button" className="nc-stock-item" onClick={() => onPick(it.url)} title={it.label}>
             <img src={it.url} alt={it.label} />
-            <div className="nc-stock-by">by {it.author}</div>
+            <div className="nc-stock-by">사진: {it.author}</div>
           </div>
         ))}
       </div>

@@ -197,7 +197,7 @@ async def test_export_workspace_and_expire(client, db, dbws, upload_dir):
     res = await call(client, "exportWorkspace", {"spaceId": w["space"], "format": "markdown"})
     assert res.status_code == 200, res.text
     body = res.json()
-    assert body["filename"].startswith("Export-") and body["filename"].endswith(".zip")
+    assert body["filename"].startswith("내보내기-") and body["filename"].endswith(".zip")
     files = _unzip(await _download(client, body["url"]))
     assert any(n.startswith("Private/") and "개인 메모" in n for n in files)
     notes = [n for n in await notifications_of(db, w["u1"], w["space"]) if n.get("type") == "export_completed"]

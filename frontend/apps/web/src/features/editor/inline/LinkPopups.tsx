@@ -395,7 +395,7 @@ export function LinkHoverPill() {
           openLinkEdit({ blockId: h.blockId, property: h.property, start: h.start, end: h.end }, h.href);
         }}
       >
-        Edit
+        편집
       </div>
     </div>
   );

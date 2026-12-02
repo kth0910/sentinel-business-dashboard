@@ -32,7 +32,7 @@ function atomText(a: Annotation): string {
   if (a[0] === 'p') return pageTitle(getBlock(a[1] as string)) || '제목 없음';
   if (a[0] === 'u') {
     const u = records.get<UserRecord>('lit_user', a[1] as string);
-    return `@${u?.name || u?.email || 'Unknown'}`;
+    return `@${u?.name || u?.email || '알 수 없는 사용자'}`;
   }
   if (a[0] === 'd') {
     const v = a[1] as DateValue;
@@ -441,7 +441,7 @@ export async function exportLocally(pageId: string, opts: ExportOptions): Promis
     download(new Blob([text], { type: opts.format === 'html' ? 'text/html' : name.endsWith('.csv') ? 'text/csv' : 'text/markdown' }), file);
     return file;
   }
-  const zipName = `Export-${title}.zip`;
+  const zipName = `내보내기-${title}.zip`;
   download(makeZip(ctx.files), zipName);
   return zipName;
 }

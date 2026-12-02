@@ -129,7 +129,7 @@ function CustomEmojiUpload({ close, onAdded }: { close: () => void; onAdded?: (e
             <div role="button" className={`nc-cemoji-btn primary ${busy ? 'disabled' : ''}`} onClick={() => !busy && fileRef.current?.click()}>
               {busy ? '업로드 중…' : '이미지 파일 업로드'}
             </div>
-            <div className="nc-cemoji-or"><span>or</span></div>
+            <div className="nc-cemoji-or"><span>또는</span></div>
             <div className="nc-input">
               <input
                 placeholder="이미지 URL 붙여 넣기…"
