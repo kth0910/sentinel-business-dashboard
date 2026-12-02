@@ -128,12 +128,9 @@ async def test_only_owners_verify(client, db, dbws):
     assert res.status_code == 403 and res.json()["message"] == "소유자에 지정된 사람만 이 페이지를 검증할 수 있습니다."
 
 
-async def test_non_wiki_page_needs_business_plan(client, db, dbws):
+async def test_non_wiki_page_verification_without_plan(client, db, dbws):
+    # 요금제 구분이 없어 위키 밖 페이지도 바로 검증할 수 있다(원본은 business 이상)
     pid = await _page(client, dbws["space"], dbws["private"], "규정")
-    res = await call(client, "setPageVerification", {"pageId": pid, "verified": True})
-    assert res.status_code == 403 and res.json()["message"] == "요금제를 업그레이드해야 검증 설정을 바꿀 수 있습니다."
-    assert (await call(client, "setPageOwners", {"pageId": pid, "owners": [dbws["u1"]]})).status_code == 403
-    await set_fields(db, "space", dbws["space"], plan_type="business")
     res = await call(client, "setPageVerification", {"pageId": pid, "verified": True, "expiry": now_ms() + DAY})
     assert res.status_code == 200, res.text
     v = (await get_record(db, "block", pid))["format"]["page_verification"]
