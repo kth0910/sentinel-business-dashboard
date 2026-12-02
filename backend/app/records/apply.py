@@ -79,12 +79,12 @@ async def run_commit_hooks(changes: list[Change], origin_client_id: str | None) 
 def _validate(transactions: Any) -> None:
     """레코드를 건드리기 전에 모양부터 검사한다(위험한 경로, 모르는 테이블·명령 …)."""
     if not isinstance(transactions, list):
-        raise TransactionError("Invalid transactions")
+        raise TransactionError("잘못된 트랜잭션 목록입니다")
     for t in transactions:
         if not isinstance(t, dict) or not isinstance(t.get("operations"), list):
-            raise TransactionError("Invalid transaction")
+            raise TransactionError("잘못된 트랜잭션입니다")
         if "id" in t and (not isinstance(t["id"], str) or len(t["id"]) > MAX_TX_ID or bad_string(t["id"])):
-            raise TransactionError("Invalid transaction id")
+            raise TransactionError("잘못된 트랜잭션 ID입니다")
         for op in t["operations"]:
             problem = validate_op(op)
             if problem:
@@ -140,12 +140,12 @@ async def _apply_locked(db: AsyncSession, user_id: str, transactions: list[dict]
                 after = apply_operation(before, op)
             except (ValueError, TypeError, KeyError, IndexError, AttributeError) as e:
                 # 연산 오류(OperationError는 ValueError)나 저장된 값이 잘못된 모양이라 적용할 수 없는 연산
-                raise TransactionError(f"Cannot apply {op['command']} on {key}: {e!r}") from None
+                raise TransactionError(f"{key}에 {op['command']}을(를) 적용할 수 없습니다: {e!r}") from None
             if after is None:
                 continue
             denied = await guard.check_op(op, before, after)
             if denied:
-                raise TransactionError(f"Permission denied for {op['command']} on {key}: {denied}", 403)
+                raise TransactionError(f"{key}에 {op['command']}을(를) 할 권한이 없습니다: {denied}", 403)
             space_id = after.get("space_id")
             if space_id is None:
                 space_id = after["id"] if table == "space" else op["pointer"].get("spaceId")
@@ -157,7 +157,7 @@ async def _apply_locked(db: AsyncSession, user_id: str, transactions: list[dict]
 
     denied = await guard.finalize()
     if denied:
-        raise TransactionError(f"Permission denied: {denied}", 403)
+        raise TransactionError(f"권한이 없습니다: {denied}", 403)
     # 다른 사람을 팀에 더하거나 뺀 호출이면 그 사람들의 사이드바도 맞춘다(이미 바뀐 space_view가 있으면 그 값을 기준으로)
     for ch in await team_sidebar_changes(lookup, user_id, changed, guard.stored):
         changed[f"space_view:{ch.record['id']}"] = ch
@@ -186,7 +186,7 @@ async def _apply_locked(db: AsyncSession, user_id: str, transactions: list[dict]
     for key, ch in changed.items():
         problem = record_shape_problem(ch.table, ch.record)
         if problem:
-            raise TransactionError(f"Cannot store {key}: {problem}")
+            raise TransactionError(f"{key}을(를) 저장할 수 없습니다: {problem}")
     # 페이지 기록: 저장 전(DB가 이번 쓰기 전 상태)에 버전과 활동을 남긴다. 실패해도 편집은 저장된다(SAVEPOINT)
     await note_history(db, lookup, user_id, changed)
 

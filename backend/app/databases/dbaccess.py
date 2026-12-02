@@ -55,14 +55,14 @@ if TYPE_CHECKING:
 MAX_PROPERTIES = 500
 MAX_RELATED_PAGES = 10_000
 ID_PREFIX = re.compile(r"^[A-Za-z][A-Za-z0-9-]{1,9}$")
-NO_PROPERTY_ACCESS = "You don’t have access to edit this property"
+NO_PROPERTY_ACCESS = "이 속성을 편집할 권한이 없습니다."
 SCHEMA_SIZE_LIMIT = 1_572_864
-FULL_ACCESS_PROPERTY_MESSAGE = "Only people with full access to this database can change property access."
+FULL_ACCESS_PROPERTY_MESSAGE = "이 데이터베이스에 전체 권한이 있는 사람만 속성 접근 권한을 바꿀 수 있습니다."
 
-LOCKED_MESSAGE = "This database is locked. Unlock it to change its views and properties."
-FULL_ACCESS_MOVE_MESSAGE = "Only people with full access to this database can move it"
-LEAVE_RULE_MESSAGE = "Only people with full access to this database can move this page out of it"
-LEAVE_VALUES_MESSAGE = "This page has properties you can’t edit, so it can’t be moved out of its database"
+LOCKED_MESSAGE = "이 데이터베이스는 잠겨 있습니다. 보기와 속성을 바꾸려면 잠금을 해제하세요."
+FULL_ACCESS_MOVE_MESSAGE = "이 데이터베이스에 전체 권한이 있는 사람만 데이터베이스를 옮길 수 있습니다."
+LEAVE_RULE_MESSAGE = "이 데이터베이스에 전체 권한이 있는 사람만 이 페이지를 데이터베이스 밖으로 옮길 수 있습니다."
+LEAVE_VALUES_MESSAGE = "편집할 수 없는 속성이 있어 이 페이지를 데이터베이스 밖으로 옮길 수 없습니다."
 
 # "의견 없음"(원본의 undefined)
 UNDECIDED: Any = object()
@@ -125,7 +125,7 @@ async def database_update_decision(g: "TxGuard", table: str, before: dict, after
         host = await g.get("block", before.get("parent_id"))
         # 페이지 단위 접근 규칙은 공유와 같다: 전체 권한만, 잠겨 있어도 된다
         if "permission_rules" in keys and not role_at_least(await g.role(before.get("parent_id")), "editor"):
-            return "Only people with full access can change page-level access"
+            return "전체 권한이 있는 사람만 페이지별 접근 권한을 바꿀 수 있습니다."
         # 데이터 소스를 다른 블록 아래로 옮기면 행 역할이 새 자리에서 상속된다(숨긴 값·규칙 변경 권한): 지금 데이터베이스의
         # 전체 권한만. 잠금 검사는 아래에서 그대로 한다
         moving = "parent_id" in keys or "parent_table" in keys
@@ -188,7 +188,7 @@ async def database_update_decision(g: "TxGuard", table: str, before: dict, after
                     return LOCKED_MESSAGE
                 continue
             if k == "alive":
-                return "Unlock this database before moving it to Trash."
+                return "휴지통으로 옮기기 전에 이 데이터베이스의 잠금을 해제하세요."
             return LOCKED_MESSAGE
     return UNDECIDED
 
@@ -198,8 +198,8 @@ async def database_update_decision(g: "TxGuard", table: str, before: dict, after
 def _limit_message(row: dict) -> str:
     title = "".join(
         str(x[0]) if isinstance(x, list) and x else "" for x in _l(_d(row.get("properties")).get("title"))
-    ) or "Untitled"
-    return f"{title} has reached the 10,000 related-page limit"
+    ) or "제목 없음"
+    return f"{title}의 연결 페이지가 상한(10,000개)에 이르렀습니다."
 
 
 async def relation_limit_problem(g: "TxGuard", before: dict, after: dict) -> str | None:
@@ -230,7 +230,7 @@ async def subitem_problem(g: "TxGuard", before: dict, after: dict) -> str | None
     # 자기 자신을 부모나 자식에 넣는 것은 곧바로 거절한다(원래 들어 있던 것은 그대로 둔다)
     if rid in relation_ids(after, cfg.inverse) or rid in relation_ids(after, cfg.property):
         if rid not in relation_ids(before, cfg.inverse) and rid not in relation_ids(before, cfg.property):
-            return "An item cannot be its own parent or child."
+            return "항목은 자기 자신의 상위 항목이나 하위 항목이 될 수 없습니다."
     prev_parent = parent_id_of(before, cfg)
     next_parent = parent_id_of(after, cfg)
     prev_kids = set(child_ids_of(before, cfg))
@@ -322,11 +322,11 @@ def unique_id_schema_problem(before: dict, after: dict) -> str | None:
         return sum(1 for p in s.values() if _type_of(p) == kind)
 
     if count(a_s, "auto_increment_id") > 1 and count(a_s, "auto_increment_id") > count(bs, "auto_increment_id"):
-        return "A database can have only one ID property"
+        return "데이터베이스에는 ID 속성을 하나만 둘 수 있습니다."
     if len(a_s) > MAX_PROPERTIES and len(a_s) > len(bs):
-        return "This database has reached its property limit. Delete one before adding another."
+        return "이 데이터베이스의 속성 수가 상한에 이르렀습니다. 새로 더하기 전에 하나를 지우세요."
     if count(a_s, "verification") > 1 and count(a_s, "verification") > count(bs, "verification"):
-        return "A database can have only one verification property."
+        return "데이터베이스에는 검증 속성을 하나만 둘 수 있습니다."
     for pid, a in a_s.items():
         b = bs.get(pid)
         if not a or not b or _type_of(a) == _type_of(b):
@@ -335,12 +335,12 @@ def unique_id_schema_problem(before: dict, after: dict) -> str | None:
                 and a.get("prefix") != _d(b).get("prefix")
                 and not ID_PREFIX.fullmatch(str(a["prefix"]))
             ):
-                return "The prefix must begin with a letter, followed by up to 9 letters, numbers, or hyphens."
+                return "접두사는 영문자로 시작하고, 그 뒤에 영문자·숫자·하이픈을 9자까지 쓸 수 있습니다."
             continue
         if _type_of(b) == "auto_increment_id":
-            return "The ID property cannot be changed to another property type"
+            return "ID 속성은 다른 속성 유형으로 바꿀 수 없습니다."
         if _type_of(a) == "auto_increment_id":
-            return "Other properties cannot be changed into an ID property"
+            return "다른 속성을 ID 속성으로 바꿀 수 없습니다."
     return None
 
 
@@ -368,7 +368,7 @@ async def property_schema_problem(g: "TxGuard", before: dict, after: dict) -> st
             if not full:
                 return FULL_ACCESS_PROPERTY_MESSAGE
             if a and has_property_rule(a) and not can_restrict_property(a, pid, subitem_ids):
-                return "This property can’t have an access rule"
+                return "이 속성에는 접근 규칙을 둘 수 없습니다."
         if not full and b and has_property_rule(b):
             if groups is None:
                 groups = await _groups_of(g, before.get("space_id"))
@@ -377,7 +377,7 @@ async def property_schema_problem(g: "TxGuard", before: dict, after: dict) -> st
                 return NO_PROPERTY_ACCESS
     count_a = sum(1 for p in a_s.values() if has_property_rule(p))
     if count_a > MAX_RESTRICTED_PROPERTIES and count_a > sum(1 for p in bs.values() if has_property_rule(p)):
-        return "The property access rule limit has been reached"
+        return "속성 접근 규칙 수가 상한에 이르렀습니다."
     return None
 
 
@@ -431,7 +431,7 @@ async def deleted_schema_problem(g: "TxGuard", before: dict, after: dict) -> str
             continue
         origin = bd.get(pid) if bd.get(pid) is not None else bs.get(pid)
         if not origin:
-            return "This property can’t be restored"
+            return "이 속성은 복원할 수 없습니다."
         if not _same(_d(origin).get("property_permissions"), _d(a).get("property_permissions")) and not full:
             return FULL_ACCESS_PROPERTY_MESSAGE
     return None

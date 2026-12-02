@@ -31,7 +31,7 @@ def _clone(v):
 
 def _safe_key(k) -> str:
     if not isinstance(k, str) or k in UNSAFE_KEYS:
-        raise OperationError(f"Invalid operation key {k}")
+        raise OperationError(f"잘못된 연산 키입니다: {k}")
     return k
 
 
@@ -55,12 +55,12 @@ def _ensure_path(obj: dict, path: list[str]) -> dict:
         _safe_key(p)
         if not isinstance(cur, dict):
             # 원본은 배열 안에도 키를 만들지만, 배열을 객체처럼 다루는 경로는 레코드에서 쓰지 않으므로 거절한다.
-            raise OperationError(f"Invalid operation path {path}")
+            raise OperationError(f"잘못된 연산 경로입니다: {path}")
         if not isinstance(cur.get(p), (dict, list)):
             cur[p] = {}
         cur = cur[p]
     if not isinstance(cur, dict):
-        raise OperationError(f"Invalid operation path {path}")
+        raise OperationError(f"잘못된 연산 경로입니다: {path}")
     return cur
 
 
@@ -89,7 +89,7 @@ def apply_operation(record: dict | None, op: dict) -> dict | None:
         if not path:
             nxt = {} if args is _MISSING or args is None else _clone(args)
             if not isinstance(nxt, dict):
-                raise OperationError("set at the record root expects an object")
+                raise OperationError("레코드 최상위 set에는 객체가 필요합니다")
             nxt["id"] = pointer_id
             if "version" in base and "version" not in nxt:
                 nxt["version"] = base["version"]
@@ -100,7 +100,7 @@ def apply_operation(record: dict | None, op: dict) -> dict | None:
         target = _ensure_path(base, path) if path else base
         items = {} if args is _MISSING or args is None else args
         if not isinstance(items, dict):
-            raise OperationError("update expects an object")
+            raise OperationError("update에는 객체가 필요합니다")
         for k, v in items.items():
             _safe_key(k)
             if v is None:
@@ -111,9 +111,9 @@ def apply_operation(record: dict | None, op: dict) -> dict | None:
 
     if command in ("listAfter", "listBefore", "listRemove"):
         if not path:
-            raise OperationError("list operations need a path")
+            raise OperationError("목록 연산에는 경로가 필요합니다")
         if not isinstance(args, dict):
-            raise OperationError("Invalid list arguments")
+            raise OperationError("잘못된 목록 연산 인자입니다")
         parent = _ensure_path(base, path[:-1]) if len(path) > 1 else base
         key = _safe_key(path[-1])
         arr = list(parent[key]) if isinstance(parent.get(key), list) else []
@@ -138,12 +138,12 @@ def apply_operation(record: dict | None, op: dict) -> dict | None:
 
     if command == "spliceText":
         if not path or not isinstance(args, dict):
-            raise OperationError("Invalid splice")
+            raise OperationError("잘못된 텍스트 편집입니다")
         current = get_at_path(base, path)
         if current is not None and not isinstance(current, list):
             # 원본은 리치 텍스트가 아닌 값에서 TypeError로 멈춘다. 서버에서는 연산 오류로 거절한다.
-            raise OperationError("spliceText expects rich text")
+            raise OperationError("spliceText에는 서식 텍스트가 필요합니다")
         nxt = apply_splice(current, args)
         return _set_at_path(base, path, nxt)
 
-    raise OperationError(f"Unknown command {command}")
+    raise OperationError(f"알 수 없는 명령입니다: {command}")

@@ -28,7 +28,7 @@ if TYPE_CHECKING:
     from app.records.apply import Change
 
 MAX_COPY_BLOCKS = 20_000
-TOO_LARGE_MESSAGE = "This page is too large to duplicate"
+TOO_LARGE_MESSAGE = "이 페이지는 너무 커서 복제할 수 없습니다."
 _UUID_RE = re.compile(r'"([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})"')
 # 복사본에 가져가지 않는 필드: 서버 관리 값, 댓글, 공유, 보관 상태
 _SERVER_OWNED = ("version", "applied_tx_ids")

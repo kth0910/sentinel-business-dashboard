@@ -51,7 +51,7 @@ export function openSlashMenu(blockId: string, property: string, start: number, 
   const p = TRIGGER_PLACEMENT[trigger] ?? TRIGGER_PLACEMENT['/'];
   useEditor.setState({ slash: { blockId, property, start, trigger, query: '' } });
   useQuery.setState({ q: '', full: !!opts?.full });
-  useTriggerUI.setState({ ghost: trigger === '/' ? 'Search by typing' : '' });
+  useTriggerUI.setState({ ghost: trigger === '/' ? '입력하여 검색' : '' });
  // inline menus lock the page scroller while keeping the gutter visible
   document.body.classList.add('nc-scroll-locked');
   const close = openOverlay(() => <TriggerMenu />, {
@@ -85,7 +85,7 @@ export function updateSlashQuery(q: string) {
   }
   useEditor.setState({ slash: { ...s, query: q } });
   useQuery.setState({ q });
-  if (s.trigger === '/') useTriggerUI.setState({ ghost: q ? '' : 'Search by typing' });
+  if (s.trigger === '/') useTriggerUI.setState({ ghost: q ? '' : '입력하여 검색' });
 }
 
 export function closeSlashMenu() {
@@ -185,6 +185,13 @@ function EmojiTriggerMenu({ q, full }: { q: string; full: boolean }) {
  * frequently used actions); a fresh device starts with defaults such as AI meeting notes,
  * HTML · Embeds New). */
 type SlashUse = number | { n: number; t: number };
+
+/** 슬래시 메뉴 구역 이름(카탈로그의 section은 영어 키 그대로 쓰고 화면에만 한국어로). */
+const SLASH_SECTION_LABELS: Record<string, string> = {
+  Suggested: '추천', 'Basic blocks': '기본 블록', Media: '미디어', Database: '데이터베이스', 'Advanced blocks': '고급 블록',
+  Inline: '인라인', Embeds: '임베드', 'Synced Databases': '동기화된 데이터베이스', Import: '가져오기', 'Turn into': '전환',
+  Actions: '작업', 'Text color': '텍스트 색', 'Background color': '배경색',
+};
 function suggestedIds(catalog: SlashItem[]): string[] | null {
   const freq = getPref<Record<string, SlashUse>>(PREF.slashFrequent) ?? {};
   const norm = (v: SlashUse) => (typeof v === 'number' ? { n: v, t: 0 } : v);
@@ -211,7 +218,7 @@ function SlashCommandMenu({ q }: { q: string }) {
     const toItem = (it: SlashItem, filtered = false): MenuItemDef => {
       const turnIntoItem = it.section === 'Turn into';
  // “Label · hint New” is inline with tertiary hint and dot; filtered Turn into rows read “Label · Turn into”
-      const hint = filtered && turnIntoItem ? 'Turn into' : it.section === 'Suggested' ? it.hint : undefined;
+      const hint = filtered && turnIntoItem ? '전환' : it.section === 'Suggested' ? it.hint : undefined;
       return {
         id: it.id,
         label: (
@@ -243,7 +250,7 @@ function SlashCommandMenu({ q }: { q: string }) {
       return {
         ...base,
         sections: sections.map((s) => ({
-          title: s,
+          title: SLASH_SECTION_LABELS[s] ?? s,
           items: s === 'Suggested' && frequent
             ? frequent.map((id) => catalog.find((c) => c.id === id)!).map((it) => toItem({ ...it, section: 'Suggested', hint: undefined }))
             : catalog.filter((i) => i.section === s && !i.searchOnly).map((it) => toItem(it)),
@@ -267,7 +274,7 @@ function SlashCommandMenu({ q }: { q: string }) {
     }
     const items = list.map((x) => toItem(x.it, true));
  // filtered rows are a plain 32px-pitch list (no 1px row gap;)
-    return { ...base, className: 'nc-slash-menu filtered', sections: items.length ? [{ title: 'Filtered results', items }] : [], emptyText: 'No results' };
+    return { ...base, className: 'nc-slash-menu filtered', sections: items.length ? [{ title: '검색 결과', items }] : [], emptyText: '결과 없음' };
   }, [catalog, q]);
   useEffect(() => {
  // Close the menu after several characters with no results
@@ -287,7 +294,7 @@ function MenuFooter() {
       <div className="nc-slash-footer-rule"><div role="separator" /></div>
       <div className="nc-slash-footer-section">
         <div className="nc-slash-footer-row" role="button" onMouseDown={(e) => { e.preventDefault(); closeSlashMenu(); }}>
-          <span>Close menu</span>
+          <span>메뉴 닫기</span>
           <span className="nc-menu-shortcut">esc</span>
         </div>
       </div>

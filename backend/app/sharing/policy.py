@@ -31,9 +31,9 @@ from app.records.store import children_of
 if TYPE_CHECKING:
     from app.records.guard import TxGuard
 
-PUBLIC_OFF = "Public links and publishing are turned off"
-GUESTS_OFF = "Members cannot invite guests to pages here. Ask an admin to send the invitation."
-MOVE_RAISES_ROLE = "Only people with full access can move this page here"
+PUBLIC_OFF = "공개 링크와 웹 게시가 꺼져 있습니다."
+GUESTS_OFF = "여기서는 멤버가 페이지에 게스트를 초대할 수 없습니다. 관리자에게 초대를 부탁하세요."
+MOVE_RAISES_ROLE = "전체 권한이 있는 사람만 이 페이지를 여기로 옮길 수 있습니다."
 MOVE_WIDENS = "전체 권한이 없으면 다른 사람의 접근이 넓어지는 곳으로 페이지를 옮길 수 없습니다"
 MOVE_LOCKS_OUT = "전체 권한이 없으면 전체 권한이 있는 사람이 그 권한을 잃는 곳으로 페이지를 옮길 수 없습니다"
 GUESTS_MOVED_IN = "게스트가 있는 페이지는 워크스페이스 소유자만 게스트를 막은 곳으로 옮길 수 있습니다"

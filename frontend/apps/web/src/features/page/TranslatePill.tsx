@@ -37,8 +37,8 @@ export function pageScript(pageId: string): string | null {
 }
 
 const LANG_NAMES: Record<string, string> = {
-  ko: 'Korean', ja: 'Japanese', zh: 'Chinese', en: 'English', fr: 'French', de: 'German', es: 'Spanish', pt: 'Portuguese',
-  it: 'Italian', nl: 'Dutch', ru: 'Russian', vi: 'Vietnamese', th: 'Thai', id: 'Indonesian', tr: 'Turkish',
+  ko: '한국어', ja: '일본어', zh: '중국어', en: '영어', fr: '프랑스어', de: '독일어', es: '스페인어', pt: '포르투갈어',
+  it: '이탈리아어', nl: '네덜란드어', ru: '러시아어', vi: '베트남어', th: '태국어', id: '인도네시아어', tr: '튀르키예어',
 };
 
 /** Target language for the suggestion: the first preferred language (UI locale, then browser languages)

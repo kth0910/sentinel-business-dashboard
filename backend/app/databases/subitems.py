@@ -124,13 +124,13 @@ def subitem_link_problem(
     parent_of(id)는 현재 부모 링크, height_of(id)는 그 행 아래 하위 트리의 깊이(0 = 잎).
     """
     if child_id == parent_id:
-        return "An item cannot contain itself."
+        return "항목은 자기 자신을 하위 항목으로 둘 수 없습니다."
     depth = 1
     seen: set[str] = set()
     cur: str | None = parent_id
     while cur:
         if cur == child_id:
-            return "This would make a cycle. An item cannot sit beneath one of its descendants."
+            return "순환이 생깁니다. 항목을 자기 하위 항목 아래에 둘 수 없습니다."
         if cur in seen:
             break
         seen.add(cur)
@@ -139,7 +139,7 @@ def subitem_link_problem(
             break
         cur = parent_of(cur)
     if depth - 1 + height_of(child_id) >= SUBITEM_MAX_DEPTH + 1:
-        return f"Sub-items support at most {SUBITEM_MAX_DEPTH} nested levels. Remove a level and try again."
+        return f"하위 항목은 {SUBITEM_MAX_DEPTH}단계까지만 중첩할 수 있습니다. 한 단계를 없애고 다시 시도하세요."
     return None
 
 
