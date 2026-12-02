@@ -448,8 +448,8 @@ export function openNewMenu(anchor: Anchor) {
     sections: [{
       items: [
         { label: t('lp.shell.page', 'Page'), icon: 'pageEmpty', onSelect: () => newPage({ kind: 'private' }) },
-        ...(settings.ai_enabled !== false ? [{ label: t('lp.shell.chat', 'Chat'), icon: 'chatBubble', onSelect: () => navigate(`/${domain}/chat`) }] : []),
-        ...(settings.meeting_notes_enabled !== false ? [{ label: t('lp.shell.ai_meeting_notes', 'AI meeting notes'), icon: 'microphone', onSelect: createMeetingNote }] : []),
+        ...(AI_ENABLED && settings.ai_enabled !== false ? [{ label: t('lp.shell.chat', 'Chat'), icon: 'chatBubble', onSelect: () => navigate(`/${domain}/chat`) }] : []),
+        ...(AI_ENABLED && settings.meeting_notes_enabled !== false ? [{ label: t('lp.shell.ai_meeting_notes', 'AI meeting notes'), icon: 'microphone', onSelect: createMeetingNote }] : []),
         { label: t('lp.shell.database', 'Database'), icon: 'viewTable', onSelect: createPrivateDatabase },
       ],
     }],

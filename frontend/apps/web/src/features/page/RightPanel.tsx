@@ -412,7 +412,7 @@ interface AnalyticsData {
   analyticsDisabled?: boolean;
 }
 
-const RANGES: [number, string][] = [[7, 'Last 7 Days'], [28, 'Last 28 Days'], [90, 'Last 90 Days']];
+const RANGES: [number, string][] = [[7, '최근 7일'], [28, '최근 28일'], [90, '최근 90일']];
 
 function Analytics({ pageId }: { pageId: string }) {
   const [data, setData] = useState<AnalyticsData | null>(null);
@@ -429,7 +429,7 @@ function Analytics({ pageId }: { pageId: string }) {
   }, [pageId, span, nonce]);
   if (!data) return <div className="nc-panel-empty" />;
   const me = useSession.getState().userId;
-  const rangeLabel = RANGES.find(([d]) => d === span)?.[1] ?? `Last ${span} Days`;
+  const rangeLabel = RANGES.find(([d]) => d === span)?.[1] ?? `최근 ${span}일`;
   // "Page editors can see your view history for this page": a per-page choice; Settings › Preferences ›
   // "Show my view history" stays the default for every other page
   const setHistory = (allow: boolean) => {
