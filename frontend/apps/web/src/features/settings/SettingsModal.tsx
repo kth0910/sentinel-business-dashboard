@@ -4,7 +4,7 @@
 // Admin-only sections (Teamspaces, Security, Identity, Requests, Billing) are shown to workspace admins only.
 import { AI_ENABLED } from '../ai/enabled.ts';
 import { PUBLIC_WEB_ENABLED } from '../page/publicWeb.ts';
-import { ADMIN_TOOLS_ENABLED, DEVELOPER_CONNECTIONS_ENABLED, hiddenAdminSection } from './adminFeatures.ts';
+import { ADMIN_TOOLS_ENABLED, DEVELOPER_CONNECTIONS_ENABLED, hiddenAdminSection, PLANS_ENABLED } from './adminFeatures.ts';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { isSpaceAdmin } from '@nc/shared/permissions.ts';
@@ -102,7 +102,7 @@ function allNavGroups(): { title: string; items: NavItem[] }[] {
       ],
     },
     {
-      title: t('lp.settings.access_billing', 'Access & billing'),
+      title: PLANS_ENABLED ? t('lp.settings.access_billing', 'Access & billing') : '액세스',
       items: [
         { key: 'requests', label: t('lp.settings.requests', 'Requests'), icon: 'inboxArrowDown', admin: true, keywords: ['upgrade requests'] },
         { key: 'billing', label: t('lp.settings.billing', 'Billing'), icon: 'creditCard', owner: true, keywords: ['invoice', 'payment'] },
@@ -134,7 +134,10 @@ export function normalizeSettingsKey(raw: string, access: boolean | NavAccess): 
   const k = (alias[raw] ?? raw) as SettingsKey;
   const item = navGroups().flatMap((g) => g.items).find((i) => i.key === k);
   if (!item) return 'account';
-  if (!visible(item, a)) return ADMIN_FALLBACK[k] ?? 'account';
+  if (!visible(item, a)) {
+    const fallback = ADMIN_FALLBACK[k];
+    return fallback && !hiddenAdminSection(fallback) ? fallback : 'account';
+  }
   return k;
 }
 

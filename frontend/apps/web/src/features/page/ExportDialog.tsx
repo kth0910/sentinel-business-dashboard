@@ -11,6 +11,7 @@ import { getBlock } from '../../lib/blocks.ts';
 import { records } from '../../lib/store/records.ts';
 import { useUI } from '../../lib/store/ui.ts';
 import { t } from '../shell/i18n.ts';
+import { PLANS_ENABLED } from '../settings/adminFeatures.ts';
 import { exportPage, type ExportFormat, type ExportOptions } from './exportPage.ts';
 import './pageIcons.tsx';
 import './dialogs.css';
@@ -42,7 +43,8 @@ function ExportDialog({ pageId, close }: { pageId: string; close: () => void }) 
   const [err, setErr] = useState('');
   const page = getBlock(pageId) as BlockRecord | undefined;
   const plan = records.get<SpaceRecord>('space', page?.space_id)?.plan_type ?? 'plus';
-  const pdfSubpagesLocked = opts.format === 'pdf' && plan !== 'business' && plan !== 'enterprise';
+  // PDF는 화면에서 페이지 하나를 인쇄한다(하위 페이지 ZIP은 만들지 않았다). 요금제를 숨기면 그 줄도 숨긴다.
+  const pdfSubpagesLocked = opts.format === 'pdf' && (!PLANS_ENABLED || (plan !== 'business' && plan !== 'enterprise'));
   const set = (p: Partial<ExportOptions>) => setOpts((o) => ({ ...o, ...p }));
   // picking an option closes only this menu (Menu closes every overlay unless onSelect returns false)
   const select = (anchor: HTMLElement, items: [string, string][], cur: string, onPick: (v: string) => void) => {
@@ -93,11 +95,11 @@ function ExportDialog({ pageId, close }: { pageId: string; close: () => void }) 
             onClick={(el) => select(el, [['everything', t('lp.page.everything', 'Everything')], ['no_files', t('lp.page.no_files_or_images', 'No files or images')]], opts.includeContents, (v) => set({ includeContents: v as any }))}
           />
         </Row>
-        <Row kind="switch" label={t('lp.page.include_subpages', 'Include subpages')}
+        {(PLANS_ENABLED || opts.format !== 'pdf') && <Row kind="switch" label={t('lp.page.include_subpages', 'Include subpages')}
           tooltip={pdfSubpagesLocked ? t('lp.page.include_subpages_in_pdf_exports_with', 'Include subpages in PDF exports with an upgrade') : undefined}
           tooltipSub={pdfSubpagesLocked ? t('lp.page.creates_a_zip_containing_every_nested', 'Creates a ZIP containing every nested subpage as a PDF.') : undefined}>
           <Toggle on={opts.includeSubpages && !pdfSubpagesLocked} disabled={pdfSubpagesLocked} onChange={(v) => set({ includeSubpages: v })} label={t('lp.page.include_subpages', 'Include subpages')} />
-        </Row>
+        </Row>}
         {opts.format !== 'pdf' && (
           <Row kind="switch" label={t('lp.page.put_subpages_in_their_own_folders', 'Put subpages in their own folders')}>
             <Toggle on={opts.createFolders} disabled={!opts.includeSubpages} onChange={(v) => set({ createFolders: v })} label={t('lp.page.put_subpages_in_their_own_folders', 'Put subpages in their own folders')} />

@@ -16,6 +16,7 @@ import { openAddAccount, logoutAllAccounts, removeAccount, switchAccount, useOth
 import { openMenu } from '../../../components/Menu.tsx';
 import { tRich } from '../tRich.tsx';
 import { MULTI_ACCOUNT_ENABLED } from '../../settings/accountFeatures.ts';
+import { PLANS_ENABLED } from '../../settings/adminFeatures.ts';
 
 export function openWorkspaceMenu(anchor: Anchor) {
   openOverlay((close) => <WorkspaceMenu close={close} />, { anchor, placement: 'top-start', offset: 4, onClose: markOpen(anchor) });
@@ -64,7 +65,7 @@ function WorkspaceMenu({ close }: { close: () => void }) {
           <div style={{ display: 'flex', flexDirection: 'column', minWidth: 0 }}>
             <div className="nc-ws-menu-name nc-ellipsis notranslate">{space?.name}</div>
             <div className="nc-ws-menu-plan nc-ellipsis">
-              {planLabel(space)} · {n === 1 ? t('lp.shell.1_member', '1 member') : t('lp.shell.members_93ee', '{count} members', { count: n })}
+              {PLANS_ENABLED && `${planLabel(space)} · `}{n === 1 ? t('lp.shell.1_member', '1 member') : t('lp.shell.members_93ee', '{count} members', { count: n })}
             </div>
           </div>
         </div>

@@ -21,7 +21,7 @@ import { useSettingsFocus } from '../searchIndex.ts';
 import { canCreateTeamspace, planAtLeast, policyTooltip, retentionDurationLabel, saveSpace, saveSpaceSettings, spaceApi, spaceSetting, useSpaceAccess, type PlanType } from '../spaceSettings.ts';
 import { PUBLIC_WEB_ENABLED } from '../../page/publicWeb.ts';
 import { WORKSPACE_DELETION_ENABLED, WORKSPACE_EXPORT_ENABLED } from '../accountFeatures.ts';
-import { RETAINED_PAGES_ENABLED } from '../adminFeatures.ts';
+import { PLANS_ENABLED, RETAINED_PAGES_ENABLED, UNENFORCED_SECURITY_ROWS } from '../adminFeatures.ts';
 import { purgeRetentionDays, trashRetentionDays } from '@nc/shared/retention.ts';
 
 const NAME_MAX = 65;
@@ -371,7 +371,7 @@ function ExportGroup({ space }: { space: SpaceRecord }) {
             {!planAtLeast(plan, 'business') && <Upsell text={msg('lp.settings.a_list_of_workspace_members_and', 'A list of workspace members and guests is available after you <highlight>upgrade</highlight>')} />}
           </>
         )}
-        control={<Button disabled={!planAtLeast(plan, 'business')} onClick={exportMembers}>{t('lp.settings.export_f3e4', 'Export')}</Button>}
+        control={<Button disabled={PLANS_ENABLED && !planAtLeast(plan, 'business')} onClick={exportMembers}>{t('lp.settings.export_f3e4', 'Export')}</Button>}
       />
     </Group>
   );
@@ -756,7 +756,9 @@ export function SecuritySection() {
     if (focus.section === 'security' && (focus.tab === 'general' || focus.tab === 'members' || focus.tab === 'retention')) setTab(focus.tab);
   }, [focus.nonce]); // eslint-disable-line react-hooks/exhaustive-deps
   if (!space) return null;
-  const ent = planAtLeast(plan, 'enterprise');
+  // 요금제를 숨기면 잠금도 없다. 서버는 요금제를 보지 않고 이 설정들(복제·내보내기·게스트 막기)을 지킨다.
+  const ent = !PLANS_ENABLED || planAtLeast(plan, 'enterprise');
+  const shown = (id: string) => !UNENFORCED_SECURITY_ROWS.includes(id);
   const accessRequests = spaceSetting<boolean>(space, 'allow_access_requests', true) !== false;
   const guestsOn = !space.disable_guests;
   const supportOn = !!spaceSetting(space, 'support_access', false);
@@ -812,12 +814,12 @@ export function SecuritySection() {
             description={t('lp.settings.let_non_members_request_page_access', 'Let non-members request page access when they have its link')}
             control={<Switch label="멤버가 아닌 사람의 페이지 접근 요청 허용" disabled={plan === 'free'} checked={accessRequests} onChange={(v) => set({ allow_access_requests: v })} />}
           />
-          <Row
+          {shown('disable-space-page-edits') && <Row
             id="disable-space-page-edits"
             label={t('lp.settings.lock_the_workspace_section_so_members', 'Lock the Workspace section so members can’t edit it')}
             description={t('lp.settings.stop_members_from_creating_moving_reorde', 'Stop members from creating, moving, reordering, or deleting top-level workspace pages.')}
             control={<span data-tooltip={ent ? undefined : entTip}><Switch label="멤버의 워크스페이스 섹션 편집 막기" disabled={!ent} checked={!!spaceSetting(space, 'disable_space_page_edits', false)} onChange={(v) => set({ disable_space_page_edits: v })} /></span>}
-          />
+          />}
           <Row
             id="workspace-support-access"
             label={t('lp.settings.open_this_workspace_to_litpage_support', 'Open this workspace to CoolNotion! support')}
@@ -841,7 +843,7 @@ export function SecuritySection() {
               </span>
             )}
           />
-          <Row
+          {shown('guest-invite-requests') && <Row
             id="guest-invite-requests"
             label={t('lp.settings.let_members_ask_to_invite_guests', 'Let members ask to invite guests')}
             description={t('lp.settings.allow_members_to_request_to_add', 'Allow members to request to add guests to pages. Requests must be approved by a workspace owner.')}
@@ -850,7 +852,7 @@ export function SecuritySection() {
                 <Switch label="멤버의 게스트 초대 요청 허용" disabled={!ent || guestsOn} checked={!!spaceSetting(space, 'allow_guest_invite_requests', false)} onChange={(v) => set({ allow_guest_invite_requests: v })} />
               </span>
             )}
-          />
+          />}
           <Row
             id="member-requests"
             label={t('lp.settings.let_members_ask_to_add_other', 'Let members ask to add other members')}
@@ -869,7 +871,7 @@ export function SecuritySection() {
             description={t('lp.settings.let_guests_request_workspace_membership', 'Let guests request workspace membership')}
             control={<Switch label="게스트의 멤버 가입 요청 허용" disabled={plan === 'free'} checked={spaceSetting(space, 'allow_guest_member_requests', true)} onChange={(v) => set({ allow_guest_member_requests: v })} />}
           />
-          <Row
+          {shown('restricted-teamspaces') && <Row
             id="restricted-teamspaces"
             label={t('lp.settings.adding_restricted_members_to_teams', 'Adding restricted members to teams')}
             description={t('lp.settings.set_who_may_bring_restricted_members', 'Set who may bring restricted members into teams')}
@@ -885,8 +887,8 @@ export function SecuritySection() {
                 onChange={(v) => set({ restricted_members_teamspaces: v })}
               />
             )}
-          />
-          <Row
+          />}
+          {shown('restricted-pages') && <Row
             id="restricted-pages"
             label={t('lp.settings.who_may_add_restricted_page_members', 'Who may add restricted page members')}
             description={t('lp.settings.set_who_may_bring_restricted_members_266f', 'Set who may bring restricted members onto pages')}
@@ -902,7 +904,7 @@ export function SecuritySection() {
                 onChange={(v) => set({ restricted_members_pages: v })}
               />
             )}
-          />
+          />}
         </Group>
       )}
       {tab === 'retention' && <RetentionTab space={space} plan={plan} />}
@@ -924,7 +926,9 @@ function RetentionTab({ space, plan }: { space: SpaceRecord; plan: PlanType }) {
         label={t('lp.settings.how_long_pages_stay_in_trash', 'How long pages stay in Trash')}
         description={(
           <>
-            {t('lp.settings.choose_how_long_pages_stay_in', 'Choose how long pages stay in Trash. Anyone with edit or full access can still delete or restore a page manually at any time.')}
+            {PLANS_ENABLED
+              ? t('lp.settings.choose_how_long_pages_stay_in', 'Choose how long pages stay in Trash. Anyone with edit or full access can still delete or restore a page manually at any time.')
+              : `휴지통의 페이지는 ${durationLabel(trashRetentionDays(space))} 뒤 자동으로 영구 삭제됩니다. 편집 이상 권한이 있는 사람은 그 전에 언제든 직접 삭제하거나 복원할 수 있습니다.`}
             {!ent && <Upsell text={msg('lp.settings.upgrade_to_choose_when_trash_is', '<highlight>Upgrade</highlight> to choose when Trash is cleared automatically')} />}
           </>
         )}
@@ -1123,14 +1127,14 @@ export function RequestsSection() {
     }
   };
   return (
-    <SectionPage title={t('lp.settings.requests', 'Requests')} subtitle={t('lp.settings.review_member_and_add_on_requests', 'Review member and add-on requests')}>
+    <SectionPage title={t('lp.settings.requests', 'Requests')} subtitle={PLANS_ENABLED ? t('lp.settings.review_member_and_add_on_requests', 'Review member and add-on requests') : '멤버 추가와 게스트 초대 요청을 검토하세요'}>
       <Group title={t('lp.settings.permissions', 'Permissions')}>
-        <Row
+        {PLANS_ENABLED && <Row
           id="allow-upgrade-requests"
           label={t('lp.settings.let_members_request_upgrades', 'Let members request upgrades')}
           description={t('lp.settings.people_in_this_workspace_can_request', 'People in this workspace can request a plan upgrade, add-ons, or other changes from an owner')}
           control={<span data-tooltip={owner ? undefined : policyTooltip.ownersOnly()}><Switch label="멤버의 업그레이드 요청 허용" disabled={!owner} checked={spaceSetting(space, 'allow_upgrade_requests', true)} onChange={(v) => saveSpaceSettings(space.id, { allow_upgrade_requests: v })} /></span>}
-        />
+        />}
         <Row
           id="allow-member-requests"
           label={t('lp.settings.let_members_ask_to_add_other', 'Let members ask to add other members')}
@@ -1175,7 +1179,7 @@ export function RequestsSection() {
           </div>
         ))}
       </Group>
-      <Group title={t('lp.settings.upgrades', 'Upgrades')}>
+      {PLANS_ENABLED && <Group title={t('lp.settings.upgrades', 'Upgrades')}>
         {!upgradeReqs.length ? (
           <div className="nc-set-empty-card">
             <div>{t('lp.settings.nobody_in_your_workspace_has_asked', 'Nobody in your workspace has asked for an upgrade')}</div>
@@ -1205,7 +1209,7 @@ export function RequestsSection() {
             </tbody>
           </table>
         )}
-      </Group>
+      </Group>}
     </SectionPage>
   );
 }

@@ -33,6 +33,7 @@ import './properties.css';
 import { openNestedMenu } from '../menus.ts';
 import { autofillMenuItems, createAutofillProperty } from '../../ai/autofillUi.tsx';
 import { AI_ENABLED } from '../../ai/enabled.ts';
+import { PLANS_ENABLED } from '../../settings/adminFeatures.ts';
 
 export interface PropMenuContext {
   collectionId: string;
@@ -844,11 +845,11 @@ function AddPropertyMenu({ opts, close }: { opts: AddPropertyOptions; close: () 
     opts.onCreated?.(pid, type);
     propertyCreatedHooks[type]?.({ anchor: opts.anchor ?? null, collectionId: opts.collectionId, propId: pid, viewId: (view ?? opts.view)?.id });
   };
-  // Verification: wikis and Business / Enterprise workspaces, one per database
+  // Verification: one per database. 요금제를 숨기면 위키가 아닌 데이터베이스에도 쓸 수 있다(위키 밖 페이지 검증과 같은 결정)
   const c = useCollection(opts.collectionId);
   const space = c ? records.get<SpaceRecord>('space', c.space_id) : undefined;
   const canVerify = !!c && !Object.values(c.schema).some((p) => p?.type === 'verification')
-    && (!!(c.format as Record<string, unknown> | undefined)?.is_wiki || space?.plan_type === 'business' || space?.plan_type === 'enterprise');
+    && (!PLANS_ENABLED || !!(c.format as Record<string, unknown> | undefined)?.is_wiki || space?.plan_type === 'business' || space?.plan_type === 'enterprise');
   const picker = PICKER_SECTIONS.map((s) => (s.id === 'advanced' && canVerify ? { ...s, types: [...s.types, 'verification' as PropertyType] } : s));
   const sections = picker.map((s) => ({ ...s, types: s.types.filter((t) => query === null || propertyTypeMeta(t).label.toLowerCase().includes(query.toLowerCase())) })).filter((s) => s.types.length);
   const flat = sections.flatMap((s) => s.types);

@@ -21,6 +21,7 @@ import { openIconPicker } from '../page/IconPicker.tsx';
 import { t } from './i18n.ts';
 import { TeamIcon } from './sidebar/TeamIcon.tsx';
 import { canCreateTeamspace, policyTooltip } from '../settings/spaceSettings.ts';
+import { PLANS_ENABLED } from '../settings/adminFeatures.ts';
 import { msg, rich } from '../settings/ui.tsx';
 import { PUBLIC_WEB_ENABLED } from '../page/publicWeb.ts';
 import './teamspaces.css';
@@ -516,7 +517,8 @@ function TeamPermissions({ team, space }: { team: TeamRecord; space?: SpaceRecor
 
 function TeamSecurity({ team, space }: { team: TeamRecord; space?: SpaceRecord }) {
   const manage = canManageTeam(team, space);
-  const enterprise = space?.plan_type === 'enterprise';
+  // 요금제를 숨기면 잠금도 없다(서버가 팀의 게스트·내보내기 막기를 지킨다)
+  const enterprise = !PLANS_ENABLED || space?.plan_type === 'enterprise';
   const wsOwner = (space?.permissions ?? []).some((p) => p.user_id === me() && (p.role as string) === 'owner');
   const st = (team.settings ?? {}) as Record<string, unknown>;
   const rows: { key: 'disable_public_access' | 'disable_guests' | 'disable_export'; title: string; ws: boolean; on: [string, string]; off: [string, string] }[] = [

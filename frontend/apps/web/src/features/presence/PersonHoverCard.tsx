@@ -85,7 +85,7 @@ function GuestUpgrade({ email }: { email?: string }) {
   return (
     <div role="button" className="nc-person-card-upgrade" aria-disabled={state === 'busy'} onClick={() => void run()}>
       {admin
-        ? <><span className="blue">{t('lp.presence.upgrade', 'Upgrade')}</span> {t('lp.presence.to_member', 'to member')}</>
+        ? <span className="blue">{t('lp.presence.upgrade', 'Upgrade to member')}</span>
         : <><span className="blue">{t('lp.presence.request', 'Request')}</span> {t('lp.presence.to_add_as_member', 'to add as member')}</>}
     </div>
   );

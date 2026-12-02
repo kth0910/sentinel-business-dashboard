@@ -37,6 +37,13 @@ const GATED: [string, string][] = [
   ['features/database/chrome/RelationFeatures.tsx', 'DEVELOPER_CONNECTIONS_ENABLED'],
   ['features/developer/SidebarSection.tsx', 'DEVELOPER_CONNECTIONS_ENABLED'],
   ['features/shell/sidebar/Customize.tsx', 'DEVELOPER_CONNECTIONS_ENABLED'],
+  ['features/settings/ui.tsx', 'PLANS_ENABLED'],
+  ['features/settings/sections/workspace.tsx', 'PLANS_ENABLED'],
+  ['features/settings/sections/workspace.tsx', 'UNENFORCED_SECURITY_ROWS'],
+  ['features/shell/teamspaces.tsx', 'PLANS_ENABLED'],
+  ['features/shell/sidebar/WorkspaceMenu.tsx', 'PLANS_ENABLED'],
+  ['features/page/ExportDialog.tsx', 'PLANS_ENABLED'],
+  ['features/database/properties/PropertyMenus.tsx', 'PLANS_ENABLED'],
 ];
 
 const FULL_ACCESS = { admin: true, owner: true, enterprise: true };
@@ -47,6 +54,7 @@ describe('제외한 계정·관리자·개발자 기능 숨기기', () => {
       account.PASSKEYS_ENABLED, account.TWO_STEP_ENABLED, account.SECONDARY_EMAILS_ENABLED, account.REMOVE_PASSWORD_ENABLED,
       account.ADD_PASSWORD_ENABLED, account.MULTI_ACCOUNT_ENABLED, admin.ADMIN_TOOLS_ENABLED, admin.DEVELOPER_CONNECTIONS_ENABLED,
       account.ACCOUNT_DELETION_ENABLED, account.WORKSPACE_DELETION_ENABLED, account.WORKSPACE_EXPORT_ENABLED, admin.RETAINED_PAGES_ENABLED,
+      admin.PLANS_ENABLED, admin.SSO_ENABLED,
     ]) expect(v).toBe(false);
   });
 
@@ -56,10 +64,13 @@ describe('제외한 계정·관리자·개발자 기능 숨기기', () => {
   });
 
   it('숨긴 설정 섹션은 주소로 열어도 계정 섹션으로 돌아간다', () => {
-    for (const key of ['analytics', 'audit-log', 'content-search', 'connections', 'developers', 'audit', 'developer', 'workspace-analytics']) {
+    for (const key of ['analytics', 'audit-log', 'content-search', 'connections', 'developers', 'audit', 'developer', 'workspace-analytics', 'plans', 'billing', 'upgrade', 'identity']) {
       expect(modal.normalizeSettingsKey(key, FULL_ACCESS), key).toBe('account');
     }
     expect(modal.normalizeSettingsKey('general', FULL_ACCESS)).toBe('general');
+    expect(modal.normalizeSettingsKey('requests', FULL_ACCESS)).toBe('requests');
+    // 관리자가 아니면 요청 섹션 대신(원래는 요금제) 계정 섹션
+    expect(modal.normalizeSettingsKey('requests', { admin: false, owner: false, enterprise: false })).toBe('account');
   });
 
   it('설정 검색에 숨긴 섹션과 계정 행이 없다', () => {
@@ -75,6 +86,15 @@ describe('제외한 계정·관리자·개발자 기능 숨기기', () => {
     // 막은 삭제·전체 내보내기 행도 검색에 없다
     for (const id of ['delete-account', 'delete-workspace', 'export-content', 'purge-retention']) expect(index.some((h) => h.id === id), id).toBe(false);
     expect(searchIndex.searchSettings('sessions', () => true).some((h) => h.id === 'logout-all')).toBe(true);
+  });
+
+  it('요금제·업그레이드·SSO와 서버가 지키지 않는 보안 줄은 설정 검색에 없다', () => {
+    const index = searchIndex.settingsIndex();
+    expect(index.filter((h) => [...admin.PLAN_SECTIONS, ...admin.SSO_SECTIONS].includes(h.section))).toEqual([]);
+    for (const id of admin.UNENFORCED_SECURITY_ROWS) expect(index.some((h) => h.id === id), id).toBe(false);
+    for (const q of ['upgrade', 'saml', 'scim', 'billing']) expect(searchIndex.searchSettings(q, () => true), q).toEqual([]);
+    // 서버가 지키는 보안 줄은 남는다
+    for (const id of ['disable-move-to-space', 'disable-export', 'allow-guests', 'trash-retention', 'export-members']) expect(index.some((h) => h.id === id), id).toBe(true);
   });
 
   it('비밀번호가 없는 계정에는 사내 계정 안내를 보인다', () => {

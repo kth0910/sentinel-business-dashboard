@@ -6,6 +6,7 @@ import { createRoot } from 'react-dom/client';
 import { openMenu, type MenuItemDef } from '../../components/Menu.tsx';
 import { Icon } from '../../components/Icon.tsx';
 import { useUI } from '../../lib/store/ui.ts';
+import { PLANS_ENABLED } from './adminFeatures.ts';
 import { getLocale, t } from '../shell/i18n.ts';
 import koBundle from '../shell/i18n.ko-KR.json';
 
@@ -256,6 +257,7 @@ export function Pills<V extends string>({ value, items, onChange, big }: { value
 
 /** Plan-gated hint ("<highlight>Upgrade</highlight> to …"), an upsell row: opens Explore plans. */
 export function Upsell({ text, onClick }: { text: string; onClick?: () => void }) {
+  if (!PLANS_ENABLED) return null; // 사내용: 요금제·업그레이드 안내를 보이지 않는다
   return (
     <div
       role="button"

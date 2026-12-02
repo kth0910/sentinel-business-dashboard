@@ -415,7 +415,7 @@ function GuestsTable({ space, admin, guests, loading, onRemoved }: { space: Spac
     const ok = await confirmDialog({
       title: t('lp.settings.count_plural_one_other_7449', '{count, plural, one {Move # guest to member?} other {Move # guests to members?}}', { count: ids.length }),
       description: t('lp.settings.they_ll_become_members_of_with', 'They’ll become members of {workspaceName}, with access to everything members can see. Paid plans bill a seat for each member.', { workspaceName: space.name }),
-      confirmLabel: t('lp.settings.upgrade', 'Upgrade'),
+      confirmLabel: t('lp.settings.upgrade_guests', 'Move to member'),
     });
     if (!ok) return;
     try {
@@ -480,7 +480,7 @@ function GuestsTable({ space, admin, guests, loading, onRemoved }: { space: Spac
                 <div className="c-role" role="cell">
                   {admin && (
                     <span className="nc-set-btn-row">
-                      <Button small onClick={() => void upgrade([g.userId])}>{t('lp.settings.upgrade', 'Upgrade')}</Button>
+                      <Button small onClick={() => void upgrade([g.userId])}>{t('lp.settings.upgrade_guests', 'Move to member')}</Button>
                       <span role="button" className="nc-set-icon-btn" aria-label={t('lp.settings.more', 'More')} onClick={(e) => openMenu(e.currentTarget as HTMLElement, {
                         width: 220,
                         sections: [{
@@ -555,7 +555,7 @@ function SuggestionsTab({ space, rows, onUpgraded }: { space: SpaceRecord; rows:
               </div>
             </div>
             <div className="c-wide" role="cell"><span className="nc-set-cell-btn plain">{g.reason}</span></div>
-            <div className="c-role" role="cell"><Button small variant="primary" onClick={() => void upgrade([g.userId])}>{t('lp.settings.upgrade', 'Upgrade')}</Button></div>
+            <div className="c-role" role="cell"><Button small variant="primary" onClick={() => void upgrade([g.userId])}>{t('lp.settings.upgrade_guests', 'Move to member')}</Button></div>
           </div>
         ))}
       </div>
