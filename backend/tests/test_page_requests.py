@@ -2,6 +2,7 @@
 from app.notifications.requests import page_approvers
 from app.records.permissions import Lookup, effective_role
 from app.records.store import get_record
+from app.sharing.policy import GUESTS_OFF_MESSAGE
 from tests.db_fixtures import add_permissions, set_fields
 from tests.share_fixtures import as_user, call, hooks, mws, perm, sws  # noqa: F401
 from tests.test_comment_notify import notes
@@ -80,6 +81,31 @@ async def test_request_and_approve(client, db, sws, hooks):
     assert await _role(db, p, sws["u3"]) == "reader"
     same = (await call(client, "decideAccessRequest", {"requestId": rid, "approve": True, "role": "reader"})).json()
     assert same["already"] is True
+    # 페이지 역할이 아닌 값으로는 바꾸지 않고, 알림도 다시 가지 않는다
+    bad = (await call(client, "decideAccessRequest", {"requestId": rid, "approve": True, "role": "owner"})).json()
+    assert bad["already"] is True and bad["role"] == "reader"
+    assert len(await notes(db, sws["u3"])) == 2
+
+
+async def test_guest_approve_policy(client, db, sws):
+    """밖 사람(u4) 요청: 게스트를 막은 워크스페이스에서는 소유자가 아닌 전체 권한자가 승인할 수 없다."""
+    p = sws["P"]
+    await add_permissions(db, p, perm(sws["u2"], "editor"))
+    await as_user(client, "park@example.com")
+    res = (await call(client, "requestPageAccess", {"pageId": p})).json()
+    rid = res["requestId"]
+    [n] = [x for x in await notes(db, sws["u2"]) if x["type"] == "access_requested"]
+    assert n["activity"]["external"] is True
+    await set_fields(db, "space", sws["space"], disable_guests=True)
+    await as_user(client, "kim@example.com")
+    r = await call(client, "decideAccessRequest", {"requestId": rid, "approve": True})
+    assert r.status_code == 403 and r.json()["message"] == GUESTS_OFF_MESSAGE
+    assert await _role(db, p, sws["u4"]) == "none"
+    # 소유자는 게스트 금지의 예외라 승인할 수 있다
+    await as_user(client, "hong@example.com")
+    out = (await call(client, "decideAccessRequest", {"requestId": rid, "approve": True})).json()
+    assert out == {"status": "approved", "role": "reader", "requestId": rid}
+    assert await _role(db, p, sws["u4"]) == "reader"
 
 
 async def test_edit_request(client, db, sws):
@@ -166,6 +192,10 @@ async def test_approvers(db, sws):
     assert await approvers(p, u3) == []
     await set_fields(db, "block", p, permissions=[], created_by_id=u3)
     assert await approvers(p, u3) == [u1]  # 권한 목록이 없는 공간 직속 페이지: 멤버 모두 자기 공간 역할
-    # 팀 홈 아래 페이지면 팀 소유자
-    assert u1 in await approvers(sws["team_home"], u3)
-    assert u1 not in await approvers(sws["team_home"], u1)
+    # 팀 직속 페이지면 팀 소유자: 관리자가 아닌 u2를 팀 소유자로(u1은 일반 팀 멤버, 만든 사람은 요청자 u3)
+    home = sws["team_home"]
+    team = await get_record(db, "team", sws["team"])
+    membership = [{**m, "role": "member"} for m in team["membership"] if m.get("user_id") != u2]
+    await set_fields(db, "team", sws["team"], membership=[*membership, {"user_id": u2, "role": "owner"}])
+    await set_fields(db, "block", home, created_by_id=u3)
+    assert await approvers(home, u3) == [u2]

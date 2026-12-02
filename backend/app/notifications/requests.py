@@ -319,7 +319,7 @@ async def decide_access_request(ctx: RpcContext, body: dict[str, Any]) -> dict[s
         # 권한 쓰기(apply_as_user)가 따로 잠그고 커밋하므로 페이지 요청은 ServerWrite 하나로 감싸지 않는다
         approve, role_in = bool(body.get("approve")), body.get("role")
         # 이미 승인한 요청도 전체 권한이 있는 사람이 다른 역할로 바꿀 수 있다("Change")
-        change = req["status"] == "approved" and approve and bool(role_in) and role_in != req["role"]
+        change = req["status"] == "approved" and approve and role_in in PAGE_ROLES and role_in != req["role"]
         if req["status"] == "pending" or change:
             return {**await resolve_page(ctx, req, uid, approve, role_in), "requestId": req["id"]}
         return {"status": req["status"], "role": req["role"], "requestId": req["id"], "already": True}
