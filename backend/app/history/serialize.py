@@ -13,9 +13,11 @@ import json
 from collections import deque
 from typing import Any
 
+from sqlalchemy import Numeric, case, cast, func, select
+
 from app.records.pages import DATABASE_TYPES, PAGE_TYPES, page_id_of
 from app.records.permissions import Lookup
-from app.records.store import children_of
+from app.records.store import records
 
 MAX_SNAPSHOT_BLOCKS = 5000
 MAX_SNAPSHOT_DATABASES = 20
@@ -67,6 +69,22 @@ def _strip_row(r: dict) -> dict:
     return {k: v for k, v in r.items() if k not in ("content", "discussions")}
 
 
+async def _rows(lookup: Lookup, collection_id: str) -> list[dict]:
+    """데이터 소스의 살아 있는 행(템플릿 제외) 만든 순서로 MAX_SNAPSHOT_ROWS개까지. 행이 많아도 그만큼만 읽는다."""
+    ct = records.c.data["created_time"]
+    created = case((func.jsonb_typeof(ct) == "number", cast(ct.astext, Numeric)), else_=0)  # 숫자가 아니면 0
+    q = (
+        select(records.c.data)
+        .where(
+            records.c.tbl == "block", records.c.parent_id == collection_id, records.c.parent_table == "collection",
+            records.c.alive.is_(True), func.coalesce(records.c.data["is_template"].astext, "false") != "true",
+        )
+        .order_by(created, records.c.id)
+        .limit(MAX_SNAPSHOT_ROWS)
+    )
+    return list((await lookup.db.execute(q)).scalars())
+
+
 async def _databases(lookup: Lookup, page_id: str, blocks: list[dict]) -> dict[str, dict]:
     out: dict[str, dict] = {}
     for b in blocks:
@@ -84,22 +102,19 @@ async def _databases(lookup: Lookup, page_id: str, blocks: list[dict]) -> dict[s
         snap: dict[str, Any] = {"blockId": b["id"], "collectionId": col["id"] if col else None, "owned": owned, "views": views}
         if owned:
             snap["collection"] = col
-            rows = [
-                r for r in await children_of(lookup.db, "block", col["id"])
-                if r.get("parent_table") == "collection" and r.get("alive") and not r.get("is_template")
-            ]
-            rows.sort(key=lambda r: (r.get("created_time") or 0, r["id"]))
-            snap["rows"] = [_strip_row(r) for r in rows[:MAX_SNAPSHOT_ROWS]]
+            snap["rows"] = [_strip_row(r) for r in await _rows(lookup, col["id"])]
         out[b["id"]] = snap
     return out
 
 
-async def serialize_page(lookup: Lookup, page_id: str, *, max_blocks: int | None = None) -> dict | None:
-    """페이지 버전 내용 {"blocks", "databases"?}. 블록이 너무 많으면 None."""
+async def serialize_page(
+    lookup: Lookup, page_id: str, *, max_blocks: int | None = None, with_databases: bool = True,
+) -> dict | None:
+    """페이지 버전 내용 {"blocks", "databases"?}. 블록이 너무 많으면 None. `with_databases=False`면 블록만."""
     blocks = await _page_blocks(lookup, page_id, max_blocks if max_blocks is not None else MAX_SNAPSHOT_BLOCKS)
     if blocks is None:
         return None
-    databases = await _databases(lookup, page_id, blocks)
+    databases = await _databases(lookup, page_id, blocks) if with_databases else {}
     return {"blocks": blocks, "databases": databases} if databases else {"blocks": blocks}
 
 

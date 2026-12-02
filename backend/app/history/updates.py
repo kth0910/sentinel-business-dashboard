@@ -150,15 +150,16 @@ async def get_page_updates(ctx: RpcContext, body: dict[str, Any]) -> dict[str, A
         .order_by(page_activity.c.created_time.desc()).limit(limit)
     )).all()
     rm = RecordMapBuilder(lookup, uid)
-    live = await serialize_page(lookup, pid) or {"blocks": [await lookup.block(pid)]}
+    # 비교에는 블록만 쓴다(데이터베이스 행 값은 읽지 않는다)
+    live = await serialize_page(lookup, pid, with_databases=False) or {"blocks": [await lookup.block(pid)]}
     live_blocks = (await redact_version_data(lookup, pid, {"blocks": live["blocks"]}, uid))["blocks"]
     cache: dict[str, list[dict]] = {}
 
     async def snap_blocks(snap_id: str) -> list[dict]:
         if snap_id not in cache:
-            row = (await ctx.db.execute(select(page_snapshots.c.data).where(page_snapshots.c.id == snap_id))).first()
-            data = row.data if row is not None and isinstance(row.data, dict) else {}
-            cache[snap_id] = (await redact_version_data(lookup, pid, {"blocks": data.get("blocks") or []}, uid))["blocks"]
+            col = page_snapshots.c.data["blocks"]
+            blocks = (await ctx.db.execute(select(col).where(page_snapshots.c.id == snap_id))).scalar_one_or_none()
+            cache[snap_id] = (await redact_version_data(lookup, pid, {"blocks": blocks or []}, uid))["blocks"]
         return cache[snap_id]
 
     items: list[dict] = []

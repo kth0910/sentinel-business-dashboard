@@ -19,8 +19,8 @@ from app.history.access import redact_version_data, restorable_properties, role_
 from app.history.serialize import MAX_SNAPSHOT_ROWS, content_key, serialize_page, snapshot_blocks
 from app.history.store import latest_snapshot, page_snapshots, snapshot_bookmarks
 from app.records.apply import WRITE_LOCK_KEY
-from app.records.pages import DATABASE_TYPES, PAGE_TYPES
-from app.records.permissions import Lookup, role_at_least
+from app.records.pages import DATABASE_TYPES, PAGE_TYPES, page_id_of
+from app.records.permissions import Lookup, record_role, role_at_least
 from app.records.recordmap import RecordMapBuilder
 from app.records.richtext import to_plain_text
 from app.records.store import children_of
@@ -204,6 +204,13 @@ def _name_of(col: dict | None) -> str:
     return to_plain_text((col or {}).get("name")) or "제목 없음"
 
 
+async def _readable_name(lookup: Lookup, col: dict | None, user_id: str) -> str:
+    """지금 데이터 소스 이름. 읽을 수 없는 데이터 소스(연결된 데이터베이스의 원본 등)는 "제목 없음"."""
+    if col and await record_role(lookup, "collection", col, user_id) == "none":
+        return "제목 없음"
+    return _name_of(col)
+
+
 async def restore_plan(lookup: Lookup, page_id: str, databases: dict, user_id: str, restore_inline: bool) -> list[dict]:
     """원본 databaseRestorePlan: 데이터베이스마다 복원이 할 일("restored" | "unchanged" | "removed" | "views_only")."""
     plan: list[dict] = []
@@ -211,9 +218,12 @@ async def restore_plan(lookup: Lookup, page_id: str, databases: dict, user_id: s
         if not isinstance(d, dict):
             continue
         inline = d.get("blockId") != page_id
-        col = d.get("collection") if isinstance(d.get("collection"), dict) else await lookup.collection(d.get("collectionId"))
+        if isinstance(d.get("collection"), dict):
+            name = _name_of(d["collection"])  # 이 페이지가 가진 데이터 소스(버전 값, 이미 가린 것)
+        else:
+            name = await _readable_name(lookup, await lookup.collection(d.get("collectionId")), user_id)
         status = "views_only" if not d.get("owned") else ("unchanged" if inline and not restore_inline else "restored")
-        item: dict[str, Any] = {"blockId": d.get("blockId"), "name": _name_of(col), "status": status}
+        item: dict[str, Any] = {"blockId": d.get("blockId"), "name": name, "status": status}
         if status == "restored":
             problem = await database_restore_problem(lookup, d.get("blockId"), user_id)
             if problem:
@@ -227,7 +237,7 @@ async def restore_plan(lookup: Lookup, page_id: str, databases: dict, user_id: s
         if await role_of(lookup, b["id"], user_id) == "none":
             continue
         col = await lookup.collection(b.get("collection_id"))
-        plan.append({"blockId": b["id"], "name": _name_of(col), "status": "removed",
+        plan.append({"blockId": b["id"], "name": await _readable_name(lookup, col, user_id), "status": "removed",
                      "owned": bool(col) and col.get("parent_id") == b["id"], "rows": 0, "inline": True})
     return plan
 
@@ -317,6 +327,17 @@ async def database_restore_ops(lookup: Lookup, d: dict, user_id: str, now: int, 
 
 # ---------------------------------------------------------------- 페이지 복원
 
+def _ids(value: Any) -> list[str]:
+    return [v for v in value if isinstance(v, str) and v] if isinstance(value, list) else []
+
+
+async def _home_page(lookup: Lookup, rec: dict) -> str | None:
+    """블록이 지금 들어 있는 페이지(하위 페이지면 그 부모가 들어 있는 페이지)."""
+    if rec.get("type") in PAGE_TYPES:
+        parent = await lookup.block(rec.get("parent_id")) if rec.get("parent_table") == "block" else None
+        return await page_id_of(lookup, parent) if parent else None
+    return await page_id_of(lookup, rec)
+
 def _lock_format(fmt: Any, live: dict) -> dict:
     """데이터베이스 잠금은 복원해도 지금 값을 지킨다."""
     lf = live.get("format") if isinstance(live.get("format"), dict) else {}
@@ -328,23 +349,63 @@ async def restore_ops(lookup: Lookup, page_id: str, blocks: list[dict], user_id:
     지금 읽을 수 없는 블록(가린 하위 페이지, 다른 곳으로 옮겨 간 블록)은 건드리지 않는다."""
     current = await lookup.block(page_id)
     space_id = current.get("space_id")
-    skipped = await unreadable_version_blocks(lookup, page_id, blocks, user_id)
     live_map = await lookup.get_many("block", [b["id"] for b in blocks])
     snap_ids = {b["id"] for b in blocks}
+    # 건드리지 않는 버전 블록: 지금 읽을 수 없는 것, 그 뒤 다른 페이지로 옮겨 간 것(다시 데려오면 두 페이지가 같은
+    # 블록을 가리킨다), 잠긴 데이터베이스
+    skipped = await unreadable_version_blocks(lookup, page_id, blocks, user_id)
+    for b in blocks:
+        live = live_map.get(b["id"])
+        if b["id"] == page_id or live is None or b["id"] in skipped:
+            continue
+        if await _home_page(lookup, live) != page_id or (is_database_locked(live) and live.get("type") in DATABASE_TYPES):
+            skipped.add(b["id"])
+    # 이 버전 뒤에 더해진 블록: 지울 것과 남길 것(읽을 수 없는 것, 잠긴 데이터베이스)
+    live_page = await serialize_page(lookup, page_id, max_blocks=MAX_RESTORE_BLOCKS)
+    if live_page is None:
+        raise ValidationError(TOO_BIG)
+    live_blocks = {b["id"]: b for b in live_page.get("blocks") or []}
+    removed: list[dict] = []
+    kept_new: set[str] = set()
+    for b in live_blocks.values():
+        if b["id"] == page_id or b["id"] in snap_ids:
+            continue
+        if (is_database_locked(b) and b.get("type") in DATABASE_TYPES) or await role_of(lookup, b["id"], user_id) == "none":
+            kept_new.add(b["id"])
+        else:
+            removed.append(b)
+    # 버전 밖 ID(영구 삭제된 하위 페이지의 본문, 예전부터 남은 빈 항목 등)는 지금 있는 것만 목록에 남긴다
+    outside = {cid for b in blocks for cid in _ids(b.get("content")) if cid not in snap_ids}
+    existing = {k for k, v in (await lookup.get_many("block", sorted(outside))).items() if v} if outside else set()
     ops: list[dict] = []
 
     def content_of(b: dict) -> Any:
-        # 건너뛴 블록은 지금도 이 블록의 진짜 자식일 때만 목록에 남긴다(옮겨 간 블록을 다시 데려오지 않는다)
         content = b.get("content")
         if not isinstance(content, list):
             return content
-        out = []
+        live = live_map.get(b["id"])
+        out: list[str] = []
         for cid in content:
-            if cid in skipped:
-                live = live_map.get(cid)
-                if not live or live.get("parent_table") != "block" or live.get("parent_id") != b["id"]:
-                    continue
-            out.append(cid)
+            if not isinstance(cid, str):
+                continue
+            if cid in snap_ids:
+                if cid in skipped:
+                    # 건너뛴 블록은 지금도 이 블록의 진짜 자식일 때만 남긴다
+                    c = live_map.get(cid)
+                    if not c or c.get("parent_table") != "block" or c.get("parent_id") != b["id"]:
+                        continue
+            elif cid not in existing and cid not in kept_new:
+                continue
+            if cid not in out:
+                out.append(cid)
+        # 남기는 새 블록(읽을 수 없는 하위 페이지·잠긴 데이터베이스)이 지금 이 블록 아래 있으면 그 자리를 지킨다
+        live_content = _ids((live or {}).get("content"))
+        for i, cid in enumerate(live_content):
+            c = live_blocks.get(cid)
+            if cid not in kept_new or cid in out or not c or c.get("parent_id") != b["id"]:
+                continue
+            prev = next((x for x in reversed(live_content[:i]) if x in out), None)
+            out.insert(out.index(prev) + 1 if prev else 0, cid)
         return out
 
     for b in blocks:
@@ -366,8 +427,7 @@ async def restore_ops(lookup: Lookup, page_id: str, blocks: list[dict], user_id:
                     args.pop(key, None)
             if current.get("parent_table") == "collection":
                 args["properties"] = await restorable_properties(lookup, current, rest.get("properties"), user_id)
-            if current.get("type") == "collection_view_page":
-                args["format"] = _lock_format(rest.get("format"), current)
+            args["format"] = _lock_format(rest.get("format"), current)  # 페이지·데이터베이스 잠금은 지금 값
             ops.append({"pointer": _ptr("block", page_id, space_id), "path": [], "command": "set", "args": args})
             continue
         if b["id"] in skipped:
@@ -379,11 +439,12 @@ async def restore_ops(lookup: Lookup, page_id: str, blocks: list[dict], user_id:
                 ops.append({"pointer": _ptr("block", b["id"], space_id), "path": [], "command": "update",
                             "args": {"alive": True, "parent_id": b.get("parent_id"), "parent_table": b.get("parent_table")}})
             else:
-                ops.append({"pointer": _ptr("block", b["id"], space_id), "path": [], "command": "set", "args": {**rest, "alive": True}})
+                # 영구 삭제된 하위 페이지: 버전에 담긴 그 페이지 블록만(본문·토론은 함께 지워졌다)
+                ops.append({"pointer": _ptr("block", b["id"], space_id), "path": [], "command": "set",
+                            "args": {**rest, "alive": True, "discussions": []}})
             continue
-        if live is not None and is_database_locked(live) and live.get("type") in DATABASE_TYPES:
-            continue  # 잠긴 데이터베이스 블록은 그대로
-        args = {**rest, "alive": True, "discussions": (live or {}).get("discussions", rest.get("discussions"))}
+        # 지금 없는 블록을 다시 만들 때 토론은 비운다(영구 삭제로 함께 지워졌다)
+        args = {**rest, "alive": True, "discussions": live.get("discussions", []) if live is not None else []}
         if live is not None:
             for key in ("permissions", "permissions_unlinked", "permissions_pre_unlink"):
                 if key in live:
@@ -394,16 +455,7 @@ async def restore_ops(lookup: Lookup, page_id: str, blocks: list[dict], user_id:
                 args["format"] = _lock_format(rest.get("format"), live)
         ops.append({"pointer": _ptr("block", b["id"], space_id), "path": [], "command": "set", "args": args})
     # 이 버전 뒤에 더해진 블록은 지운다(하위 페이지는 휴지통으로)
-    live_page = await serialize_page(lookup, page_id, max_blocks=MAX_RESTORE_BLOCKS)
-    if live_page is None:
-        raise ValidationError(TOO_BIG)
-    for b in live_page.get("blocks") or []:
-        if b["id"] == page_id or b["id"] in snap_ids:
-            continue
-        if is_database_locked(b) and b.get("type") in DATABASE_TYPES:
-            continue
-        if await role_of(lookup, b["id"], user_id) == "none":
-            continue
+    for b in removed:
         args = {"alive": False, "deleted_time": now, "deleted_by_id": user_id} if b.get("type") in PAGE_TYPES else {"alive": False}
         ops.append({"pointer": _ptr("block", b["id"], space_id), "path": [], "command": "update", "args": args})
     return ops

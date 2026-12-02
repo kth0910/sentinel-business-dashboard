@@ -30,7 +30,7 @@ DELETE_AFTER_DAYS = 90
 MAX_PER_PAGE = 1000
 LOG_DAYS = 365
 
-_ensured = False  # 이 프로세스에서 예약이 저장된 것을 확인했는지
+_ensured: int | None = None  # 이 프로세스에서 예약이 저장된 것을 마지막으로 확인한 시각(하루마다 다시 본다)
 
 
 def next_run(now: int) -> int:
@@ -43,12 +43,13 @@ def next_run(now: int) -> int:
 
 
 async def ensure_scheduled(db: AsyncSession, now: int) -> None:
-    """정리 작업이 예약돼 있지 않으면 넣는다(부른 쪽 트랜잭션에 들어감). 저장된 것을 한 번 보면 그 뒤로는 묻지 않는다."""
+    """정리 작업이 예약돼 있지 않으면 넣는다(부른 쪽 트랜잭션에 들어감). 저장된 것을 보면 하루 동안은 묻지 않는다
+    (작업이 거듭 실패해 스케줄러가 버린 경우에도 다음 날 다시 예약된다)."""
     global _ensured
-    if _ensured:
+    if _ensured is not None and now - _ensured < DAY_MS:
         return
     if await get_job(db, JOB) is not None:
-        _ensured = True
+        _ensured = now
         return
     await schedule_job(db, JOB, JOB, next_run(now))
 

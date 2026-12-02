@@ -166,3 +166,21 @@ async def test_snapshot_caps(client, db, hws, clock, monkeypatch):
     assert await snapshots(db, p) == []
     assert len(await activities(db, p)) == 1
     assert MAX_SNAPSHOT_BLOCKS == 5000
+    # 버전을 남기지 못한 페이지는 쓰기마다 다시 읽지 않는다(10분에 한 번)
+    from app.history import record
+
+    calls = []
+    real = record.serialize_page
+
+    async def counting(*a, **kw):
+        calls.append(1)
+        return await real(*a, **kw)
+
+    monkeypatch.setattr(record, "serialize_page", counting)
+    for i in range(3):
+        clock.tick(2 * MIN)
+        await set_title(client, sp, t, f"다시 {i}")
+    assert calls == []
+    clock.tick(10 * MIN)
+    await set_title(client, sp, t, "10분 뒤")
+    assert len(calls) == 1

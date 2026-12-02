@@ -101,7 +101,7 @@ def test_next_run():
 
 
 async def test_job_scheduled_and_reschedules(client, db, hws, clock, monkeypatch):
-    monkeypatch.setattr(retention, "_ensured", False)
+    monkeypatch.setattr(retention, "_ensured", None)
     await db.execute(delete(scheduled_jobs).where(scheduled_jobs.c.key == retention.JOB))
     await db.commit()
     await set_title(client, hws["space"], hws["T"], "바뀜")  # 첫 기록이 정리 작업을 예약한다

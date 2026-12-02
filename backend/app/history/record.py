@@ -143,6 +143,9 @@ async def _collect(lookup: Lookup, stored: Lookup, changed: dict) -> dict[str, _
             pages[page_id] = _PageNote(space_id=space_id)
         return pages[page_id]
 
+    # 저장 전 값을 표마다 한 번에 읽어 둔다(바뀐 레코드마다 질의하지 않게)
+    for table in _HISTORY_TABLES:
+        await stored.get_many(table, [ch.record.get("id") for ch in changed.values() if ch.table == table])
     for ch in changed.values():
         if ch.table not in _HISTORY_TABLES:
             continue
@@ -221,19 +224,37 @@ async def _maybe_snapshot_before(db: AsyncSession, stored: Lookup, page_id: str,
     page = await stored.block(page_id)
     if not page or page.get("alive") is False:
         return  # 새로 만든 페이지(전 상태 없음)나 휴지통의 페이지
+    tried = _skipped_at.get(page_id)
+    if tried is not None and now - tried < SNAPSHOT_INTERVAL_MS:
+        return  # 방금 버전을 남기지 못한 페이지(너무 큼·내용 같음)는 10분에 한 번만 다시 본다
     last = await latest_snapshot(db, page_id)
     edited = await last_edit_time(db, page_id)
     if last is None:
         at = min(edited or page.get("last_edited_time") or now - 1, now - 1)
         authors = await authors_since(db, page_id, 0)
-        await take_snapshot(db, stored, page_id, authors, int(at))
+        _note_attempt(page_id, now, await take_snapshot(db, stored, page_id, authors, int(at)))
         return
     if edited is None or edited <= last.created_time:
         return  # 마지막 버전 뒤 편집 없음
     if now - edited < IDLE_MS and now - await burst_start(db, page_id, last.created_time) < SNAPSHOT_INTERVAL_MS:
         return  # 아직 같은 편집 묶음(묶음이 시작된 지 10분이 안 됨)
     authors = await authors_since(db, page_id, last.created_time)
-    await take_snapshot(db, stored, page_id, authors, min(edited, now - 1))
+    _note_attempt(page_id, now, await take_snapshot(db, stored, page_id, authors, min(edited, now - 1)))
+
+
+# 버전을 남기지 못한 페이지와 그 시각(프로세스 안). 못 남긴 이유(블록 상한, 비교에 안 드는 변경)가 그대로면 쓰기마다
+# 페이지 전체를 다시 읽게 되므로 10분에 한 번으로 줄인다. 서버는 프로세스 하나다.
+_skipped_at: dict[str, int] = {}
+MAX_SKIPPED = 10_000
+
+
+def _note_attempt(page_id: str, now: int, taken: bool) -> None:
+    if taken:
+        _skipped_at.pop(page_id, None)
+        return
+    if len(_skipped_at) >= MAX_SKIPPED:
+        _skipped_at.clear()
+    _skipped_at[page_id] = now
 
 
 async def _note_activity(db: AsyncSession, user_id: str, page_id: str, n: _PageNote, now: int) -> None:

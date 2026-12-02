@@ -6,6 +6,7 @@ from app.history import record
 from app.history.store import page_snapshots
 from app.records.permissions import Lookup
 from app.records.store import get_record, new_id
+from tests.comment_fixtures import add_thread
 from tests.db_fixtures import add_permissions, create_database, set_fields, text
 from tests.history_fixtures import (  # noqa: F401  (픽스처)
     MIN,
@@ -214,3 +215,67 @@ async def test_restore_row_page_keeps_hidden_property(client, db, hws, clock):
     assert props["title"] == text("행")
     assert props["pay"] == text("9")  # 볼 수 없는 속성은 오늘 값
     assert "pay" not in res.json()["recordMap"]["block"][row]["value"]["value"]["properties"]
+
+
+async def test_restore_keeps_new_unreadable_subpage_in_place(client, db, hws, clock):
+    sp, p, t = hws["space"], hws["P"], hws["T"]
+    await add_permissions(db, p, perm(hws["u2"], "read_and_write"))
+    base = await _snap(db, p, clock.tick(MIN), hws["u1"])
+    before = (await get_record(db, "block", p))["content"]
+    assert before[-1] == t
+    # 버전 뒤 u1이 만든, u2는 못 보는 하위 페이지
+    s = await add_page(client, sp, p, "비공개 하위")
+    await set_fields(db, "block", s, permissions_unlinked=True, permissions=[perm(hws["u1"], "editor")])
+    t2 = await add_text(client, sp, p, "더한 줄")
+    await as_user(client, "kim@example.com")
+    clock.tick(MIN)
+    res = await _restore(client, base)
+    assert res.status_code == 200, res.text
+    page = await get_record(db, "block", p)
+    assert page["content"] == [*before, s]  # 지울 수 없는 블록은 지금 자리(앞 형제 t 뒤)에 남는다
+    assert (await get_record(db, "block", s))["alive"] is True
+    assert (await get_record(db, "block", t2))["alive"] is False
+
+
+async def test_restore_with_permanently_deleted_subpage(client, db, hws, clock):
+    sp, p = hws["space"], hws["P"]
+    c = await add_page(client, sp, p, "하위")
+    await add_text(client, sp, c, "하위 본문")
+    tc = await add_text(client, sp, p, "댓글 단 줄")
+    await add_thread(client, tc, sp, text("메모"))
+    base = await _snap(db, p, clock.tick(MIN), hws["u1"])
+    # 하위 페이지를 휴지통에서 영구 삭제하고, 댓글 단 줄은 다른 페이지로 옮긴 뒤 그 페이지째 영구 삭제
+    await set_fields(db, "block", c, alive=False, deleted_time=1)
+    assert (await call(client, "deleteBlocksPermanently", {"blockIds": [c]})).status_code == 200
+    q = await add_page(client, sp, hws["team_home"], "옮긴 곳")
+    await set_fields(db, "block", tc, parent_id=q)
+    await set_fields(db, "block", q, content=[tc], alive=False, deleted_time=1)
+    page = await get_record(db, "block", p)
+    await set_fields(db, "block", p, content=[x for x in page["content"] if x != tc])
+    assert (await call(client, "deleteBlocksPermanently", {"blockIds": [q]})).status_code == 200
+    assert await get_record(db, "block", tc) is None
+    clock.tick(MIN)
+    res = await _restore(client, base)
+    assert res.status_code == 200, res.text
+    sub = await get_record(db, "block", c)
+    assert sub["alive"] is True and sub["content"] == [] and _title(sub) == "하위"
+    line = await get_record(db, "block", tc)
+    assert line["alive"] is True and line["discussions"] == []
+
+
+async def test_restore_leaves_block_moved_to_other_page(client, db, hws, clock):
+    sp, p, t = hws["space"], hws["P"], hws["T"]
+    base = await _snap(db, p, clock.tick(MIN), hws["u1"])
+    q = await add_page(client, sp, hws["team_home"], "옮긴 곳")
+    res = await apply(client, tx(
+        op("block", p, ["content"], "listRemove", {"id": t}, space_id=sp),
+        op("block", t, [], "update", {"parent_id": q, "parent_table": "block"}, space_id=sp),
+        op("block", q, ["content"], "listAfter", {"id": t}, space_id=sp),
+    ))
+    assert res.status_code == 200, res.text
+    clock.tick(MIN)
+    res = await _restore(client, base)
+    assert res.status_code == 200, res.text
+    assert (await get_record(db, "block", t))["parent_id"] == q
+    assert t not in (await get_record(db, "block", p))["content"]
+    assert t in (await get_record(db, "block", q))["content"]

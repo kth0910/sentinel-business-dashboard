@@ -18,7 +18,7 @@ from app.history.access import role_of
 from app.history.store import page_activity, page_snapshots, page_views, snapshot_bookmarks
 from app.records.apply import WRITE_LOCK_KEY
 from app.records.pages import PAGE_TYPES
-from app.records.permissions import Lookup, role_at_least
+from app.records.permissions import Lookup, record_role, role_at_least
 from app.records.recordmap import RecordMapBuilder
 from app.records.richtext import to_plain_text
 from app.records.store import records
@@ -82,7 +82,9 @@ async def _ancestry(lookup: Lookup, b: dict, user_id: str) -> tuple[list[dict], 
             team_id = cur.get("parent_id")
             team = await lookup.team(team_id)
             if team:
-                crumbs.insert(0, {"id": team["id"], "table": "team", "title": team.get("name") or ""})
+                # 볼 수 없는 팀스페이스(비공개 팀 안의 페이지를 직접 공유받은 사람)는 이름을 비운다
+                visible = await record_role(lookup, "team", team, user_id) != "none"
+                crumbs.insert(0, {"id": team["id"], "table": "team", "title": (team.get("name") or "") if visible else ""})
             break
         else:
             break
