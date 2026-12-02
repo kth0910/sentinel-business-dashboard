@@ -38,6 +38,8 @@ import app.templates.gallery  # noqa: F401  (템플릿 갤러리 RPC와 template
 import app.wiki.wiki  # noqa: F401  (위키 만들기·되돌리기 RPC 등록)
 import app.wiki.verify  # noqa: F401  (페이지 검증 RPC와 검증 만료 작업 처리기 등록)
 import app.automations.handlers  # noqa: F401  (자동화·반복 템플릿·버튼 서버 단계 RPC, 자동화 작업 처리기와 automation_runs 테이블 등록)
+import app.forms.handlers  # noqa: F401  (양식 응답 RPC 등록)
+import app.library  # noqa: F401  (라이브러리 페이지 정보 RPC 등록)
 from app.auth.providers import get_auth_provider
 from app.config import get_settings
 from app.db import SessionLocal, get_db
