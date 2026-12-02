@@ -12,18 +12,18 @@ export type Aggregator =
 export type AggregationSpec = Aggregator | { operator: 'count_per_group' | 'percent_per_group'; groupName: string };
 
 export const AGGREGATION_LABEL: Record<Aggregator, string> = {
-  show_original: 'Show source values', show_unique: 'Show distinct values', count: 'Count items', count_values: 'Count filled values', unique: 'Count distinct values',
-  empty: 'Count blank', not_empty: 'Count filled', percent_empty: 'Percent blank', percent_not_empty: 'Percent filled',
-  sum: 'Sum', average: 'Average', median: 'Median', min: 'Min', max: 'Max', range: 'Range',
-  earliest_date: 'Earliest date', latest_date: 'Latest date', date_range: 'Date range',
-  checked: 'Checked', unchecked: 'Unchecked', percent_checked: 'Percent checked', percent_unchecked: 'Percent unchecked',
-  count_per_group: 'Items per group', percent_per_group: 'Share per group',
+  show_original: '원래 값 표시', show_unique: '고유 값 표시', count: '항목 세기', count_values: '채워진 값 세기', unique: '고유 값 세기',
+  empty: '빈 값 세기', not_empty: '값 있는 항목 세기', percent_empty: '빈 값 비율', percent_not_empty: '값 있는 항목 비율',
+  sum: '합계', average: '평균', median: '중앙값', min: '최솟값', max: '최댓값', range: '범위',
+  earliest_date: '가장 이른 날짜', latest_date: '가장 늦은 날짜', date_range: '날짜 범위',
+  checked: '체크됨', unchecked: '체크 해제됨', percent_checked: '체크된 비율', percent_unchecked: '체크 해제된 비율',
+  count_per_group: '그룹별 항목 수', percent_per_group: '그룹별 비율',
 };
 
 export const AGGREGATION_SHORT: Partial<Record<Aggregator, string>> = {
-  count: 'Count', count_values: 'Filled', unique: 'Distinct', empty: 'Blank', not_empty: 'Filled', percent_empty: 'Blank', percent_not_empty: 'Filled',
-  sum: 'Sum', average: 'Average', median: 'Median', min: 'Min', max: 'Max', range: 'Range', earliest_date: 'Earliest', latest_date: 'Latest',
-  date_range: 'Range', checked: 'Checked', unchecked: 'Unchecked', percent_checked: 'Checked', percent_unchecked: 'Unchecked', show_unique: 'Show unique',
+  count: '개수', count_values: '값 있음', unique: '고유 값', empty: '빈 값', not_empty: '값 있음', percent_empty: '빈 값', percent_not_empty: '값 있음',
+  sum: '합계', average: '평균', median: '중앙값', min: '최솟값', max: '최댓값', range: '범위', earliest_date: '가장 이른', latest_date: '가장 늦은',
+  date_range: '범위', checked: '체크됨', unchecked: '체크 해제됨', percent_checked: '체크됨', percent_unchecked: '체크 해제됨', show_unique: '고유 값 표시',
 };
 
 /** Aggregators per value type. */

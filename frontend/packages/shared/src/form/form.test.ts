@@ -38,13 +38,13 @@ describe('form model', () => {
 
   it('validates answers with Litpage messages', () => {
     const req = { ...questionFor('title'), config: { propertyId: 'title', isRequired: true } };
-    expect(validateAnswer(req, schema.title, '')).toBe('Please answer this question');
+    expect(validateAnswer(req, schema.title, '')).toBe('이 질문에 답해 주세요');
     expect(validateAnswer(req, schema.title, 'x')).toBeNull();
-    expect(validateAnswer(questionFor('ffff'), schema.ffff, 'nope')).toBe('Invalid email');
+    expect(validateAnswer(questionFor('ffff'), schema.ffff, 'nope')).toBe('올바른 이메일이 아닙니다');
     expect(validateAnswer(questionFor('ffff'), schema.ffff, 'a@b.co')).toBeNull();
-    expect(validateAnswer(questionFor('n'), { name: 'N', type: 'number' } as never, '12a')).toBe('Invalid number');
+    expect(validateAnswer(questionFor('n'), { name: 'N', type: 'number' } as never, '12a')).toBe('올바른 숫자가 아닙니다');
     expect(validateAnswer(questionFor('u'), { name: 'U', type: 'url' } as never, 'example.com')).toBeNull();
-    expect(validateAnswer(questionFor('u'), { name: 'U', type: 'url' } as never, 'hello')).toBe('Invalid URL');
+    expect(validateAnswer(questionFor('u'), { name: 'U', type: 'url' } as never, 'hello')).toBe('올바른 URL이 아닙니다');
   });
 
   it('encodes answers as stored property values', () => {
