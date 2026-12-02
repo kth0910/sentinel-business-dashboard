@@ -384,6 +384,17 @@ describe('formatting & parsing', () => {
     expect(parseDateInput('tomorrow', NOW)).toBe('2026-10-21');
     expect(parseTimeInput('4:30 PM')).toBe('16:30');
     expect(parseTimeInput('09:05')).toBe('09:05');
+    // the time field shows "오후 4:30"; Korean input reads back
+    expect(parseTimeInput('오후 4:30')).toBe('16:30');
+    expect(parseTimeInput('오전 12:10')).toBe('00:10');
+    expect(parseTimeInput('오후 3시')).toBe('15:00');
+    expect(parseTimeInput('9시 반')).toBe('09:30');
+    expect(parseTimeInput('오전 9시 5분')).toBe('09:05');
+    expect(parseTimeInput('4pm')).toBe('16:00');
+    expect(parseTimeInput('오후')).toBeNull();
+    // the date field shows "2026년 10월 5일"
+    expect(parseDateInput('2026년 10월 5일', NOW)).toBe('2026-10-05');
+    expect(formatDateRange({ startMs: ymdToMs('2026-10-05'), hasTime: false, isRange: false } as never)).toBe('2026년 10월 5일');
   });
 });
 

@@ -159,7 +159,7 @@ export function DatePicker({ value, onChange, prop, simple }: DatePickerProps) {
         key={`${which}:${ymd}:${s.timeOn}:${time}:${df}:${tf}`}
         active={field === which}
         onFocus={() => setField(which)}
-        dateText={ymd ? formatDay(ymdToMs(ymd), df && df !== 'relative' ? df : 'MMM DD, YYYY') : ''}
+        dateText={ymd ? formatDay(ymdToMs(ymd), df && df !== 'relative' ? df : undefined) : ''}
         timeText={s.timeOn ? formatTime(ymdToMs('2000-01-01', time), tf && tf !== ' ' ? tf : 'h:mm A') : null}
         onDate={(txt) => {
           const d = parseDateInput(txt, Date.now(), df);

@@ -1,5 +1,6 @@
 // Date mention helpers: display formatting, including relative values, and reminder labels
-// and a small natural-language parser for the "@" menu ("tomorrow", "next friday 3pm", "10/25", "remind me …").
+// and a small natural-language parser for the "@" menu ("tomorrow", "next friday 3pm", "10/25", "remind me …",
+// and Korean: "내일 오후 3시", "다음 주 금요일", "10월 25일", "3일 후", "알림 내일").
 import type { DateValue } from '@nc/shared/richtext.ts';
 
 const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
@@ -192,8 +193,54 @@ function parseTime(s: string): { h: number; m: number } | null {
   return { h, m: min };
 }
 
+const KO_WEEKDAYS = '일월화수목금토';
+
+/** Korean date words: "10월 25일", "2026년 10월 25일", "금요일", "다음 주 금요일", "3일 후", "2주 전". */
+function parseKoreanDatePart(t: string, now: Date): Date | null {
+  let m = /^(?:(\d{2,4})년\s*)?(\d{1,2})월\s*(\d{1,2})일?$/.exec(t);
+  if (m) {
+    const y = m[1] ? (m[1].length === 2 ? 2000 + Number(m[1]) : Number(m[1])) : now.getFullYear();
+    return new Date(y, Number(m[2]) - 1, Number(m[3]));
+  }
+  m = /^(\d{4})\.\s*(\d{1,2})\.\s*(\d{1,2})\.?$/.exec(t);
+  if (m) return new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
+  m = /^(이번|다음|지난)?\s*(?:주\s*)?([일월화수목금토])요일?$/.exec(t);
+  if (m) {
+    const target = KO_WEEKDAYS.indexOf(m[2]);
+    const cur = now.getDay();
+    const upcoming = (target - cur + 7) % 7 || 7;
+    if (m[1] === '지난') return addDays(now, -((cur - target + 7) % 7 || 7));
+    if (m[1] === '이번') return addDays(now, (target - cur + 7) % 7);
+    if (m[1] === '다음') return addDays(now, upcoming <= 6 - cur ? upcoming + 7 : upcoming);
+    return addDays(now, upcoming);
+  }
+  m = /^(\d+)\s*(일|주|개월|달|년)\s*(후|뒤|전)$/.exec(t);
+  if (m) {
+    const n = (m[3] === '전' ? -1 : 1) * Number(m[1]);
+    const d = startOfDay(now);
+    if (m[2] === '일') return addDays(d, n);
+    if (m[2] === '주') return addDays(d, 7 * n);
+    if (m[2] === '년') return new Date(d.getFullYear() + n, d.getMonth(), d.getDate());
+    return new Date(d.getFullYear(), d.getMonth() + n, d.getDate());
+  }
+  return null;
+}
+
+/** Korean time: "오후 3시", "오전 9시 30분", "15시", "오후 3:30". */
+function parseKoreanTime(s: string): { h: number; m: number } | null {
+  const m = /^(오전|오후)?\s*(\d{1,2})(?:시(?:\s*(\d{1,2})분|\s*반)?|:(\d{2}))$/.exec(s.trim());
+  if (!m || (!m[1] && !/시/.test(s))) return null;
+  let h = Number(m[2]);
+  const min = m[3] ? Number(m[3]) : m[4] ? Number(m[4]) : /반$/.test(s.trim()) ? 30 : 0;
+  if (m[1] === '오후' && h < 12) h += 12;
+  if (m[1] === '오전' && h === 12) h = 0;
+  if (h > 23 || min > 59) return null;
+  return { h, m: min };
+}
+
 function parseDatePart(s: string, now: Date): Date | null {
   const t = s.trim().toLowerCase();
+  if (/[가-힣]/.test(t) && !['오늘', '지금', '내일', '어제', '모레'].includes(t)) return parseKoreanDatePart(t, now);
   if (!t || t === 'today' || t === 'now' || t === '오늘' || t === '지금') return startOfDay(now);
   if (t === 'tomorrow' || t === 'tmr' || t === 'tom' || t === '내일') return addDays(now, 1);
   if (t === 'yesterday' || t === '어제') return addDays(now, -1);
@@ -250,7 +297,7 @@ export function parseNaturalDate(query: string, now = new Date()): ParsedDate | 
   let q = query.trim().toLowerCase().replace(/\s+/g, ' ');
   if (!q) return null;
   let remind = false;
-  const r = /^remind(?:\s+me)?(?:\s+(.*))?$/.exec(q);
+  const r = /^(?:remind(?:\s+me)?|알림)(?:\s+(.*))?$/.exec(q);
   if (r) {
     remind = true;
     q = (r[1] ?? '').trim();
@@ -258,8 +305,13 @@ export function parseNaturalDate(query: string, now = new Date()): ParsedDate | 
   }
   // split a trailing time ("tomorrow 3pm", "friday at 10:30")
   let time: { h: number; m: number } | null = null;
-  const tm = /^(.*?)(?:\s+(?:at\s+)?)?(\d{1,2}(?::\d{2})?\s*(?:am|pm|a|p)?)$/.exec(q);
-  if (tm && tm[1] !== undefined) {
+  const ko = /^(.*?)\s*((?:오전|오후)\s*\d{1,2}(?:시(?:\s*\d{1,2}분|\s*반)?|:\d{2})|\d{1,2}시(?:\s*\d{1,2}분|\s*반)?)$/.exec(q);
+  const kt = ko ? parseKoreanTime(ko[2]) : null;
+  const tm = kt ? null : /^(.*?)(?:\s+(?:at\s+)?)?(\d{1,2}(?::\d{2})?\s*(?:am|pm|a|p)?)$/.exec(q);
+  if (ko && kt) {
+    time = kt;
+    q = ko[1].trim();
+  } else if (tm && tm[1] !== undefined) {
     const t = parseTime(tm[2]);
     if (t && (tm[1].trim() || /[ap:]/.test(tm[2]))) {
       time = t;
