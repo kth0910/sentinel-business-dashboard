@@ -6,7 +6,7 @@ DB를 열지 않고 입력 dict를 바꾸지도 않는다(바뀐 결과는 새 d
 from collections.abc import Sequence
 from typing import Any
 
-from app.records.permissions import max_role, role_at_least
+from app.records.permissions import group_ids_of, max_role, role_at_least  # noqa: F401  (group_ids_of: dbaccess·propaccess·검색이 여기서 가져간다)
 
 DATABASE_BLOCK_TYPES = frozenset({"collection_view", "collection_view_page"})
 UNTITLED = "제목 없음"
@@ -150,18 +150,6 @@ def can_restrict_property(prop: dict | None, prop_id: str, subitem_ids: Sequence
     if prop.get("type") in NON_RESTRICTABLE_TYPES:
         return False
     return prop_id not in subitem_ids
-
-
-def group_ids_of(space: dict | None, user_id: str | None) -> list[str]:
-    """원본 groupIdsOf: user_id가 속한 워크스페이스 그룹 id들(space.settings.groups)."""
-    if not isinstance(space, dict) or not user_id:
-        return []
-    groups = _dict(space.get("settings")).get("groups")
-    out: list[str] = []
-    for g in groups if isinstance(groups, list) else []:
-        if isinstance(g, dict) and g.get("id") and user_id in (g.get("member_ids") or []):
-            out.append(g["id"])
-    return out
 
 
 def _inherit_role(role: str | None) -> str:

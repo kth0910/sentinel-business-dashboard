@@ -1,15 +1,16 @@
 """레코드 권한 계산: 원본 frontend/packages/shared/src/permissions.ts의 effectiveRole과
 litpage-ref/apps/server/src/records.ts의 recordRole을 옮긴 것.
 
-아직 옮기지 않은 것(해당 기능을 만들 때 추가): 그룹 권한, 제한 멤버(restricted_member), 공개 링크 끄기,
-데모 모드, 에이전트(workflow는 항상 none), principalResolvers. 데이터베이스 규칙(행 단위 규칙·내용 편집·만들기 권한)은
+웹 게시·공개 링크(public_permission)는 쓰지 않아 아무 권한도 주지 않는다(공유 계획 결정).
+아직 옮기지 않은 것(해당 기능을 만들 때 추가): 제한 멤버(restricted_member), 데모 모드, 에이전트(workflow는 항상 none),
+principalResolvers. 데이터베이스 규칙(행 단위 규칙·내용 편집·만들기 권한)은
 app.databases.access가 effective_role·record_role 안에서 더한다.
 """
 from typing import Any
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.records.store import get_record, get_records, now_ms
+from app.records.store import get_record, get_records
 
 # content_only_editor = 데이터베이스의 "내용 편집 가능"(행은 편집, 보기·스키마는 못 바꿈)
 RANK: dict[str, float] = {
@@ -71,6 +72,19 @@ def _team_access_type(team: dict | None) -> str:
     settings = (team or {}).get("settings")
     t = settings.get("type") if isinstance(settings, dict) else None
     return t if t in ("closed", "private") else "open"
+
+
+def group_ids_of(space: dict | None, user_id: str | None) -> list[str]:
+    """원본 groupIdsOf: user_id가 속한 워크스페이스 그룹 id들(space.settings.groups)."""
+    if not isinstance(space, dict) or not user_id:
+        return []
+    settings = space.get("settings")
+    groups = settings.get("groups") if isinstance(settings, dict) else None
+    out: list[str] = []
+    for g in groups if isinstance(groups, list) else []:
+        if isinstance(g, dict) and g.get("id") and isinstance(g.get("member_ids"), list) and user_id in g["member_ids"]:
+            out.append(g["id"])
+    return out
 
 
 def team_membership(team: dict | None, user_id: str | None) -> dict | None:
@@ -161,18 +175,25 @@ class Lookup:
         return await self.get("collection", id)
 
 
-async def _roles_from(lookup: Lookup, perms: Any, user_id: str, member: bool) -> str | None:
-    """블록 하나의 명시적 권한 목록에서 나오는 역할. 해당하는 항목이 없으면 None."""
+async def _roles_from(lookup: Lookup, perms: Any, user_id: str, member: bool, space: dict | None) -> str | None:
+    """블록 하나의 명시적 권한 목록에서 나오는 역할(원본 rolesFrom). 해당하는 항목이 없으면 None."""
     if not isinstance(perms, list) or not perms:
         return None
     role = "none"
     explicit = False
+    groups: list[str] | None = None
     for p in perms:
         if not isinstance(p, dict):
             continue
         kind = p.get("type")
         if kind == "user_permission" and user_id and p.get("user_id") == user_id:
             role, explicit = max_role(role, p.get("role")), True
+        elif kind == "group_permission" and member and p.get("group_id"):
+            # 그룹 공유: 그 페이지 워크스페이스의 멤버인 동안만
+            if groups is None:
+                groups = group_ids_of(space, user_id)
+            if p["group_id"] in groups:
+                role, explicit = max_role(role, p.get("role")), True
         elif kind == "team_permission" and member and p.get("team_id"):
             # 팀 멤버에게 준 권한(팀 상속을 끊은 페이지에 기록된다)
             if team_membership(await lookup.team(p["team_id"]), user_id):
@@ -180,15 +201,7 @@ async def _roles_from(lookup: Lookup, perms: Any, user_id: str, member: bool) ->
         elif kind == "space_permission" and member:
             # "<워크스페이스>의 모든 사람"
             role, explicit = max_role(role, p.get("role")), True
-        elif kind == "public_permission":
-            # 만료된 웹 링크는 아무 권한도 주지 않는다
-            expiry = p.get("expiry_time")
-            if isinstance(expiry, (int, float)) and expiry and expiry < now_ms():
-                continue
-            # 웹 링크는 아무나에게 전체 권한(공유 변경)을 주지 않는다: 최대 read_and_write
-            r = p.get("role")
-            role = max_role(role, "read_and_write" if _rank(r) > RANK["read_and_write"] else r)
-            explicit = True
+        # public_permission은 무시한다: 웹 게시·공개 링크는 쓰지 않는다(공유 계획 결정)
     return role if explicit else None
 
 
@@ -207,7 +220,7 @@ async def effective_role(lookup: Lookup, block_id: str, user_id: str | None) -> 
         seen.add(cur.get("id"))
         space = await lookup.space(cur.get("space_id"))
         member = bool(user_id) and is_space_member(space, user_id)
-        r = await _roles_from(lookup, cur.get("permissions"), user_id or "", member)
+        r = await _roles_from(lookup, cur.get("permissions"), user_id or "", member, space)
         if r:
             role = max_role(role, r)
         if cur.get("permissions_unlinked"):

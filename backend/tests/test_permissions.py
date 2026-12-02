@@ -101,16 +101,19 @@ async def test_space_permission_for_members_only(db):
     assert await effective_role(lk, "p", "outsider") == "none"
 
 
-async def test_public_permission_capped_and_expiry(db):
+async def test_public_permission_grants_nothing(db):
+    """웹 게시·공개 링크는 쓰지 않는다(공유 계획 결정): 남아 있는 public_permission은 아무 권한도 주지 않는다."""
     await _space(db)
     await _page(db, "p", permissions=[{"type": "public_permission", "role": "editor"}])
     await _page(db, "r", permissions=[{"type": "public_permission", "role": "reader"}])
     await _page(db, "x", permissions=[{"type": "public_permission", "role": "reader", "expiry_time": now_ms() - 1000}])
+    await _page(db, "u", permissions=[{"type": "public_permission", "role": "editor"}, _perm("u2", "reader")])
     lk = Lookup(db)
-    # 웹 링크는 최대 read_and_write까지만 준다
-    assert await effective_role(lk, "p", None) == "read_and_write"
-    assert await effective_role(lk, "r", "outsider") == "reader"
-    assert await effective_role(lk, "x", None) == "none"
+    for page in ("p", "r", "x"):
+        assert await effective_role(lk, page, "u2") == "none"
+        assert await effective_role(lk, page, None) == "none"
+    assert await effective_role(lk, "u", "u2") == "reader"
+    assert await effective_role(lk, "u", None) == "none"
 
 
 async def test_team_permission(db):
