@@ -14,7 +14,7 @@ from app.records.permissions import Lookup, effective_role, is_space_member
 from app.records.recordmap import RecordMapBuilder
 from app.records.seed import create_workspace, ensure_user_records, save
 from app.records.store import TABLES, changes, current_lsn, get_record, now_ms, records, records_in_space
-from app.rpc.errors import NotFoundError, PayloadTooLargeError, PermissionDenied, UnauthorizedError, ValidationError
+from app.rpc.errors import PayloadTooLargeError, PermissionDenied, UnauthorizedError, ValidationError
 from app.rpc.registry import RpcContext, rpc
 
 logger = logging.getLogger(__name__)
@@ -354,14 +354,6 @@ async def get_shared_with_me(ctx: RpcContext, body: dict[str, Any]) -> dict[str,
 # ---------- 화면 시작 시 부르지만 아직 기능이 없는 RPC ----------
 # 원본 핸들러가 데이터가 하나도 없는 워크스페이스에서 돌려주는 것과 같은 모양의 빈 응답을 돌려준다.
 # 기능을 만들 때 이 임시 처리를 실제 구현으로 바꾼다.
-
-@rpc("getTemplate")
-async def get_template(ctx: RpcContext, body: dict[str, Any]) -> dict[str, Any]:
-    # 템플릿 갤러리가 아직 없으므로 원본의 "없는 템플릿"(404)과 같다. 온보딩은 이 실패를 무시한다.
-    _require_user(ctx)
-    raise NotFoundError("템플릿을 찾을 수 없습니다.")
-
-
 
 @rpc("noteSessionDevice")
 async def note_session_device(ctx: RpcContext, body: dict[str, Any]) -> dict[str, Any]:
