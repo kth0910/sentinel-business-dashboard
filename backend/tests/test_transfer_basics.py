@@ -1,0 +1,230 @@
+"""가져오기·내보내기 공통 기반: 표(CSV) 해석·형 추정, ZIP 읽기 상한, 블록 명세 → 연산, 무거운 일 자리."""
+import asyncio
+import io
+import threading
+import time
+import zipfile
+
+import pytest
+
+from app.rpc.errors import RateLimitedError
+from app.transfer import limits
+from app.transfer.spec import OpsBuilder, encode_row_value
+from app.transfer.table import (
+    TableTooLarge,
+    clean_types,
+    infer_column_type,
+    parse_date_cell,
+    parse_table,
+    rows_to_db,
+    to_csv,
+)
+from app.transfer.ziputil import ZipBudget, ZipError, clean_entry_name, read_zip, safe_entry_name, write_zip
+
+
+def make_zip(entries: dict[str, bytes], *, compress=zipfile.ZIP_DEFLATED) -> bytes:
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w", compression=compress) as zf:
+        for name, data in entries.items():
+            zf.writestr(name, data)
+    return buf.getvalue()
+
+
+# ---------- 표 ----------
+
+def test_parse_table_sniff_and_bom():
+    assert parse_table("\ufeff이름;나이\n홍길동;30\n") == [["이름", "나이"], ["홍길동", "30"]]
+    assert parse_table("a\tb\n1\t2", "tsv") == [["a", "b"], ["1", "2"]]
+    assert parse_table('a,b\n"x, y",2\n\n') == [["a", "b"], ["x, y", "2"]]
+
+
+def test_parse_table_limits():
+    with pytest.raises(TableTooLarge):
+        parse_table("a\n" + "x\n" * 10_001)
+    with pytest.raises(TableTooLarge):
+        parse_table(",".join(f"c{i}" for i in range(201)))
+
+
+def test_infer_types():
+    assert infer_column_type("완료", ["Yes", "no", "TRUE"]) == "checkbox"
+    assert infer_column_type("금액", ["1,200", "$3.50", "40%"]) == "number"
+    assert infer_column_type("날짜", ["2026-12-01", "2026년 1월 3일", "12/02/2026"]) == "date"
+    assert infer_column_type("주소", ["https://a.com", "http://b.kr/x"]) == "url"
+    assert infer_column_type("메일", ["a@b.com", "c@d.kr"]) == "email"
+    assert infer_column_type("태그", ["a, b", "c"]) == "multi_select"
+    assert infer_column_type("상태", ["진행", "완료", "진행", "완료"]) == "select"
+    assert infer_column_type("메모", ["긴 글 하나", "또 다른 글", "세 번째 글"]) == "text"
+    assert parse_date_cell("Oct 20, 2026") == "2026-10-20"
+    assert parse_date_cell("2026-13-01") is None
+
+
+def test_rows_to_db_and_types():
+    db = rows_to_db("고객", [["이름", "나이", "메모", "가입"], ["홍", "30", "x", "2026-01-02"], ["김", "41", "", "2026-02-03"]],
+                    {2: "skip", 1: "text"})
+    names = {p["name"]: (pid, p["type"]) for pid, p in db["schema"].items()}
+    assert names["이름"] == ("title", "title")
+    assert names["나이"][1] == "text"
+    assert "메모" not in names
+    assert names["가입"][1] == "date"
+    first = db["rows"][0]["values"]
+    assert first["title"] == "홍" and first[names["가입"][0]] == {"date": "2026-01-02"}
+    assert clean_types({"1": "number", "2": "skip", "x": "text", "3": "formula"}) == {1: "number", 2: "skip"}
+
+
+def test_to_csv_roundtrip():
+    rows = [["이름", "메모"], ["홍", 'a,"b"\n줄']]
+    text = to_csv(rows)
+    assert text.startswith("\ufeff") and "\r\n" in text
+    assert parse_table(text) == rows
+
+
+# ---------- ZIP ----------
+
+def test_read_zip_cleans_names():
+    data = make_zip({"a/b.md": b"x", "../evil.md": b"x", "/abs.md": b"x", "c:\\win.md": b"x", "a/../../up.md": b"x",
+                     ".hidden/x.md": b"x", "__MACOSX/a.md": b"x", "dir/": b"", "a\\c.md": b"y"})
+    names = sorted(e.name for e in read_zip(data, ZipBudget()))
+    assert names == ["a/b.md", "a/c.md"]
+    assert clean_entry_name("a/./b") == "a/b"
+    assert safe_entry_name("../../x/./y") == "x/y"
+
+
+def test_zip_budget_bytes_counts_real_output():
+    data = make_zip({"big.txt": b"0" * (3 * 1024 * 1024)})
+    assert len(data) < 100_000  # 압축률이 큰 항목
+    with pytest.raises(ZipError):
+        read_zip(data, ZipBudget(bytes=1024 * 1024))
+    budget = ZipBudget(bytes=4 * 1024 * 1024)
+    assert len(read_zip(data, budget)[0].data) == 3 * 1024 * 1024
+    with pytest.raises(ZipError):
+        read_zip(data, budget)  # 예산은 함께 줄어든다(중첩 ZIP)
+
+
+def test_zip_lying_header_and_entries():
+    data = bytearray(make_zip({"a.txt": b"1" * 50_000}, compress=zipfile.ZIP_STORED))
+    # 중앙 디렉터리의 풀린 크기를 작게 속여도 실제로 읽은 양으로 센다(zipfile은 CRC·크기 불일치로 실패)
+    idx = data.rfind(b"PK\x01\x02")
+    data[idx + 24: idx + 28] = (10).to_bytes(4, "little")
+    with pytest.raises(ZipError):
+        read_zip(bytes(data), ZipBudget(bytes=1000))
+    many = make_zip({f"f{i}.txt": b"x" for i in range(30)})
+    with pytest.raises(ZipError):
+        read_zip(many, ZipBudget(entries=10))
+    with pytest.raises(ZipError):
+        read_zip(b"not a zip", ZipBudget())
+
+
+def test_write_zip(tmp_path):
+    src = tmp_path / "f.bin"
+    src.write_bytes(b"abc")
+    out = tmp_path / "o.zip"
+    assert write_zip(out, [("../a/b.md", b"# hi"), ("a/f.bin", src), ("a/b.md", b"dup")]) == 2
+    with zipfile.ZipFile(out) as zf:
+        assert sorted(zf.namelist()) == ["a/b.md", "a/f.bin"]
+        assert zf.read("a/b.md") == b"# hi"
+
+
+# ---------- 블록 명세 ----------
+
+def test_ops_builder_blocks():
+    b = OpsBuilder("s1", "u1", now=1000)
+    root = b.block({"type": "page", "text": "제목", "icon": "📄", "children": [
+        {"type": "text", "text": [["굵게", [["b"]]]]},
+        {"type": "to_do", "text": "할 일", "checked": True},
+        {"type": "code", "text": "print(1)", "language": "Python"},
+        {"type": "image", "url": "https://x.com/a.png"},
+        {"type": "table", "table": [["a", "b"], ["1"]]},
+        {"type": "bulleted_list", "text": "위", "children": [{"type": "bulleted_list", "text": "아래"}]},
+    ]}, "s1", "space", {"permissions": [{"type": "user_permission", "role": "editor", "user_id": "u1"}]})
+    recs = {op["args"]["id"]: op["args"] for op in b.ops}
+    page = recs[root]
+    assert page["parent_table"] == "space" and page["permissions"][0]["user_id"] == "u1"
+    assert page["properties"]["title"] == [["제목"]] and page["format"]["page_icon"] == "📄"
+    kids = [recs[c] for c in page["content"]]
+    assert [k["type"] for k in kids] == ["text", "to_do", "code", "image", "table", "bulleted_list"]
+    assert kids[1]["properties"]["checked"] == [["Yes"]]
+    assert kids[2]["properties"]["language"] == [["Python"]]
+    assert kids[3]["properties"]["source"] == [["https://x.com/a.png"]]
+    table = kids[4]
+    assert len(table["format"]["table_block_column_order"]) == 2 and len(table["content"]) == 2
+    assert recs[kids[5]["content"][0]]["parent_id"] == kids[5]["id"]
+    # 부모 연산이 자식보다 먼저
+    order = [op["args"]["id"] for op in b.ops]
+    for rec in recs.values():
+        if rec.get("parent_table") == "block":
+            assert order.index(rec["parent_id"]) < order.index(rec["id"])
+    assert b.block_count == len([o for o in b.ops if o["pointer"]["table"] == "block"])
+
+
+def test_ops_builder_database():
+    db = rows_to_db("할 일", [["이름", "끝남", "점수", "날짜", "태그"],
+                              ["A", "yes", "3", "2026-12-01", "x, y"], ["B", "no", "4.5", "", "z"]], {5: "skip"})
+    db["schema"]["tags"] = {"name": "분류", "type": "multi_select", "options": ["x", "y"]}
+    db["rows"][0]["values"]["tags"] = ["x", "y"]
+    db["rows"][0]["children"] = [{"type": "text", "text": "행 본문"}]
+    b = OpsBuilder("s1", "u1", now=1000)
+    bid = b.block({"type": "collection_view_page", "db": db}, "s1", "space")
+    by_table: dict[str, list] = {}
+    for op in b.ops:
+        by_table.setdefault(op["pointer"]["table"], []).append(op["args"])
+    col = by_table["collection"][0]
+    view = by_table["collection_view"][0]
+    block = next(r for r in by_table["block"] if r["id"] == bid)
+    assert block["collection_id"] == col["id"] and block["view_ids"] == [view["id"]]
+    assert "title" not in block.get("properties", {})
+    rows = [r for r in by_table["block"] if r.get("parent_table") == "collection"]
+    assert view["page_sort"] == [r["id"] for r in rows]
+    by_name = {p["name"]: pid for pid, p in col["schema"].items()}
+    a = rows[0]["properties"]
+    assert a[by_name["끝남"]] == [["Yes"]] and a[by_name["점수"]] == [["3"]]
+    assert a[by_name["날짜"]] == [["‣", [["d", {"type": "date", "start_date": "2026-12-01"}]]]]
+    assert a["tags"] == [["x,y"]]
+    assert rows[1]["properties"][by_name["점수"]] == [["4.5"]]
+    assert rows[0]["created_time"] < rows[1]["created_time"]
+    assert len(rows[0]["content"]) == 1
+
+
+def test_encode_row_value():
+    assert encode_row_value({"type": "number"}, "₩1,200") == [["1200"]]
+    assert encode_row_value({"type": "number"}, "abc") is None
+    assert encode_row_value({"type": "select"}, "a,b") == [["a b"]]
+    assert encode_row_value({"type": "checkbox"}, "✅") == [["Yes"]]
+    assert encode_row_value({"type": "date"}, {"date": "2026-01-01", "end": "2026-01-02"})[0][1][0][1]["type"] == "daterange"
+    assert encode_row_value({"type": "text"}, "") is None
+
+
+# ---------- 무거운 일 자리 ----------
+
+async def test_heavy_slots(monkeypatch):
+    monkeypatch.setattr(limits, "WAIT_SECONDS", 0.3)
+    gate = threading.Event()
+    running = []
+
+    def work():
+        running.append(1)
+        gate.wait(5)
+        return threading.get_ident()
+
+    first = [asyncio.create_task(limits.run_heavy(work)) for _ in range(limits.MAX_HEAVY)]
+    for _ in range(50):
+        if len(running) == limits.MAX_HEAVY:
+            break
+        await asyncio.sleep(0.02)
+    assert len(running) == limits.MAX_HEAVY
+    start = time.monotonic()
+    with pytest.raises(RateLimitedError):
+        await limits.run_heavy(work)  # 자리가 없으면 기다리다 거절
+    assert time.monotonic() - start >= 0.25
+    gate.set()
+    idents = await asyncio.gather(*first)
+    assert threading.get_ident() not in idents  # 이벤트 루프 스레드가 아님
+    assert await limits.run_heavy(lambda: 7) == 7
+
+
+def test_hit_window():
+    limits.reset_limits()
+    assert limits.hit("k", 3, 60_000, 2)
+    assert not limits.hit("k", 3, 60_000, 2)
+    assert limits.hit("k", 3, 60_000)
+    assert not limits.hit("k", 3, 60_000)
+    limits.reset_limits()
