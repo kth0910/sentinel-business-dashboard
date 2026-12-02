@@ -334,7 +334,7 @@ function ShareTab({ model, page, refresh, close }: { model: SharingModel; page: 
         <div className={`nc-share-invite-input ${focused ? 'focused' : ''}`}>
           <input
             autoFocus
-            placeholder={t('lp.page.emails_or_groups_separated_by_commas', 'Emails or groups, separated by commas')}
+            placeholder="아이디, 이메일 또는 그룹(쉼표로 구분)"
             value={emails}
             disabled={!model.canManage}
             onFocus={() => setFocused(true)}
@@ -535,8 +535,11 @@ function expiryMenu(anchor: HTMLElement, onPick: (ms: number | null) => void) {
   }, { placement: 'bottom-end' });
 }
 
+// One invitee: a company id or an e-mail (same rule as Settings › People › Add members); the server looks the person up.
+const INVITEE_RE = /^(?:[a-z0-9._-]{1,64}|[^@\s,;]+@[^@\s,;]+\.[^@\s,;]+)$/;
+
 function parseEmails(s: string): string[] {
-  return s.split(/[,\s;]+/).map((x) => x.trim().toLowerCase()).filter((x) => /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(x));
+  return s.split(/[,\s;]+/).map((x) => x.trim().toLowerCase()).filter((x) => INVITEE_RE.test(x));
 }
 
 function escapeHtml(s: string) {
