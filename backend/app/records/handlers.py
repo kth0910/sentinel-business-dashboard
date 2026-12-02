@@ -422,21 +422,6 @@ async def get_passkeys(ctx: RpcContext, body: dict[str, Any]) -> dict[str, Any]:
     return {"passkeys": []}
 
 
-@rpc("getAutomations")
-async def get_automations(ctx: RpcContext, body: dict[str, Any]) -> dict[str, Any]:
-    # 자동화는 자동화 계획에서 실제로 구현한다(화면이 열자마자 부르므로 응답 모양만 맞춘다)
-    uid = _require_user(ctx)
-    lookup = Lookup(ctx.db)
-    collection_id = body.get("collectionId")
-    collection = await lookup.collection(collection_id if isinstance(collection_id, str) else None)
-    parent = collection.get("parent_id") if collection else None
-    role = await effective_role(lookup, parent, uid) if isinstance(parent, str) else "none"
-    return {
-        "automationIds": [], "canEdit": False, "editProblem": "자동화는 아직 지원하지 않습니다.", "role": role,
-        "webhooksAllowed": False, "recordMap": {"__version__": 3},
-    }
-
-
 @rpc("getFeedViews")
 async def get_feed_views(ctx: RpcContext, body: dict[str, Any]) -> dict[str, Any]:
     # 페이지 조회 기록이 생기면 실제로 구현한다

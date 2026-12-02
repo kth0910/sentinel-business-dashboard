@@ -161,6 +161,10 @@ async def _apply_locked(db: AsyncSession, user_id: str, transactions: list[dict]
     from app.notifications.reminders import sync_reminders
 
     await sync_reminders(lookup, db, user_id, changed, guard.stored)
+    # 데이터베이스 자동화 감지 창 예약(자동화 자신이 쓴 변경은 건너뛴다)
+    from app.automations.engine import note_automation_events
+
+    await note_automation_events(lookup, db, user_id, changed, guard.stored)
     for key, ch in changed.items():
         problem = record_shape_problem(ch.table, ch.record)
         if problem:

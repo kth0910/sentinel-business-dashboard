@@ -238,7 +238,6 @@ STUB_KEYS = {
     "getAccountSecurity": {"hasPassword", "mfa", "emails", "maxEmails"},
     "getPasskeys": {"passkeys"},
     "getJoinableWorkspaces": {"spaces"},
-    "getAutomations": {"automationIds", "canEdit", "editProblem", "role", "webhooksAllowed", "recordMap"},
     "getFeedViews": {"views", "recordMap"},
 }
 
