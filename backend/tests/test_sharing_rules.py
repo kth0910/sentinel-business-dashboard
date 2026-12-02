@@ -1,4 +1,5 @@
 """공유 쓰기 규칙(app.sharing.policy, guard): 공개 링크 거절, 게스트 정책, permissions_pre_unlink, 옮겨서 권한 얻기 막기."""
+from app.records.permissions import Lookup, effective_role
 from app.records.store import get_record, new_id
 from tests.db_fixtures import add_permissions, private_page, set_fields, text
 from tests.members_fixtures import add_now, as_user, call, mws  # noqa: F401
@@ -85,6 +86,13 @@ async def test_public_permission_refused(client, db, mws):
     assert await _perms(db, p) == before
     # 새 페이지에 심어도 막는다
     res = await _run(client, *_new_block(sp, new_id(), p, permissions=[PUBLIC]))
+    assert res.status_code == 403, res.text
+    # 남아 있는 공개 링크의 역할을 낮추기는 되고, 올리기는 안 된다
+    await set_fields(db, "block", p, permissions=[*before, {**PUBLIC, "role": "editor"}])
+    res = await _run(client, _set_perms(sp, p, [*before, PUBLIC]))
+    assert res.status_code == 200, res.text
+    assert await _perms(db, p) == [*before, PUBLIC]
+    res = await _run(client, _set_perms(sp, p, [*before, {**PUBLIC, "role": "read_and_write"}]))
     assert res.status_code == 403, res.text
 
 
@@ -177,3 +185,44 @@ async def test_move_container_with_page(client, db, mws):
     res = await _run(client, *_move(sp, w["X"], p, q))
     assert res.status_code == 200, res.text
     assert (await get_record(db, "block", w["X"]))["parent_id"] == q
+
+
+async def _role(db, block_id, user_id):
+    return await effective_role(Lookup(db), block_id, user_id)
+
+
+async def test_move_container_with_hidden_page(client, db, mws):
+    """content에서 뺀 하위 페이지도 parent_id로는 그 블록에서 상속한다: 숨겨 두고 옮겨도 막는다."""
+    w = await _setup(client, db, mws)
+    sp, p, q, t, d = w["space"], w["P"], w["Q"], w["T"], w["D"]
+    await add_permissions(db, p, _perm(w["u2"], "read_and_write"))
+    await as_user(client, "kim@example.com")
+    # 한 호출: T의 content에서 D를 빼면서 T를 옮기기
+    res = await _run(client, *_move(sp, t, p, q), op("block", t, ["content"], "listRemove", {"id": d}, space_id=sp))
+    assert res.status_code == 403, res.text
+    assert (await get_record(db, "block", t))["parent_id"] == p
+    # 여러 호출: D를 지운 상태(alive false)로 T를 옮기기
+    res = await _run(client, op("block", d, [], "update", {"alive": False}, space_id=sp))
+    assert res.status_code == 200, res.text
+    res = await _run(client, *_move(sp, t, p, q))
+    assert res.status_code == 403, res.text
+    assert (await get_record(db, "block", t))["parent_id"] == p
+    assert await _role(db, d, w["u2"]) == "read_and_write"
+
+
+async def test_page_type_change_needs_full_access(client, db, mws):
+    """페이지를 본문 블록으로 바꿔(type) 옮긴 뒤 되돌리는 우회: 첫 호출부터 막는다. 전체 권한자는 바꿀 수 있다."""
+    w = await _setup(client, db, mws)
+    sp, p, c = w["space"], w["P"], w["C"]
+    await add_permissions(db, p, _perm(w["u2"], "read_and_write"))
+    await as_user(client, "kim@example.com")
+    res = await _run(client, op("block", c, [], "update", {"type": "text"}, space_id=sp))
+    assert res.status_code == 403, res.text
+    assert (await get_record(db, "block", c))["type"] == "page"
+    res = await _run(client, *_move(sp, c, p, w["Q"]))
+    assert res.status_code == 403, res.text
+    assert await _role(db, c, w["u2"]) == "read_and_write"
+    await as_user(client, "hong@example.com")
+    res = await _run(client, op("block", w["E"], [], "update", {"type": "text"}, space_id=sp))
+    assert res.status_code == 200, res.text
+    assert (await get_record(db, "block", w["E"]))["type"] == "text"

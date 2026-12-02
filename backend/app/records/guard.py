@@ -28,6 +28,7 @@ from app.databases.dbaccess import (
     schema_size,
 )
 from app.records.ops import COMMANDS, UNSAFE_KEYS
+from app.records.pages import OUTLINE_TYPES
 from app.records.permissions import (
     Lookup,
     effective_role,
@@ -531,6 +532,12 @@ class TxGuard:
                     problem = await permission_change_problem(self, a, b.get("permissions"), a.get("permissions"))
                     if problem:
                         return problem
+                # 페이지를 본문 블록으로 바꾸면 옮겨서 권한 얻기 검사(move_raises_role_problem)를 피한다: 전체 권한만
+                if (
+                    "type" in keys and b.get("type") in OUTLINE_TYPES and a.get("type") not in OUTLINE_TYPES
+                    and not role_at_least(role, "editor")
+                ):
+                    return "Only people with full access can turn a page into a block"
                 if "parent_id" in keys or "parent_table" in keys:
                     self.moved[key] = None
                 if keys == {"discussions"} and not role_at_least(role, "read_and_write"):
@@ -854,7 +861,7 @@ class TxGuard:
     async def finalize(self) -> str | None:
         """호출 끝의 최종 상태로 검사하고 space_id를 맞춘다. 사유 또는 None."""
         self._role_cache.clear()
-        for key in [*self.created, *self.moved]:
+        for key in dict.fromkeys([*self.created, *self.moved]):
             ch = self.changed.get(key)
             if not ch:
                 continue

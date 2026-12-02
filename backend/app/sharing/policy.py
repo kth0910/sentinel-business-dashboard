@@ -9,8 +9,9 @@ createdSharingProblem, policyProblem('invite_guest'))을 옮긴 것.
 from collections.abc import Awaitable, Callable
 from typing import TYPE_CHECKING, Any
 
-from app.records.pages import OUTLINE_TYPES, child_blocks
+from app.records.pages import OUTLINE_TYPES
 from app.records.permissions import RANK, Lookup, effective_role, is_space_member
+from app.records.store import children_of
 
 if TYPE_CHECKING:
     from app.records.guard import TxGuard
@@ -20,9 +21,6 @@ GUESTS_OFF = "Members cannot invite guests to pages here. Ask an admin to send t
 MOVE_RAISES_ROLE = "Only people with full access can move this page here"
 # RPC가 쓰기 전에 먼저 검사할 때 화면에 보낼 문구
 GUESTS_OFF_MESSAGE = "이 워크스페이스에서는 게스트를 초대할 수 없습니다. 관리자에게 부탁하세요."
-
-_PUBLIC_KEYS = ("role", "published", "allow_duplicate", "allow_search_engine_indexing", "expiry_time")
-
 
 def _d(v: Any) -> dict:
     return v if isinstance(v, dict) else {}
@@ -94,15 +92,15 @@ def _public(perms: list | None) -> list[dict]:
     return [p for p in _l(perms) if isinstance(p, dict) and p.get("type") == "public_permission" and p.get("role") != "none"]
 
 
-def _public_sig(p: dict) -> tuple:
-    return tuple(repr(p.get(k)) for k in _PUBLIC_KEYS)
-
-
 def public_widened(before: list | None, after: list | None) -> bool:
-    """after에 before에 없던(같은 published 여부의 같은 서명이 없는) 공개 링크가 있으면 참."""
+    """after의 공개 링크 중, before에 같은 published 여부로 역할이 같거나 높은 공개 링크가 없는 것이 있으면 참
+    (새로 쓰기·넓히기. 지우기·좁히기는 거짓. 공개 링크는 아무 권한도 주지 않아 역할과 published만 비교한다)."""
     prev = _public(before)
     return any(
-        not any(bool(q.get("published")) == bool(p.get("published")) and _public_sig(q) == _public_sig(p) for q in prev)
+        not any(
+            bool(q.get("published")) == bool(p.get("published")) and RANK.get(q.get("role"), 0) >= RANK.get(p.get("role"), 0)
+            for q in prev
+        )
         for p in _public(after)
     )
 
@@ -130,7 +128,15 @@ async def created_sharing_problem(g: "TxGuard", table: str, rec: dict) -> str | 
 
 
 async def has_outline_inside(g: "TxGuard", block: dict, limit: int = 2000) -> bool:
-    """블록 자신이나 살아 있는 하위 블록(호출 안의 상태)에 페이지급 블록이 있는가. `limit`개를 넘게 보면 참(엄격하게)."""
+    """블록 자신이나 하위 블록(호출 안의 상태)에 페이지급 블록이 있는가. `limit`개를 넘게 보면 참(엄격하게).
+
+    하위는 역할 계산처럼 parent_id로 찾는다: content에서 빼거나 지운(alive false) 블록도 다시 되살리면 이 블록에서
+    상속하므로 센다. 이 블록을 부모로 둔 데이터 소스가 있으면 그 행이 이 블록에서 상속하므로 참."""
+    in_call: dict[Any, list[tuple[str, str]]] = {}
+    for ch in g.changed.values():
+        if ch.table in ("block", "collection"):
+            in_call.setdefault(ch.record.get("parent_id"), []).append((ch.table, ch.record["id"]))
+    db = g.lookup.db
     queue = [block]
     seen: set = set()
     while queue:
@@ -142,7 +148,15 @@ async def has_outline_inside(g: "TxGuard", block: dict, limit: int = 2000) -> bo
         seen.add(b.get("id"))
         if len(seen) > limit:
             return True
-        queue.extend(await child_blocks(g.lookup, b))
+        stored = [(t, r["id"]) for t in ("block", "collection") for r in await children_of(db, t, b["id"])]
+        for table, cid in dict.fromkeys([*stored, *in_call.get(b["id"], [])]):
+            c = await g.get(table, cid)  # 호출 안에서 다른 곳으로 옮겼을 수 있다
+            if not c or c.get("parent_id") != b["id"]:
+                continue
+            if table == "collection":
+                return True
+            if c.get("parent_table") == "block":
+                queue.append(c)
     return False
 
 
