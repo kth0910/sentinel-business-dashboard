@@ -369,12 +369,6 @@ async def note_session_device(ctx: RpcContext, body: dict[str, Any]) -> dict[str
     return {"isNew": False}
 
 
-@rpc("recordPageView")
-async def record_page_view(ctx: RpcContext, body: dict[str, Any]) -> dict[str, Any]:
-    # 원본도 로그인 없이 부를 수 있다(공개 페이지 방문). 페이지 분석은 아직 없다.
-    return {"recorded": False}
-
-
 @rpc("getAccounts")
 async def get_accounts(ctx: RpcContext, body: dict[str, Any]) -> dict[str, Any]:
     """여러 계정 전환은 아직 없으므로 지금 로그인한 계정 하나만 돌려준다."""
