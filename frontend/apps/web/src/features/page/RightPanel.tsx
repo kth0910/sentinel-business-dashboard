@@ -49,7 +49,7 @@ function PanelResizer({ width, setWidth }: { width: number; setWidth: (w: number
     <div
       role="separator"
       aria-orientation="vertical"
-      aria-label="Resize with the arrow keys"
+      aria-label="화살표 키로 크기 조절"
       tabIndex={0}
       className="nc-right-panel-resizer"
       onPointerDown={(e) => {
@@ -139,10 +139,10 @@ function PanelTopbar({ pageId, close }: { pageId: string; close: () => void }) {
         <TopbarFacepile pageId={pageId} />
         <ShareButton pageId={pageId} />
         <TopbarCommentsButton pageId={pageId} />
-        <div role="button" aria-label="Favorite" className="nc-topbar-icon-btn lit-topbar-favorite-button" data-tooltip={fav ? 'Remove from favorites' : 'Add to favorites'} onClick={() => toggleFavorite(pageId)}>
+        <div role="button" aria-label="즐겨찾기" className="nc-topbar-icon-btn lit-topbar-favorite-button" data-tooltip={fav ? '즐겨찾기에서 제거' : '즐겨찾기에 추가'} onClick={() => toggleFavorite(pageId)}>
           <Icon name="star" size={18} style={{ color: fav ? '#78350f' : 'var(--lp-icon-primary)', fill: fav ? '#78350f' : 'none' }} />
         </div>
-        <div ref={moreRef} role="button" aria-label="Actions" className="nc-topbar-icon-btn lit-topbar-more-button" data-tooltip="Style, export, and more…" onClick={() => moreRef.current && openPageMenu(pageId, moreRef.current)}>
+        <div ref={moreRef} role="button" aria-label="작업" className="nc-topbar-icon-btn lit-topbar-more-button" data-tooltip="스타일, 내보내기 등…" onClick={() => moreRef.current && openPageMenu(pageId, moreRef.current)}>
           <Icon name="ellipsis" size={22} style={{ color: 'var(--lp-icon-primary)' }} />
         </div>
       </div>
@@ -195,19 +195,19 @@ function UpdatesAndAnalytics({ pageId }: { pageId: string }) {
   );
 }
 
-/** "14 seconds ago", "7 minutes ago", "1 hour ago", "3 days ago", then the date. */
+/** "14초 전", "7분 전", "1시간 전", "3일 전", 그 뒤로는 날짜. */
 export function longAgo(ms: number): string {
   const s = Math.max(0, Math.floor((Date.now() - ms) / 1000));
-  const plural = (n: number, unit: string) => `${n} ${unit}${n === 1 ? '' : 's'} ago`;
-  if (s < 5) return 'Just now';
-  if (s < 60) return plural(s, 'second');
+  const ago = (n: number, unit: string) => `${n}${unit} 전`;
+  if (s < 5) return '방금';
+  if (s < 60) return ago(s, '초');
   const m = Math.floor(s / 60);
-  if (m < 60) return plural(m, 'minute');
+  if (m < 60) return ago(m, '분');
   const h = Math.floor(m / 60);
-  if (h < 24) return plural(h, 'hour');
+  if (h < 24) return ago(h, '시간');
   const d = Math.floor(h / 24);
-  if (d < 30) return plural(d, 'day');
-  return new Date(ms).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+  if (d < 30) return ago(d, '일');
+  return new Date(ms).toLocaleDateString('ko-KR', { month: 'short', day: 'numeric', year: 'numeric' });
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -269,9 +269,9 @@ function UpdateCard({ pageId, item: it }: { pageId: string; item: UpdateItem }) 
   const me = useSession((s) => s.userId);
   const u = useRecord<UserRecord>('lit_user', it.userId);
   const page = useBlock(pageId);
-  const who = it.userId === me ? 'You' : userName(u);
+  const who = it.userId === me ? '내가' : `${userName(u)}님이`;
   if (it.kind === 'permissions') return <PermissionUpdateCard pageId={pageId} item={it} />;
-  const verb = it.kind === 'created' ? 'created' : it.kind === 'edited' ? 'edited' : it.kind === 'commented' ? 'commented in' : 'replied in';
+  const verb = it.kind === 'created' ? '만들었습니다' : it.kind === 'edited' ? '편집했습니다' : it.kind === 'commented' ? '댓글을 달았습니다' : '답글을 달았습니다';
   const comment = it.kind === 'commented' || it.kind === 'replied';
   return (
     <div className={`nc-update ${comment ? 'clickable' : ''}`} onClick={() => comment && it.discussionId && focusDiscussion(it.discussionId, true)}>
@@ -332,9 +332,9 @@ function PermissionUpdateCard({ pageId, item: it }: { pageId: string; item: Upda
 }
 
 const PROP_LABEL: Record<string, [string, string]> = {
-  title: ['Title', 'text'],
-  icon: ['Page icon', 'emojiFace'],
-  cover: ['Cover', 'image'],
+  title: ['제목', 'text'],
+  icon: ['페이지 아이콘', 'emojiFace'],
+  cover: ['커버', 'image'],
 };
 
 function iconValue(v: unknown): ReactNode {
@@ -363,9 +363,9 @@ function UpdateDiff({ pageId, item: it }: { pageId: string; item: UpdateItem }) 
             {p.key === 'icon' ? (
               <>{iconValue(p.before)}<Icon name="chevronRight" size={14} style={{ color: 'var(--lp-icon-tertiary)' }} />{iconValue(p.after)}</>
             ) : p.key === 'cover' ? (
-              <>{p.before ? <img className="cover" src={String(p.before)} alt="" /> : <span className="none">Empty</span>}<Icon name="chevronRight" size={14} style={{ color: 'var(--lp-icon-tertiary)' }} />{p.after ? <img className="cover" src={String(p.after)} alt="" /> : <span className="none">Empty</span>}</>
+              <>{p.before ? <img className="cover" src={String(p.before)} alt="" /> : <span className="none">없음</span>}<Icon name="chevronRight" size={14} style={{ color: 'var(--lp-icon-tertiary)' }} />{p.after ? <img className="cover" src={String(p.after)} alt="" /> : <span className="none">없음</span>}</>
             ) : (
-              <><span className="removed-text">{String(p.before || 'Untitled')}</span><Icon name="chevronRight" size={14} style={{ color: 'var(--lp-icon-tertiary)' }} /><span className="added-text">{String(p.after || 'Untitled')}</span></>
+              <><span className="removed-text">{String(p.before || '제목 없음')}</span><Icon name="chevronRight" size={14} style={{ color: 'var(--lp-icon-tertiary)' }} /><span className="added-text">{String(p.after || '제목 없음')}</span></>
             )}
           </div>
         </div>
@@ -484,10 +484,10 @@ function Analytics({ pageId }: { pageId: string }) {
         </div>
         <div role="button" className="nc-dialog-btn outline small nc-analytics-allow"
           onClick={(e) => openMenu(e.currentTarget, { width: 180, sections: [{ items: [
-            { label: 'Allow', checked: data.showViewHistory !== false, onSelect: () => setHistory(true) },
-            { label: "Don't allow", checked: data.showViewHistory === false, onSelect: () => setHistory(false) },
+            { label: '허용', checked: data.showViewHistory !== false, onSelect: () => setHistory(true) },
+            { label: '허용 안 함', checked: data.showViewHistory === false, onSelect: () => setHistory(false) },
           ] }] }, { placement: 'bottom-end' })}>
-          <span>{data.showViewHistory === false ? "Don't allow" : 'Allow'}</span>
+          <span>{data.showViewHistory === false ? '허용 안 함' : '허용'}</span>
           <Icon name="chevronDown" size={12} />
         </div>
       </div>
@@ -558,7 +558,7 @@ function ViewsChart({ days, createdTime }: { days: AnalyticsData['days']; create
   const h = hover !== null ? series[hover] : null;
   return (
     <div className="nc-analytics-chart" ref={boxRef}>
-      <svg viewBox={`0 0 ${W} ${H}`} width={W} height={H} role="img" aria-label="Page views" onMouseLeave={() => setHover(null)}>
+      <svg viewBox={`0 0 ${W} ${H}`} width={W} height={H} role="img" aria-label="페이지 조회수" onMouseLeave={() => setHover(null)}>
         {ticks.map((v) => (
           <g key={v}>
             <text x={left - 13} y={y(v) + 4} textAnchor="end" className="tick">{v}</text>

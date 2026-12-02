@@ -79,7 +79,7 @@ function VersionHistory({ pageId, close, initial }: { pageId: string; close: () 
       setBookmarks(res.bookmarks ?? {});
       setSelected((s) => s ?? res.versions[0]?.id ?? null);
     } catch (e: any) {
-      setError(e?.status === 403 ? 'You need edit access to view version history.' : t('lp.page.couldn_t_load_version_history', 'Couldn’t load version history.'));
+      setError(e?.status === 403 ? '버전 기록을 보려면 편집 권한이 필요합니다.' : t('lp.page.couldn_t_load_version_history', 'Couldn’t load version history.'));
     }
   }, [pageId]);
 
@@ -241,7 +241,7 @@ function VersionHistory({ pageId, close, initial }: { pageId: string; close: () 
         <div className="nc-vh-sidebar-head">
           <div className="sub">{t('lp.page.version_history', 'Version history')}</div>
           <div className="title nc-ellipsis">{title}</div>
-          <div role="button" className="nc-vh-group-btn" aria-label={`Group by ${bucket.short}`} onClick={(e) => openMenu(e.currentTarget, {
+          <div role="button" className="nc-vh-group-btn" aria-label={`${bucket.short} 단위로 묶기`} onClick={(e) => openMenu(e.currentTarget, {
             width: 220,
             sections: [{ title: t('lp.page.organize_changes_by', 'Organize changes by'), items: GROUPS.map((g) => ({ label: g.label, checked: g.id === grouping, onSelect: () => setGrouping(g.id) })) }],
           }, { placement: 'bottom-start' })}>
@@ -250,7 +250,7 @@ function VersionHistory({ pageId, close, initial }: { pageId: string; close: () 
             <Icon name="chevronDownNarrow" size={14} />
           </div>
         </div>
-        <div className="lit-scroller vertical nc-vh-list" role="listbox" aria-label="Version history entries">
+        <div className="lit-scroller vertical nc-vh-list" role="listbox" aria-label="버전 기록 항목">
           {versions && listed.length === 0 && (
             <div className="nc-vh-empty small">{grouping === 'bookmarks' ? t('lp.page.you_haven_t_bookmarked_any_versions', 'You haven’t bookmarked any versions') : t('lp.page.there_s_no_change_history_yet', 'There’s no change history yet.')}</div>
           )}
