@@ -15,6 +15,7 @@ import { CONTENT_EDITOR_CAPTION, CONTENT_EDITOR_LABEL, DatabaseShareSection, dbR
 import { ShareGroupRows, ShareGroupSuggestions, UnlinkedBanner, canRemoveInherited, changeInheritedAccess, hideInSearchSection, requestGuestsInstead, restrictGeneralAccess } from '../shell/access/shareAccess.tsx';
 import { ShareAgentRows, ShareAgentSuggestions, openAgentAccessSettings } from '../agents/ShareAgents.tsx';
 import { AI_ENABLED } from '../ai/enabled.ts';
+import { PUBLIC_WEB_ENABLED } from './publicWeb.ts';
 import { Icon } from '../../components/Icon.tsx';
 import { api } from '../../lib/api.ts';
 import { getBlock, me, run } from '../../lib/blocks.ts';
@@ -199,7 +200,7 @@ function ShareMenu({ pageId, close, initialTab }: { pageId: string; close: () =>
     <PopoverSurface width={456} maxHeight="90vh" className="lit-share-menu nc-share-menu" style={{ borderRadius: 12 }}>
       <div className="nc-share-head">
         <div className="hide-scrollbar nc-share-tabs" role="tablist">
-          {(['share', 'publish'] as const).map((k) => (
+          {(PUBLIC_WEB_ENABLED ? ['share', 'publish'] as const : ['share'] as const).map((k) => (
             <div key={k} className={`nc-share-tab ${tab === k ? 'active' : ''}`}>
               <div role="tab" aria-selected={tab === k} className={`nc-tab ${k === 'publish' ? 'lit-share-menu-publish-tab' : ''}`} onClick={() => setTab(k)}>
                 {k === 'share' ? t('lp.page.share', 'Share') : t('lp.page.publish', 'Publish')}
@@ -320,10 +321,10 @@ function ShareTab({ model, page, refresh, close }: { model: SharingModel; page: 
   const gaItems: { kind: 'private' | 'workspace' | 'public'; label: string; icon: string }[] = [
     { kind: 'private', label: t('lp.page.only_invited_people', 'Only invited people'), icon: 'lockFill' },
     { kind: 'workspace', label: t('lp.page.everyone_at', 'Everyone at {workspaceName}', { workspaceName: spaceName }), icon: 'workspace' },
-    { kind: 'public', label: t('lp.page.anyone_online_who_has_the_link', 'Anyone online who has the link'), icon: 'globe' },
+    ...(PUBLIC_WEB_ENABLED ? [{ kind: 'public' as const, label: t('lp.page.anyone_online_who_has_the_link', 'Anyone online who has the link'), icon: 'globe' }] : []),
   ];
   const gaKind = ga.kind === 'team' ? 'workspace' : ga.kind;
-  const gaCur = gaItems.find((g) => g.kind === gaKind)!;
+  const gaCur = gaItems.find((g) => g.kind === gaKind) ?? gaItems[0];
   const gaInheritedFrom = ga.sourceId && ga.sourceId !== pageId ? getBlock(ga.sourceId) : undefined;
   const expiryLabel = ga.kind === 'public' && ga.expiry ? (ga.expired ? 'Expired' : `Expires ${new Date(ga.expiry).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}`) : t('lp.page.never', 'Never');
   const plan = (records.get<SpaceRecord>('space', model.space.id)?.plan_type ?? 'free') as string;
@@ -454,7 +455,7 @@ function ShareTab({ model, page, refresh, close }: { model: SharingModel; page: 
             </div>
           )}
         </div>
-        {ga.kind === 'public' && (
+        {PUBLIC_WEB_ENABLED && ga.kind === 'public' && (
           <div className="nc-share-row sub">
             <div className="label">{t('lp.page.link_expires', 'Link expires')}{plan === 'free' && <span className="nc-plan-badge">Plus</span>}</div>
             <div role="button" className={`nc-share-role ${model.canManage && plan !== 'free' ? '' : 'disabled'}`}

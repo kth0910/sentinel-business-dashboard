@@ -4,6 +4,7 @@
 import { create } from 'zustand';
 import { t } from '../shell/i18n.ts';
 import { AI_ENABLED } from '../ai/enabled.ts';
+import { PUBLIC_WEB_ENABLED } from '../page/publicWeb.ts';
 import { DOMAIN_JOIN_ENABLED } from './memberFeatures.ts';
 
 export interface SettingsHit {
@@ -30,6 +31,7 @@ const AI_SECTIONS: readonly string[] = ['lit-ai', 'meeting-notes', 'lit-mcp'];
 export function settingsIndex(): SettingsHit[] {
   return allSettingsIndex()
     .filter((h) => AI_ENABLED || !AI_SECTIONS.includes(h.section))
+    .filter((h) => PUBLIC_WEB_ENABLED || (h.section !== 'public-pages' && h.id !== 'disable-public-access'))
     .filter((h) => DOMAIN_JOIN_ENABLED || !h.id?.startsWith('allowed-email-domains'));
 }
 

@@ -19,6 +19,7 @@ import { Button, Dropdown, Group, IdRow, Pills, Row, SectionPage, Switch, Upsell
 import { saveSpaceViewSetting } from '../userSettings.ts';
 import { useSettingsFocus } from '../searchIndex.ts';
 import { canCreateTeamspace, planAtLeast, policyTooltip, retentionDurationLabel, saveSpace, saveSpaceSettings, spaceApi, spaceSetting, useSpaceAccess, type PlanType } from '../spaceSettings.ts';
+import { PUBLIC_WEB_ENABLED } from '../../page/publicWeb.ts';
 import { purgeRetentionDays, trashRetentionDays } from '@nc/shared/retention.ts';
 
 const NAME_MAX = 65;
@@ -785,12 +786,12 @@ export function SecuritySection() {
       />
       {tab === 'general' && (
         <Group>
-          <Row
+          {PUBLIC_WEB_ENABLED && <Row
             id="disable-public-access"
             label={t('lp.settings.turn_off_public_links_forms_and', 'Turn off public links, forms, and site publishing')}
             description={t('lp.settings.block_public_sharing_from_this_workspace', 'Block public sharing from this workspace')}
             control={<span data-tooltip={ent ? undefined : entTip}><Switch label="Disable publishing" disabled={!ent} checked={!!space.disable_public_access} onChange={(v) => void confirmPublic(v)} /></span>}
-          />
+          />}
           <Row
             id="disable-move-to-space"
             label={t('lp.settings.prevent_copying_pages_to_other_workspace', 'Prevent copying pages to other workspaces')}

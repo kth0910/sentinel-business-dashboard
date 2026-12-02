@@ -53,6 +53,7 @@ import { AI_ENABLED } from '../ai/enabled.ts';
 import '../editor/blocks/TextBlocks.tsx';
 import '../editor/blocks/registerAll.ts';
 import '../editor/editor.css';
+import { PUBLIC_WEB_ENABLED } from './publicWeb.ts';
 import './page.css';
 
 export function PageView({ pageId, state, inPeek, publicView }: { pageId: string; state: 'loading' | 'ok' | 'missing'; inPeek?: boolean; publicView?: boolean }) {
@@ -115,7 +116,7 @@ export function PageView({ pageId, state, inPeek, publicView }: { pageId: string
     <>
       {!page.alive && !publicView && <TrashBanner page={page} />}
       {page.alive && !publicView && <ArchivedBanner page={page} />}
-      {page.alive && !publicView && !inPeek && <SitesBanner page={page} />}
+      {PUBLIC_WEB_ENABLED && page.alive && !publicView && !inPeek && <SitesBanner page={page} />}
       {page.alive && !publicView && !inPeek && <PermissionBanner page={page} />}
       {AI_ENABLED && page.alive && !publicView && <AgentInstructionsBanner page={page} />}
     </>
