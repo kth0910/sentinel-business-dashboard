@@ -34,9 +34,11 @@ if TYPE_CHECKING:
 PUBLIC_OFF = "공개 링크와 웹 게시가 꺼져 있습니다."
 GUESTS_OFF = "여기서는 멤버가 페이지에 게스트를 초대할 수 없습니다. 관리자에게 초대를 부탁하세요."
 MOVE_RAISES_ROLE = "전체 권한이 있는 사람만 이 페이지를 여기로 옮길 수 있습니다."
-MOVE_WIDENS = "전체 권한이 없으면 다른 사람의 접근이 넓어지는 곳으로 페이지를 옮길 수 없습니다"
-MOVE_LOCKS_OUT = "전체 권한이 없으면 전체 권한이 있는 사람이 그 권한을 잃는 곳으로 페이지를 옮길 수 없습니다"
-GUESTS_MOVED_IN = "게스트가 있는 페이지는 워크스페이스 소유자만 게스트를 막은 곳으로 옮길 수 있습니다"
+MOVE_WIDENS = "전체 권한이 없으면 다른 사람의 접근이 넓어지는 곳으로 페이지를 옮길 수 없습니다."
+MOVE_LOCKS_OUT = "전체 권한이 없으면 전체 권한이 있는 사람이 그 권한을 잃는 곳으로 페이지를 옮길 수 없습니다."
+GUESTS_MOVED_IN = "게스트가 있는 페이지는 워크스페이스 소유자만 게스트를 막은 곳으로 옮길 수 있습니다."
+# 정해진 문구라 기록 내용을 드러내지 않으므로 applyChanges가 거절 사유로 화면에 그대로 보낸다
+PUBLIC_MOVE_REFUSALS = (MOVE_RAISES_ROLE, MOVE_WIDENS, MOVE_LOCKS_OUT, GUESTS_MOVED_IN)
 # RPC가 쓰기 전에 먼저 검사할 때 화면에 보낼 문구
 GUESTS_OFF_MESSAGE = "이 워크스페이스에서는 게스트를 초대할 수 없습니다. 관리자에게 부탁하세요."
 

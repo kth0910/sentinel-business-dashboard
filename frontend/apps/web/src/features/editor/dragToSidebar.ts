@@ -4,6 +4,7 @@
 import { roleAtLeast } from '@nc/shared/permissions.ts';
 import { getBlock, moveBlocksIn, run } from '../../lib/blocks.ts';
 import { records } from '../../lib/store/records.ts';
+import { transactions } from '../../lib/store/transactions.ts';
 import { useUI } from '../../lib/store/ui.ts';
 import { pageTitle } from '../page/pageActions.ts';
 import { useEditor } from './editorState.ts';
@@ -53,11 +54,12 @@ export function moveBlocksToPage(ids: string[], pageId: string) {
   const p = getBlock(pageId);
   if (!p) return;
   const rest = (p.content ?? []).filter((id) => !ids.includes(id));
-  run('blockDrag.moveToPage', (tx) => {
+  const moved = run('blockDrag.moveToPage', (tx) => {
     moveBlocksIn(tx, ids, { parentId: pageId, parentTable: 'block', after: rest[rest.length - 1] });
     // an inline database dragged into the sidebar becomes a full-page database there 
     for (const id of ids) if (getBlock(id)?.type === 'collection_view') tx.update('block', id, [], { type: 'collection_view_page' });
   });
   useEditor.getState().clearBlockSelection();
-  useUI.getState().toast(`${pageTitle(p) || '새 페이지'}(으)로 옮겼습니다`);
+  const name = pageTitle(p) || '새 페이지';
+  void transactions.settled(moved.id).then((ok) => ok && useUI.getState().toast(`${name}(으)로 옮겼습니다`));
 }

@@ -15,6 +15,7 @@ import { confirmDialog } from './confirm.tsx';
 import { Icon } from '../../components/Icon.tsx';
 import { api } from '../../lib/api.ts';
 import { records } from '../../lib/store/records.ts';
+import { transactions } from '../../lib/store/transactions.ts';
 import { useSession } from '../../lib/store/session.ts';
 import { getBlock, moveBlocksIn, run } from '../../lib/blocks.ts';
 import { useTableVersion } from '../../lib/hooks.ts';
@@ -123,14 +124,16 @@ function MoveTo({ ids, close, addTo }: { ids: string[]; close: () => void; addTo
       void duplicateTo(target);
       return;
     }
-    run('moveTo', (tx) => {
+    const moved = run('moveTo', (tx) => {
       if (target.kind === 'page') {
         const p = getBlock(target.id);
         moveBlocksIn(tx, ids, { parentId: target.id, parentTable: 'block', after: p?.content?.[p.content.length - 1] });
       } else if (target.kind === 'team') moveBlocksIn(tx, ids, { parentId: target.id, parentTable: 'team' });
       else if (sv) moveBlocksIn(tx, ids, { parentId: sv.space_id, parentTable: 'space', list: { table: 'space_view', id: sv.id, path: ['private_pages'] }, first: true });
     });
-    useUI.getState().toast(`${destinationName(target)}(으)로 옮겼습니다`);
+    // 서버가 받아들인 뒤에만 알린다: 거절되면 되돌아가고 거절 사유만 보인다
+    const name = destinationName(target);
+    void transactions.settled(moved.id).then((ok) => ok && useUI.getState().toast(`${name}(으)로 옮겼습니다`));
     close();
   };
   // another workspace: confirm, then the server duplicates the page tree there

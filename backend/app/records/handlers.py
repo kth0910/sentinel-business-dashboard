@@ -17,6 +17,7 @@ from app.records.seed import create_workspace, ensure_user_records, save
 from app.records.store import TABLES, changes, current_lsn, get_record, now_ms, records, records_in_space
 from app.rpc.errors import PayloadTooLargeError, PermissionDenied, UnauthorizedError, ValidationError
 from app.rpc.registry import RpcContext, rpc
+from app.sharing.policy import PUBLIC_MOVE_REFUSALS
 
 logger = logging.getLogger(__name__)
 
@@ -227,10 +228,12 @@ async def apply_changes(ctx: RpcContext, body: dict[str, Any]) -> dict[str, Any]
     try:
         changes = await apply_transactions(ctx.db, uid, transactions, ctx.client_id)
     except TransactionError as e:
-        # 사유는 서버 기록에만 남기고 클라이언트에는 정해진 문구만 보낸다
+        # 사유는 서버 기록에만 남기고 클라이언트에는 정해진 문구만 보낸다. 공유 정책의 옮기기 거절만은
+        # 기록 내용이 없는 정해진 문구라 그대로 보낸다(왜 못 옮기는지 알려야 하므로)
         logger.info("applyChanges 거절 (user=%s, status=%s): %s", uid, e.status, e.message)
         if e.status == 403:
-            raise PermissionDenied(FORBIDDEN_MESSAGE) from None
+            reason = next((m for m in PUBLIC_MOVE_REFUSALS if m in e.message), FORBIDDEN_MESSAGE)
+            raise PermissionDenied(reason) from None
         if e.status == 413:
             # 화면 복제에 원본 행을 더하다 상한을 넘었다(databases.copy)
             raise PayloadTooLargeError("너무 커서 복제할 수 없습니다.") from None
