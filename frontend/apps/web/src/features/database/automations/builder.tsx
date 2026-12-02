@@ -84,11 +84,11 @@ function AutomationBuilder({ collectionId, automationId, close, state, initial }
     try {
       await saveAutomation(collectionId, { id: existing?.id, name: draft.name.trim(), scope: draft.scope, trigger: draft.trigger, actions: draft.actions, status: draft.status });
       const name = draft.name.trim() || placeholder;
-      useUI.getState().toast(existing ? `${name} updated` : `${name} created`);
+      useUI.getState().toast(existing ? `${name}을(를) 업데이트했습니다` : `${name}을(를) 만들었습니다`);
       state.dirty = false;
       close();
     } catch (e) {
-      useUI.getState().toast((e as Error)?.message || 'We couldn’t save those workflow changes. Please try again.');
+      useUI.getState().toast((e as Error)?.message || '워크플로 변경 사항을 저장하지 못했습니다. 다시 시도해 주세요.');
     } finally {
       setSaving(false);
     }
@@ -101,38 +101,38 @@ function AutomationBuilder({ collectionId, automationId, close, state, initial }
   const scopeMenu = (anchor: HTMLElement) => openKeepMenu(anchor, {
     width: 300,
     sections: [
-      { items: [{ id: 'all', label: collectionName(col), icon: 'collection', description: 'Whole dataset', checked: draft.scope?.type !== 'view', onSelect: () => update({ scope: { type: 'collection' } }) }] },
-      { title: 'Views', items: viewsOf(collectionId).filter((v) => !['form', 'dashboard', 'chart'].includes(v.type)).map((v) => {
+      { items: [{ id: 'all', label: collectionName(col), icon: 'collection', description: '전체 데이터 소스', checked: draft.scope?.type !== 'view', onSelect: () => update({ scope: { type: 'collection' } }) }] },
+      { title: '보기', items: viewsOf(collectionId).filter((v) => !['form', 'dashboard', 'chart'].includes(v.type)).map((v) => {
         const n = countActive(combinedFilter(v) ?? null, col?.schema);
-        return { id: v.id, label: v.name || 'Untitled view', icon: viewIcon(v.type), description: n ? `${n} ${n === 1 ? 'filter' : 'filters'}` : 'Every entry in this layout', checked: draft.scope?.type === 'view' && draft.scope.view_id === v.id, onSelect: () => update({ scope: { type: 'view', view_id: v.id } }) };
+        return { id: v.id, label: v.name || '제목 없는 보기', icon: viewIcon(v.type), description: n ? `필터 ${n}개` : '이 보기의 모든 항목', checked: draft.scope?.type === 'view' && draft.scope.view_id === v.id, onSelect: () => update({ scope: { type: 'view', view_id: v.id } }) };
       }) },
     ],
   }, { placement: 'bottom-start', parent: overlayIdOf(anchor), backdrop: 'transparent' });
   return (
-    <div className="nc-auto-dialog" role="dialog" aria-modal="true" aria-label={existing ? 'Edit automation' : 'Create automation'}>
+    <div className="nc-auto-dialog" role="dialog" aria-modal="true" aria-label={existing ? '자동화 편집' : '자동화 만들기'}>
       <div className="lit-automation-builder-modal">
-        <div className="nc-auto-close" role="button" aria-label="Close" onClick={close}><Icon name="xMarkSmall" size={14} /></div>
+        <div className="nc-auto-close" role="button" aria-label="닫기" onClick={close}><Icon name="xMarkSmall" size={14} /></div>
         <div className="nc-auto-head">
           <div className="nc-auto-name-row" data-menu-keys="ignore">
-            <input className="nc-auto-name" aria-label="Automation name" placeholder={placeholder} value={draft.name} readOnly={readOnly} onChange={(e) => update({ name: e.target.value })} />
+            <input className="nc-auto-name" aria-label="자동화 이름" placeholder={placeholder} value={draft.name} readOnly={readOnly} onChange={(e) => update({ name: e.target.value })} />
           </div>
           <div className="nc-auto-scope">
-            <span>{draft.scope?.type === 'view' ? 'For entries in' : 'For every entry in'}</span>
+            <span>{draft.scope?.type === 'view' ? '다음 보기의 항목:' : '다음의 모든 항목:'}</span>
             <span role="button" className={`nc-auto-scope-btn ${readOnly ? 'static' : ''}`} aria-haspopup="dialog" onClick={(e) => !readOnly && scopeMenu(e.currentTarget)}>
               {scopeView && <Icon name={viewIcon(scopeView.type)} size={16} />}
-              <span>{scopeView ? scopeView.name || 'Untitled view' : collectionName(col)}</span>
+              <span>{scopeView ? scopeView.name || '제목 없는 보기' : collectionName(col)}</span>
               {!readOnly && <Icon name="arrowChevronSingleDownSmall" size={14} />}
             </span>
           </div>
           {readOnly && access?.editProblem && <div className="nc-auto-banner info"><Icon name="lock" size={14} /><span>{access.editProblem}</span></div>}
-          {!readOnly && pausedReason && <div className="nc-auto-banner error"><Icon name="warning" size={14} /><span>{pausedReason}. Fix any errors or remove failing steps to enable this automation.</span></div>}
+          {!readOnly && pausedReason && <div className="nc-auto-banner error"><Icon name="warning" size={14} /><span>{pausedReason}. 오류를 고치거나 실패하는 단계를 제거해야 이 자동화를 켤 수 있습니다.</span></div>}
         </div>
         <div className="nc-auto-body">
           <div className="nc-auto-flow">
             <TriggerSection collectionId={collectionId} trigger={draft.trigger} onChange={(trigger) => update({ trigger, actions: trigger.type === 'recurrence' ? draft.actions.filter((a) => a.type !== 'edit_property') : draft.actions })} readOnly={readOnly} issues={issues} />
             <div className="nc-auto-connector" />
             <section className="nc-auto-section">
-              <header className="nc-auto-section-head"><span>Do</span></header>
+              <header className="nc-auto-section-head"><span>실행</span></header>
               <StepList surface="automation" collectionId={collectionId} steps={draft.actions} onChange={(actions) => update({ actions })} issues={issues} readOnly={readOnly} noTriggerPage={noTriggerPage} webhooksAllowed={access?.webhooksAllowed} />
             </section>
           </div>
@@ -141,17 +141,17 @@ function AutomationBuilder({ collectionId, automationId, close, state, initial }
           {existing ? (
             <span role="button" className="nc-btn outline" aria-disabled={readOnly} onClick={async () => {
               if (readOnly) return;
-              if (!(await confirmDialog({ message: 'Delete this automation?', confirmLabel: 'Delete' }))) return;
+              if (!(await confirmDialog({ message: '이 자동화를 삭제할까요?', confirmLabel: '삭제' }))) return;
               await deleteAutomation(existing.id);
               state.dirty = false;
               close();
-            }}>Delete</span>
-          ) : <span role="button" className="nc-btn outline" onClick={close}>Cancel</span>}
+            }}>삭제</span>
+          ) : <span role="button" className="nc-btn outline" onClick={close}>취소</span>}
           <div className="nc-auto-foot-right">
-            {!valid && draft.status === 'active' && !readOnly && (draft.actions.length > 0 || (draft.trigger.type === 'event' ? draft.trigger.events.length > 0 : true)) && <span className="nc-auto-error-caption">Resolve errors to enable</span>}
+            {!valid && draft.status === 'active' && !readOnly && (draft.actions.length > 0 || (draft.trigger.type === 'event' ? draft.trigger.events.length > 0 : true)) && <span className="nc-auto-error-caption">오류를 해결해야 켤 수 있습니다</span>}
             {existing && !readOnly && (
               <label className="nc-auto-active">
-                <span>Active</span>
+                <span>활성</span>
                 <Toggle on={draft.status === 'active'} onChange={(v) => update({ status: v ? 'active' : 'paused' })} />
               </label>
             )}
@@ -161,7 +161,7 @@ function AutomationBuilder({ collectionId, automationId, close, state, initial }
               className={`nc-btn primary ${readOnly || saving || (draft.status === 'active' && !valid) || (!!existing && !dirty) ? 'disabled' : ''}`}
               onClick={() => void save()}
             >
-              {existing ? 'Save' : 'Enable'}
+              {existing ? '저장' : '켜기'}
             </span>
           </div>
         </div>
@@ -180,7 +180,7 @@ export function openAutomationBuilder(collectionId: string, automationId?: strin
   let closeFn: () => void = () => {};
   let closingOnPurpose = false;
   const guardedClose = async () => {
-    if (state.dirty && !(await confirmDialog({ message: 'Discard the unsaved workflow edits?', confirmLabel: 'Discard' }))) return;
+    if (state.dirty && !(await confirmDialog({ message: '저장하지 않은 워크플로 변경 사항을 버릴까요?', confirmLabel: '버리기' }))) return;
     closingOnPurpose = true;
     closeFn();
   };
@@ -190,7 +190,7 @@ export function openAutomationBuilder(collectionId: string, automationId?: strin
       // Escape / click outside with unsaved edits: confirm, and bring the draft back when the user keeps editing
       if (closingOnPurpose || !state.dirty || !state.draft) return;
       const draft = state.draft;
-      void confirmDialog({ message: 'Discard the unsaved workflow edits?', confirmLabel: 'Discard', cancelLabel: 'Keep editing' }).then((discard) => {
+      void confirmDialog({ message: '저장하지 않은 워크플로 변경 사항을 버릴까요?', confirmLabel: '버리기', cancelLabel: '계속 편집' }).then((discard) => {
         if (!discard) openAutomationBuilder(collectionId, automationId, draft);
       });
     },
@@ -208,7 +208,7 @@ function ButtonPropertyBuilder({ collectionId, propId, close, state }: { collect
   const [steps, setSteps] = useState<AutomationAction[]>(() => structuredClone(buttonPropertySteps(prop, col?.schema)));
   const [original] = useState(() => JSON.stringify({ label: String((prop as any)?.button_label ?? prop?.name ?? ''), steps: buttonPropertySteps(prop, col?.schema) }));
   const { access } = useAutomations(collectionId);
-  const issues = useMemo(() => validateAutomation({ type: 'button' }, steps, lookups(collectionId, 'button_property', access?.webhooksAllowed ?? true)).filter((i) => i.message !== 'This button has no actions'), [steps, collectionId, access?.webhooksAllowed]);
+  const issues = useMemo(() => validateAutomation({ type: 'button' }, steps, lookups(collectionId, 'button_property', access?.webhooksAllowed ?? true)).filter((i) => i.message !== '이 버튼에 동작이 없습니다'), [steps, collectionId, access?.webhooksAllowed]);
   state.dirty = JSON.stringify({ label, steps }) !== original;
   if (!col || !prop) return null;
   const save = () => {
@@ -218,12 +218,12 @@ function ButtonPropertyBuilder({ collectionId, propId, close, state }: { collect
     close();
   };
   return (
-    <div className="nc-auto-dialog" role="dialog" aria-modal="true" aria-label="Edit automation">
+    <div className="nc-auto-dialog" role="dialog" aria-modal="true" aria-label="자동화 편집">
       <div className="lit-automation-builder-modal">
-        <div className="nc-auto-close" role="button" aria-label="Close" onClick={close}><Icon name="xMarkSmall" size={14} /></div>
+        <div className="nc-auto-close" role="button" aria-label="닫기" onClick={close}><Icon name="xMarkSmall" size={14} /></div>
         <div className="nc-auto-head">
           <div className="nc-auto-name-row" data-menu-keys="ignore">
-            <input className="nc-auto-name" aria-label="Button name" placeholder="Enter a name" value={label} onChange={(e) => setLabel(e.target.value)} />
+            <input className="nc-auto-name" aria-label="버튼 이름" placeholder="이름 입력" value={label} onChange={(e) => setLabel(e.target.value)} />
           </div>
         </div>
         <div className="nc-auto-body">
@@ -231,13 +231,13 @@ function ButtonPropertyBuilder({ collectionId, propId, close, state }: { collect
             <ButtonTriggerSection />
             <div className="nc-auto-connector" />
             <section className="nc-auto-section">
-              <header className="nc-auto-section-head"><span>Do</span></header>
+              <header className="nc-auto-section-head"><span>실행</span></header>
               <StepList surface="button_property" collectionId={collectionId} steps={steps} onChange={setSteps} issues={issues} webhooksAllowed={access?.webhooksAllowed} />
             </section>
           </div>
         </div>
         <div className="nc-auto-foot">
-          <span role="button" aria-disabled={issues.length > 0} className={`nc-btn primary full ${issues.length ? 'disabled' : ''}`} onClick={save}>Save</span>
+          <span role="button" aria-disabled={issues.length > 0} className={`nc-btn primary full ${issues.length ? 'disabled' : ''}`} onClick={save}>저장</span>
         </div>
       </div>
     </div>
@@ -248,7 +248,7 @@ export function openButtonPropertyBuilder(collectionId: string, propId: string) 
   const state = { dirty: false };
   let closeFn: () => void = () => {};
   const guardedClose = async () => {
-    if (state.dirty && !(await confirmDialog({ message: 'Discard the unsaved workflow edits?', confirmLabel: 'Discard' }))) return;
+    if (state.dirty && !(await confirmDialog({ message: '저장하지 않은 워크플로 변경 사항을 버릴까요?', confirmLabel: '버리기' }))) return;
     state.dirty = false;
     closeFn();
   };

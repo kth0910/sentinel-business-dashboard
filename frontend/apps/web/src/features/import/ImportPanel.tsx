@@ -339,7 +339,7 @@ export function ImportPanel({ onDone, parentPageId, afterBlockId, initialKind }:
                   <div className="nc-import-history-main">
                     <div className="nc-import-history-title nc-ellipsis">{h.files.join(', ')}</div>
                     <div className="nc-import-history-sub">
-                      {new Date(h.time).toLocaleString()} · {t('lp.import.count_plural_one_other', '{count, plural, one {# imported item} other {# imported items}}', { count: h.pages + h.databases })}
+                      {new Date(h.time).toLocaleString('ko-KR')} · {t('lp.import.count_plural_one_other', '{count, plural, one {# imported item} other {# imported items}}', { count: h.pages + h.databases })}
                     </div>
                   </div>
                   {h.pageIds[0] && records.get('block', h.pageIds[0]) && (

@@ -21,7 +21,7 @@ import { openKeepMenu } from './keepMenu.ts';
 export function automationDisplayName(a: AutomationRecord): string {
   if (a.properties?.name) return a.properties.name;
   const u = records.get<UserRecord>('lit_user', a.created_by_id);
-  return u?.name ? `${u.name}’s automation` : 'Automation';
+  return u?.name ? `${u.name}의 자동화` : '자동화';
 }
 
 function caption(a: AutomationRecord): string {
@@ -30,15 +30,15 @@ function caption(a: AutomationRecord): string {
     collectionId: a.parent_id,
     schema: col?.schema ?? {},
     user: (id) => records.get<UserRecord>('lit_user', id)?.name ?? '',
-    page: (id) => ((records.get<BlockRecord>('block', id)?.properties?.title ?? []) as string[][]).map((d) => d[0]).join('') || 'Untitled',
-    collection: (id) => ((records.get<CollectionRecord>('collection', id)?.name ?? []) as string[][]).map((d) => d[0]).join('') || 'Untitled',
+    page: (id) => ((records.get<BlockRecord>('block', id)?.properties?.title ?? []) as string[][]).map((d) => d[0]).join('') || '제목 없음',
+    collection: (id) => ((records.get<CollectionRecord>('collection', id)?.name ?? []) as string[][]).map((d) => d[0]).join('') || '제목 없음',
   });
 }
 
 function statusToken(a: AutomationRecord): { label: string; cls: string } | null {
-  if (a.status === 'completed') return { label: 'Completed', cls: 'completed' };
-  if (a.status === 'paused' && a.last_error) return { label: 'Failing', cls: 'failing' };
-  if (a.status === 'paused') return { label: 'Paused', cls: 'paused' };
+  if (a.status === 'completed') return { label: '완료됨', cls: 'completed' };
+  if (a.status === 'paused' && a.last_error) return { label: '실패 중', cls: 'failing' };
+  if (a.status === 'paused') return { label: '일시 중지됨', cls: 'paused' };
   return null;
 }
 
@@ -49,22 +49,22 @@ function cardMenu(anchor: HTMLElement, a: AutomationRecord, canEdit: boolean, on
     width: 240,
     sections: [
       ...(canEdit ? [{ items: [{
-        id: 'active', label: 'Active', icon: 'lightning',
+        id: 'active', label: '활성', icon: 'lightning',
         right: <Toggle on={active} decorative />,
         onSelect: () => {
           setAutomationStatus(a.id, active ? 'paused' : 'active').then(() => {
-            if (!active && a.last_error) useUI.getState().toast('Workflow restarted successfully');
-          }).catch((e) => useUI.getState().toast(e?.message || 'Fix any errors or remove failing steps to enable this workflow'));
+            if (!active && a.last_error) useUI.getState().toast('워크플로를 다시 시작했습니다');
+          }).catch((e) => useUI.getState().toast(e?.message || '오류를 고치거나 실패하는 단계를 제거해야 이 워크플로를 켤 수 있습니다'));
         },
       }] }] : []),
       { items: [
-        { id: 'edit', label: canEdit ? 'Edit' : 'View', icon: 'pencilLine', onSelect: () => openAutomationBuilder(a.parent_id, a.id) },
+        { id: 'edit', label: canEdit ? '편집' : '보기', icon: 'pencilLine', onSelect: () => openAutomationBuilder(a.parent_id, a.id) },
         ...(canEdit ? [
-          { id: 'dup', label: 'Duplicate', icon: 'duplicate', onSelect: () => void duplicateAutomation(a.id).catch((e) => useUI.getState().toast(e?.message || 'Could not duplicate')) },
-          { id: 'del', label: 'Delete', icon: 'trash', onSelect: async () => { if (await confirmDialog({ message: `Delete ${automationDisplayName(a)}?`, confirmLabel: 'Delete' })) await deleteAutomation(a.id); } },
+          { id: 'dup', label: '복제', icon: 'duplicate', onSelect: () => void duplicateAutomation(a.id).catch((e) => useUI.getState().toast(e?.message || '복제하지 못했습니다')) },
+          { id: 'del', label: '삭제', icon: 'trash', onSelect: async () => { if (await confirmDialog({ message: `${automationDisplayName(a)}을(를) 삭제할까요?`, confirmLabel: '삭제' })) await deleteAutomation(a.id); } },
         ] : []),
       ] },
-      { items: [{ id: 'runs', label: 'Recent runs', icon: 'history', onSelect: () => { void openRuns(anchor, a); } }] },
+      { items: [{ id: 'runs', label: '최근 실행 기록', icon: 'history', onSelect: () => { void openRuns(anchor, a); } }] },
     ],
   }, { placement: 'bottom-end', parent: overlayIdOf(anchor), backdrop: 'transparent', onClose: () => onMenu(false) });
   void onOpen;
@@ -74,14 +74,14 @@ async function openRuns(anchor: HTMLElement, a: AutomationRecord) {
   const runs = await automationRuns(a.id).catch(() => []);
   openOverlay(() => (
     <PopoverSurface width={300} className="nc-auto-pop">
-      <div className="nc-auto-pop-head">Recent runs</div>
+      <div className="nc-auto-pop-head">최근 실행 기록</div>
       <div className="nc-auto-pop-list nc-autoruns" style={{ padding: '0 12px 10px' }}>
-        {!runs.length && <div className="nc-auto-hint">This automation hasn’t run yet.</div>}
+        {!runs.length && <div className="nc-auto-hint">이 자동화는 아직 실행되지 않았습니다.</div>}
         {runs.map((r) => (
           <div key={r.id} className={`nc-autorun ${r.status}`}>
             <span className="dot" />
-            <span>{new Date(r.time).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}</span>
-            <span style={{ color: r.status === 'error' ? 'var(--lp-red-text-secondary, #c4554d)' : 'var(--lp-text-tertiary)' }}>{r.status === 'success' ? 'Completed' : r.status === 'error' ? r.message ?? 'Failed' : r.message ?? 'Skipped'}</span>
+            <span>{new Date(r.time).toLocaleString('ko-KR', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}</span>
+            <span style={{ color: r.status === 'error' ? 'var(--lp-red-text-secondary, #c4554d)' : 'var(--lp-text-tertiary)' }}>{r.status === 'success' ? '완료됨' : r.status === 'error' ? r.message ?? '실패' : r.message ?? '건너뜀'}</span>
           </div>
         ))}
       </div>
@@ -100,7 +100,7 @@ function SummaryCard({ a, canEdit }: { a: AutomationRecord; canEdit: boolean }) 
         <div className="nc-autocard-caption">{caption(a)}</div>
         {a.status === 'paused' && a.last_error && <div className="nc-autocard-caption" style={{ color: 'var(--lp-red-text-secondary, #c4554d)' }}>{a.last_error.message}</div>}
       </div>
-      <span role="button" className={`nc-auto-icon-btn nc-autocard-more ${menu ? 'open' : ''}`} aria-label="More" data-tooltip="More" onClick={(e) => { e.stopPropagation(); cardMenu(e.currentTarget, a, canEdit, () => {}, setMenu); }}>
+      <span role="button" className={`nc-auto-icon-btn nc-autocard-more ${menu ? 'open' : ''}`} aria-label="더 보기" data-tooltip="더 보기" onClick={(e) => { e.stopPropagation(); cardMenu(e.currentTarget, a, canEdit, () => {}, setMenu); }}>
         <Icon name="ellipsisSmall" size={16} />
       </span>
     </div>
@@ -115,26 +115,26 @@ export function AutomationsList({ collectionId, onNew, header }: { collectionId:
   const newAutomation = () => { onNew?.(); openAutomationBuilder(collectionId); };
   return (
     <div className="nc-autolist">
-      {header && <div className="nc-autolist-head"><span>Automations</span></div>}
-      {list.length > 5 && <div className="nc-autolist-search" data-menu-keys="ignore"><div className="nc-input"><input placeholder="Search automations…" value={q} onChange={(e) => setQ(e.target.value)} /></div></div>}
+      {header && <div className="nc-autolist-head"><span>자동화</span></div>}
+      {list.length > 5 && <div className="nc-autolist-search" data-menu-keys="ignore"><div className="nc-input"><input placeholder="자동화 검색…" value={q} onChange={(e) => setQ(e.target.value)} /></div></div>}
       {list.length === 0 ? (
         <div className="nc-autolist-empty">
-          <span>{access && !access.canEdit ? (access.role === 'read_and_write' || access.role === 'content_only_editor' ? 'You can edit entries, but full access is required to create workflows.' : access.editProblem === 'Join this workspace before editing automations' ? access.editProblem : 'View-only users cannot create workflows.') : 'Update fields, create entries, send notices, and more'}</span>
+          <span>{access && !access.canEdit ? (access.role === 'read_and_write' || access.role === 'content_only_editor' ? '항목은 편집할 수 있지만, 워크플로를 만들려면 전체 허용 권한이 필요합니다.' : access.editProblem === '워크스페이스에 참여해야 자동화를 편집할 수 있습니다.' ? access.editProblem : '읽기 허용 사용자는 워크플로를 만들 수 없습니다.') : '속성 업데이트, 항목 만들기, 알림 보내기 등을 자동으로 실행합니다'}</span>
         </div>
       ) : (
         <div className="nc-autolist-items">
           {shown.map((a) => <SummaryCard key={a.id} a={a} canEdit={canEdit} />)}
-          {!shown.length && <div className="nc-auto-pop-section">No results</div>}
+          {!shown.length && <div className="nc-auto-pop-section">결과 없음</div>}
         </div>
       )}
       <div className="nc-autolist-foot">
         {canEdit && (
           <div role="menuitem" className="nc-menu-item" onClick={newAutomation}>
-            <div className="nc-menu-item-inner nc-mi"><div className="nc-menu-icon"><Icon name="plus" size={20} /></div><div className="nc-menu-label">New automation</div></div>
+            <div className="nc-menu-item-inner nc-mi"><div className="nc-menu-icon"><Icon name="plus" size={20} /></div><div className="nc-menu-label">새 자동화</div></div>
           </div>
         )}
         {HELP_URL && <a role="menuitem" className="nc-menu-item" href={HELP_URL} target="_blank" rel="noopener noreferrer" style={{ textDecoration: 'none', color: 'inherit' }}>
-          <div className="nc-menu-item-inner nc-mi"><div className="nc-menu-icon"><Icon name="questionMarkCircle" size={20} /></div><div className="nc-menu-label">Explore workflows</div></div>
+          <div className="nc-menu-item-inner nc-mi"><div className="nc-menu-icon"><Icon name="questionMarkCircle" size={20} /></div><div className="nc-menu-label">워크플로 알아보기</div></div>
         </a>}
       </div>
     </div>

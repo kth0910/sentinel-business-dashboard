@@ -236,12 +236,12 @@ function changeByline(cur: number, prev: number, days: number): string {
   const key = `last_${days === 365 ? 365 : days === 90 ? 90 : days === 7 ? 7 : 28}_days`;
   if (!prev || cur === prev) {
     if (!prev && cur) return t('lp.settings.up_members_compared_with_the_prior', 'Up {changeValue} members compared with the prior {numberOfDays} days', { changeValue: cur, numberOfDays: days });
-    return t(`workspaceAnalytics.overview.userEngagement.summaryByline.${key}.none`, `No changes in previous ${days} days`);
+    return t(`workspaceAnalytics.overview.userEngagement.summaryByline.${key}.none`, `이전 ${days}일과 비교해 변화 없음`);
   }
   const pct = Math.round((Math.abs(cur - prev) / prev) * 100);
   return cur > prev
-    ? t(`workspaceAnalytics.overview.userEngagement.summaryByline.${key}.positive`, `{changeInPercentage}% more than previous ${days} days`, { changeInPercentage: pct })
-    : t(`workspaceAnalytics.overview.userEngagement.summaryByline.${key}.negative`, `{changeInPercentage}% less than previous ${days} days`, { changeInPercentage: pct });
+    ? t(`workspaceAnalytics.overview.userEngagement.summaryByline.${key}.positive`, `이전 ${days}일보다 {changeInPercentage}% 증가`, { changeInPercentage: pct })
+    : t(`workspaceAnalytics.overview.userEngagement.summaryByline.${key}.negative`, `이전 ${days}일보다 {changeInPercentage}% 감소`, { changeInPercentage: pct });
 }
 
 function RankList({ title, rows }: { title: string; rows: { key: string; icon: ReactNode; label: string; caption: string; onClick?: () => void }[] }) {

@@ -22,9 +22,9 @@ export interface DependencyConfig {
 }
 
 export const DATE_SHIFT_MODES: { id: DateShiftMode | 'none'; label: string }[] = [
-  { id: 'consume_gap', label: 'Move items when dates overlap' },
-  { id: 'preserve_gap', label: 'Move items while keeping the gap' },
-  { id: 'none', label: 'Keep dates unchanged automatically' },
+  { id: 'consume_gap', label: '날짜가 겹치면 항목 이동' },
+  { id: 'preserve_gap', label: '간격을 유지하며 항목 이동' },
+  { id: 'none', label: '날짜를 자동으로 바꾸지 않음' },
 ];
 
 export function dependencyConfigOf(collection: Pick<CollectionRecord, 'schema' | 'id'> & { format?: Record<string, unknown> } | undefined): DependencyConfig | null {

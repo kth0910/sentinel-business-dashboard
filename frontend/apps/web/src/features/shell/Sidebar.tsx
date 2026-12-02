@@ -505,7 +505,7 @@ function SidebarFooter() {
               <WorkspaceIcon space={space} size={22} />
             </div>
             <div className="nc-sb-switcher-name notranslate">
-              <span className="nc-ellipsis">{space?.name ?? 'Workspace'}</span>
+              <span className="nc-ellipsis">{space?.name ?? '워크스페이스'}</span>
               <Icon name="arrowChevronSingleDown" size={14} style={{ color: 'var(--lp-icon-secondary)' }} />
             </div>
           </div>

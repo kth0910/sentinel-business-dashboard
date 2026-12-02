@@ -119,7 +119,7 @@ function makeResolver(ctx: FormulaContext, tz: string): TextResolver {
     timeZone: tz,
     dateFormat: ctx.dateFormat,
     timeFormat: ctx.timeFormat,
-    pageTitle: (id) => plainText(ctx.getBlock(id)?.properties?.title as RichText | undefined) || 'Untitled',
+    pageTitle: (id) => plainText(ctx.getBlock(id)?.properties?.title as RichText | undefined) || '제목 없음',
     userName: (id) => userDisplayName(ctx.getUser?.(id)),
   };
 }
@@ -238,7 +238,7 @@ function propertyValue(block: BlockRecord, propId: string, env: Env, node?: Node
   const ps = schema?.[propId];
   if (!ps) {
     if (SYSTEM_TOKEN_PROPERTIES.includes(propId)) return systemProperty(block, propId, env.sh.tz);
-    throw new EvalError('MissingSchemaPropertyOnThisRow', `This row does not have property “${propId}”.`, node);
+    throw new EvalError('MissingSchemaPropertyOnThisRow', `이 행에는 “${propId}” 속성이 없습니다.`, node);
   }
   const raw = block.properties?.[propId] as Decoration[] | undefined;
   const tz = env.sh.tz;
@@ -292,8 +292,8 @@ function propertyValue(block: BlockRecord, propId: string, env: Env, node?: Node
 
 function guard(block: BlockRecord, propId: string, env: Env, node?: Node): { key: string; env: Env } {
   const key = `${block.id}:${propId}`;
-  if (env.sh.visited.has(key)) throw new EvalError('CycleDetected', 'This formula refers back to itself.', node, true);
-  if (env.depth + 1 > FORMULA_MAX_DEPTH) throw new EvalError('DepthExceeded', 'This formula is nested too deeply.', node, true);
+  if (env.sh.visited.has(key)) throw new EvalError('CycleDetected', '이 수식이 자기 자신을 참조합니다.', node, true);
+  if (env.depth + 1 > FORMULA_MAX_DEPTH) throw new EvalError('DepthExceeded', '이 수식의 중첩이 너무 깊습니다.', node, true);
   return { key, env: { ...env, depth: env.depth + 1 } };
 }
 
@@ -304,7 +304,7 @@ function nestedFormula(block: BlockRecord, propId: string, ps: PropertySchema, c
   const src = formulaSourceOf(ps);
   if (!src.trim()) return UNDEF;
   const { ast, error } = parseCached(src);
-  if (error || !ast) throw new EvalError('DownstreamParseFailure', 'A referenced formula could not be parsed.', node);
+  if (error || !ast) throw new EvalError('DownstreamParseFailure', '참조한 수식을 해석할 수 없습니다.', node);
   env.sh.visited.add(g.key);
   try {
     const inner: Env = { sh: env.sh, scope: null, row: block, collectionId: col?.id ?? env.collectionId, schema: col?.schema ?? env.schema, depth: g.env.depth };
@@ -371,9 +371,9 @@ function evalToken(tok: FormulaToken, env: Env, node: Node): FValue {
   switch (tok.type) {
     case 'block_property': {
       const row = env.row;
-      if (!row) throw new EvalError('MissingThisRow', 'The current row is unavailable.', node);
+      if (!row) throw new EvalError('MissingThisRow', '현재 행을 사용할 수 없습니다.', node);
       if (tok.collection && env.collectionId && tok.collection.id !== env.collectionId) {
-        throw new EvalError('ThisRowBlockPropertyMismatchCollection', 'This property belongs to another database.', node);
+        throw new EvalError('ThisRowBlockPropertyMismatchCollection', '이 속성은 다른 데이터베이스에 속해 있습니다.', node);
       }
       if (!tok.collection && SYSTEM_TOKEN_PROPERTIES.includes(tok.property)) return systemProperty(row, tok.property, env.sh.tz);
       return propertyValue(row, tok.property, env, node);
@@ -384,14 +384,14 @@ function evalToken(tok: FormulaToken, env: Env, node: Node): FValue {
     case 'date': return { type: 'date', value: tok.date };
     case 'context': {
       const v = env.sh.ctx.contextValue?.(tok.key);
-      if (!v) throw new EvalError('MissingContextValue', 'Cannot find this value.', node);
+      if (!v) throw new EvalError('MissingContextValue', '이 값을 찾을 수 없습니다.', node);
       return v;
     }
   }
 }
 
 function mathCheck(v: FValue, op: string, node: Node) {
-  if (v.type !== 'number' && v.type !== 'undefined') throw new EvalError('CannotDoMathOnType', `Math does not support type “${typeLabel(v)}”.`, node);
+  if (v.type !== 'number' && v.type !== 'undefined') throw new EvalError('CannotDoMathOnType', `“${typeLabel(v)}” 유형으로는 계산할 수 없습니다.`, node);
   void op;
 }
 
@@ -443,7 +443,7 @@ function binary(node: Node & { kind: 'binary' }, env: Env): FValue {
         const x = Number(a.value);
         const y = Number(b.value);
         c = x < y ? -1 : x > y ? 1 : 0;
-      } else throw new EvalError('CannotRelativelyCompareTypes', `Values of type “${a.type}” and “${b.type}” cannot be compared.`, node);
+      } else throw new EvalError('CannotRelativelyCompareTypes', `“${a.type}” 유형과 “${b.type}” 유형의 값은 비교할 수 없습니다.`, node);
       switch (node.op) {
         case '<': return bool(c < 0);
         case '<=': return bool(c <= 0);
@@ -488,22 +488,22 @@ function coerceArg(v: FValue, fn: FnDef, i: number, node: Node): FValue {
     return rich(toRich(v));
   }
   if (!TREAT_UNDEFINED_AS_ZERO_FNS.includes(fn.name) && !FLATTENS_NUMBER_ARRAY_FNS.includes(fn.name)) {
-    throw new EvalError('FunctionCallArgumentWrongType', `Function “${fn.name}” received type “${v.type}”.`, node);
+    throw new EvalError('FunctionCallArgumentWrongType', `“${fn.name}” 함수에 “${v.type}” 유형이 들어왔습니다.`, node);
   }
   return v;
 }
 
 function propByName(target: FValue, nameNode: Node | undefined, env: Env, node: Node): FValue {
-  if (!nameNode || nameNode.kind !== 'string') throw new EvalError('FunctionCallArgumentWrongType', 'Called “prop” with wrong argument type.', node);
+  if (!nameNode || nameNode.kind !== 'string') throw new EvalError('FunctionCallArgumentWrongType', '“prop”에 잘못된 유형의 인수를 넣었습니다.', node);
   const name = nameNode.text;
   if (target.type === 'undefined') return UNDEF;
-  if (target.type !== 'block') throw new EvalError('AccessingPropertyOnNonBlock', 'The value is not a page or block.', node);
+  if (target.type !== 'block') throw new EvalError('AccessingPropertyOnNonBlock', '값이 페이지나 블록이 아닙니다.', node);
   const block = env.sh.ctx.getBlock(target.value.id);
-  if (!block) throw new EvalError('MissingDataDependencyBlock', `The referenced block “${target.value.id}” is unavailable.`, node);
+  if (!block) throw new EvalError('MissingDataDependencyBlock', `참조한 블록 “${target.value.id}”을(를) 사용할 수 없습니다.`, node);
   const col = collectionOf(block, env.sh.ctx);
   const schema = col?.schema ?? (block.id === env.row?.id ? env.schema : {});
   const id = Object.keys(schema).find((k) => schema[k]?.name === name);
-  if (!id) throw new EvalError('MissingPropertyOnSchemaForMemberProperty', `The database has no property named “${name}”.`, node);
+  if (!id) throw new EvalError('MissingPropertyOnSchemaForMemberProperty', `데이터베이스에 “${name}” 속성이 없습니다.`, node);
   return propertyValue(block, id, env, node);
 }
 
@@ -513,29 +513,29 @@ function evalCall(node: Node & { kind: 'call' }, env: Env): FValue {
   let argNodes: Node[];
   if (callee.kind === 'identifier') {
     if (callee.name === 'prop' && !lookup(env.scope, 'prop')) {
-      if (!env.row) throw new EvalError('MissingThisRow', 'The current row is unavailable.', node);
+      if (!env.row) throw new EvalError('MissingThisRow', '현재 행을 사용할 수 없습니다.', node);
       const nameNode = node.args[0];
-      if (!nameNode || nameNode.kind !== 'string') throw new EvalError('FunctionCallArgumentWrongType', 'Called “prop” with wrong argument type.', node);
+      if (!nameNode || nameNode.kind !== 'string') throw new EvalError('FunctionCallArgumentWrongType', '“prop”에 잘못된 유형의 인수를 넣었습니다.', node);
       const id = Object.keys(env.schema).find((k) => env.schema[k]?.name === nameNode.text);
-      if (!id) throw new EvalError('InvalidPropCall', `${nameNode.text} is not a property in this database.`, nameNode);
+      if (!id) throw new EvalError('InvalidPropCall', `${nameNode.text}은(는) 이 데이터베이스의 속성이 아닙니다.`, nameNode);
       return propertyValue(env.row, id, env, node);
     }
-    if (!Object.hasOwn(LIBRARY, callee.name)) throw new EvalError('IdentifierNotFound', `No function or variable named “${callee.name}” exists.`, callee);
+    if (!Object.hasOwn(LIBRARY, callee.name)) throw new EvalError('IdentifierNotFound', `“${callee.name}”이라는 함수나 변수가 없습니다.`, callee);
     name = callee.name;
     argNodes = node.args;
   } else if (callee.kind === 'method') {
     if (callee.name === 'prop') return propByName(ev(callee.target, env), node.args[0], env, node);
-    if (!Object.hasOwn(LIBRARY, callee.name)) throw new EvalError('UnifiedFunctionPropertyNotFound', `The function ${callee.name}() does not exist.`, { start: callee.nameStart, end: callee.nameEnd });
+    if (!Object.hasOwn(LIBRARY, callee.name)) throw new EvalError('UnifiedFunctionPropertyNotFound', `${callee.name}() 함수가 없습니다.`, { start: callee.nameStart, end: callee.nameEnd });
     name = callee.name;
     argNodes = [callee.target, ...node.args];
   } else {
-    throw new EvalError('CannotCallNonFunction', `Values of type “${calleeTypeOf(callee)}” cannot be called.`, node);
+    throw new EvalError('CannotCallNonFunction', `“${calleeTypeOf(callee)}” 유형의 값은 호출할 수 없습니다.`, node);
   }
   const fn = LIBRARY[name];
   if (fn.special === 'if' || fn.special === 'ifs') {
     const min = fn.special === 'if' ? 3 : 2;
-    if (argNodes.length < min) throw new EvalError('FunctionCallTooFewArguments', `Function “${name}” needs more arguments.`, node);
-    if (fn.special === 'if' && argNodes.length !== 3) throw new EvalError('FunctionCallUnexpectedArgument', `Function “${name}” received an extra argument.`, node);
+    if (argNodes.length < min) throw new EvalError('FunctionCallTooFewArguments', `“${name}” 함수에 인수가 더 필요합니다.`, node);
+    if (fn.special === 'if' && argNodes.length !== 3) throw new EvalError('FunctionCallUnexpectedArgument', `“${name}” 함수에 인수가 너무 많습니다.`, node);
     for (let i = 0; i + 1 < argNodes.length; i += 2) {
       if (truthy(ev(argNodes[i], env))) return ev(argNodes[i + 1], env);
     }
@@ -543,12 +543,12 @@ function evalCall(node: Node & { kind: 'call' }, env: Env): FValue {
   }
   if (fn.special === 'let' || fn.special === 'lets') {
     if (argNodes.length < 3 || argNodes.length % 2 !== 1 || (fn.special === 'let' && argNodes.length !== 3)) {
-      throw new EvalError('FunctionCallTooFewArguments', `Function “${name}” needs more arguments.`, node);
+      throw new EvalError('FunctionCallTooFewArguments', `“${name}” 함수에 인수가 더 필요합니다.`, node);
     }
     let scope = env.scope;
     for (let i = 0; i < argNodes.length - 1; i += 2) {
       const n = argNodes[i];
-      if (n.kind !== 'identifier') throw new EvalError('LetBindingNameNotIdentifier', 'Expected identifier.', n);
+      if (n.kind !== 'identifier') throw new EvalError('LetBindingNameNotIdentifier', '식별자가 필요합니다.', n);
       let v: FValue;
       try {
         v = ev(argNodes[i + 1], { ...env, scope });
@@ -560,10 +560,10 @@ function evalCall(node: Node & { kind: 'call' }, env: Env): FValue {
     }
     return ev(argNodes[argNodes.length - 1], { ...env, scope });
   }
-  if (argNodes.length < requiredArgs(fn)) throw new EvalError('FunctionCallTooFewArguments', `Function “${name}” needs more arguments.`, node);
+  if (argNodes.length < requiredArgs(fn)) throw new EvalError('FunctionCallTooFewArguments', `“${name}” 함수에 인수가 더 필요합니다.`, node);
   const args: Arg[] = argNodes.map((n, i) => {
     const p = paramAt(fn, i);
-    if (!p) throw new EvalError('FunctionCallUnexpectedArgument', `Function “${name}” received an extra argument.`, n);
+    if (!p) throw new EvalError('FunctionCallUnexpectedArgument', `“${name}” 함수에 인수가 너무 많습니다.`, n);
     if (isLambdaParam(p)) return lambdaOf(n, env);
     return coerceArg(ev(n, env), fn, i, n);
   });
@@ -572,7 +572,7 @@ function evalCall(node: Node & { kind: 'call' }, env: Env): FValue {
   } catch (e) {
     if (e instanceof EvalError) throw e;
     if (e instanceof LibError) throw new EvalError(e.type, e.message, node);
-    throw new EvalError('LibraryFunctionExecutionError', `Function “${name}” failed while running.`, node);
+    throw new EvalError('LibraryFunctionExecutionError', `“${name}” 함수를 실행하다 실패했습니다.`, node);
   }
 }
 
@@ -586,13 +586,13 @@ function ev(node: Node, env: Env): FValue {
       const b = lookup(env.scope, node.name);
       if (b) return b;
       if (Object.hasOwn(LIBRARY, node.name)) return { type: 'function', name: node.name };
-      throw new EvalError('IdentifierNotFound', `“${node.name}” is not defined in this formula.`, node);
+      throw new EvalError('IdentifierNotFound', `이 수식에 “${node.name}”이(가) 정의되어 있지 않습니다.`, node);
     }
     case 'array': return list(node.elements.map((e) => ev(e, env)));
     case 'unary': {
       const v = ev(node.expression, env);
       if (node.op === '-') {
-        if (v.type !== 'number') throw new EvalError('UnaryMinusOnNonNumber', `Cannot negate a ${v.type} value.`, node.expression);
+        if (v.type !== 'number') throw new EvalError('UnaryMinusOnNonNumber', `${v.type} 값에는 음수 부호를 붙일 수 없습니다.`, node.expression);
         return num(-v.value);
       }
       return bool(!truthy(v));
@@ -614,12 +614,12 @@ function ev(node: Node, env: Env): FValue {
     case 'member': {
       const target = ev(node.target, env);
       if (target.type === 'undefined') return UNDEF;
-      if (target.type !== 'block') throw new EvalError('AccessingPropertyOnNonBlock', 'The value is not a page or block.', node);
+      if (target.type !== 'block') throw new EvalError('AccessingPropertyOnNonBlock', '값이 페이지나 블록이 아닙니다.', node);
       const block = env.sh.ctx.getBlock(target.value.id);
-      if (!block) throw new EvalError('MissingDataDependencyBlock', `The referenced block “${target.value.id}” is unavailable.`, node);
+      if (!block) throw new EvalError('MissingDataDependencyBlock', `참조한 블록 “${target.value.id}”을(를) 사용할 수 없습니다.`, node);
       if (!node.token.collection) return systemProperty(block, node.token.property, env.sh.tz);
       if (block.parent_table !== 'collection' || block.parent_id !== node.token.collection.id) {
-        throw new EvalError('MemberPropertyMismatchCollection', 'This property belongs to a different database.', node);
+        throw new EvalError('MemberPropertyMismatchCollection', '이 속성은 다른 데이터베이스에 속해 있습니다.', node);
       }
       return propertyValue(block, node.token.property, env, node);
     }
@@ -659,7 +659,7 @@ export function evaluateSource(src: string, row: BlockRecord | null | undefined,
     return { value: finalize(ev(ast, { sh, scope: null, row: row ?? undefined, collectionId, schema, depth: 0 })) };
   } catch (e) {
     if (e instanceof EvalError) return { value: UNDEF, error: { kind: 'eval', type: e.type, message: e.message, start: e.start, end: e.end } };
-    return { value: UNDEF, error: { kind: 'eval', type: 'UnexpectedError', message: 'Unexpected error.' } };
+    return { value: UNDEF, error: { kind: 'eval', type: 'UnexpectedError', message: '예기치 않은 오류가 발생했습니다.' } };
   }
 }
 

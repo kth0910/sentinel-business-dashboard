@@ -399,7 +399,7 @@ function renderItem(item: FeedItem, list: NotificationRecord[]): { headline: Rea
       };
     }
     case 'automation': {
-      const name = String(a.automation_name ?? 'Automation');
+      const name = String(a.automation_name ?? '자동화');
       const headline = a.kind === 'paused'
         ? t('lp.shell.is_paused', '{automationName} is paused', { automationName: name })
         : a.subject || t('lp.shell.new_message_from', 'New message from {automationName}', { automationName: name });

@@ -129,7 +129,7 @@ export function buildItems(ctx: CaretContext, schema: Record<string, PropertySch
     }
   };
   if (ctx.mode === 'operator') {
-    for (const op of OPERATORS) items.push({ kind: 'builtin', key: `op:${op}`, label: op, section: 'Built-ins', icon: builtinType(op) === 'checkbox' ? 'checkboxChecked' : 'numberProp' });
+    for (const op of OPERATORS) items.push({ kind: 'builtin', key: `op:${op}`, label: op, section: '기본 제공', icon: builtinType(op) === 'checkbox' ? 'checkboxChecked' : 'numberProp' });
     return items;
   }
   if (ctx.mode === 'member') {
@@ -139,9 +139,9 @@ export function buildItems(ctx: CaretContext, schema: Record<string, PropertySch
   const props = Object.entries(schema).filter(([id, p]) => id !== selfPropId && FORMULA_PROPERTY_TYPES.has(p.type));
   
   props.sort((a, b) => (a[0] === 'title' ? 1 : 0) - (b[0] === 'title' ? 1 : 0));
-  for (const [id, p] of props) if (matches(p.name, ctx.prefix)) items.push({ kind: 'property', key: `prop:${id}`, label: p.name, section: 'Properties', icon: propertyIconFor(p.type), propId: id, prop: p });
-  for (const v of ctx.variables) if (matches(v, ctx.prefix)) items.push({ kind: 'variable', key: `var:${v}`, label: v, section: 'Variables', icon: 'formula' });
-  for (const b of ['not', 'true', 'false']) if (matches(b, ctx.prefix)) items.push({ kind: 'builtin', key: `kw:${b}`, label: b, section: 'Built-ins', icon: 'checkboxChecked' });
+  for (const [id, p] of props) if (matches(p.name, ctx.prefix)) items.push({ kind: 'property', key: `prop:${id}`, label: p.name, section: '속성', icon: propertyIconFor(p.type), propId: id, prop: p });
+  for (const v of ctx.variables) if (matches(v, ctx.prefix)) items.push({ kind: 'variable', key: `var:${v}`, label: v, section: '변수', icon: 'formula' });
+  for (const b of ['not', 'true', 'false']) if (matches(b, ctx.prefix)) items.push({ kind: 'builtin', key: `kw:${b}`, label: b, section: '기본 제공', icon: 'checkboxChecked' });
   functionItems();
   return items;
 }

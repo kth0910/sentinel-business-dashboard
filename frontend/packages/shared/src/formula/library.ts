@@ -38,7 +38,7 @@ export interface Param {
 export type Category = 'generic' | 'text' | 'number' | 'date' | 'people' | 'list' | 'special' | 'internal';
 export const CATEGORY_ORDER: Category[] = ['generic', 'text', 'number', 'date', 'people', 'list', 'special'];
 export const CATEGORY_LABEL: Record<Category, string> = {
-  generic: 'General', text: 'Text', number: 'Number', date: 'Date', people: 'People', list: 'List', special: 'Special', internal: 'Internal',
+  generic: '일반', text: '텍스트', number: '숫자', date: '날짜', people: '사람', list: '리스트', special: '특수', internal: '내부',
 };
 
 /** Lambda argument: evaluates the expression for an element (errors inside become empty). */
@@ -177,7 +177,7 @@ function unitArg(v: FValue | undefined, fnName: string, api: LibApi) {
   const u = normalizeUnit(raw);
   if (!u) {
     const shown = raw.endsWith('s') ? raw : raw + 's';
-    throw new LibError('DateInvalidDurationUnit', `“${shown}” is not a supported time unit for ${fnName}().`, { invalidUnit: shown, functionName: fnName });
+    throw new LibError('DateInvalidDurationUnit', `“${shown}”은(는) ${fnName}()에서 지원하지 않는 시간 단위입니다.`, { invalidUnit: shown, functionName: fnName });
   }
   return u;
 }
@@ -448,7 +448,7 @@ const defs: FnDef[] = [
       if (fv) {
         const raw = plain(fv, api);
         const r = resolveNumberFormat(raw);
-        if (!r) throw new LibError('NumberFormatInvalid', `“${raw}” is not a supported number format.`, { invalidFormat: raw });
+        if (!r) throw new LibError('NumberFormatInvalid', `“${raw}”은(는) 지원하지 않는 숫자 형식입니다.`, { invalidFormat: raw });
         fmt = r;
       }
       const pv = V(p);
@@ -493,8 +493,8 @@ const defs: FnDef[] = [
       const pv = V(p);
       if (pv === undefined || (pv.type === 'number' && pv.value === 0)) return num(Math.round(v.value));
       assert(pv.type === 'number');
-      if (!Number.isInteger(pv.value)) throw new LibError('CannotRoundToNonInteger', `Rounding precision must be a whole number, not ${pv.value}.`, { precision: pv.value });
-      if (Math.abs(pv.value) > 12) throw new LibError('CannotRoundToTooManyDecimalPlaces', `Rounding supports at most 12 decimal places, not ${pv.value}.`, { precision: pv.value });
+      if (!Number.isInteger(pv.value)) throw new LibError('CannotRoundToNonInteger', `반올림 자릿수는 정수여야 합니다(입력값: ${pv.value}).`, { precision: pv.value });
+      if (Math.abs(pv.value) > 12) throw new LibError('CannotRoundToTooManyDecimalPlaces', `반올림은 소수점 12자리까지만 지원합니다(입력값: ${pv.value}).`, { precision: pv.value });
       const f = Math.pow(10, pv.value);
       return num(Math.round(v.value * f) / f);
     },
@@ -523,7 +523,7 @@ const defs: FnDef[] = [
           return Number.isFinite(n) ? num(n) : UNDEF;
         }
         case 'date': return num(dateStartMs(v.value, api.tz));
-        case 'array': throw new LibError('CannotUseToNumberOnList', 'toNumber cannot convert a list. Pick an item with first(), at(), or map() first.');
+        case 'array': throw new LibError('CannotUseToNumberOnList', 'toNumber는 리스트를 바꿀 수 없습니다. 먼저 first(), at(), map()으로 항목을 고르세요.');
         default: return UNDEF;
       }
     },
@@ -599,7 +599,7 @@ const defs: FnDef[] = [
       const v = V(a)!;
       assert(v.type === 'person');
       const u = api.userInfo(v.value.id);
-      if (!u) throw new LibError('UserNotFound', `The referenced person “${v.value.id}” is unavailable.`, { personId: v.value.id });
+      if (!u) throw new LibError('UserNotFound', `참조한 사람 “${v.value.id}”을(를) 찾을 수 없습니다.`, { personId: v.value.id });
       return text(u.name);
     },
   },
@@ -609,7 +609,7 @@ const defs: FnDef[] = [
       const v = V(a)!;
       assert(v.type === 'person');
       const u = api.userInfo(v.value.id);
-      if (!u) throw new LibError('UserNotFound', `The referenced person “${v.value.id}” is unavailable.`, { personId: v.value.id });
+      if (!u) throw new LibError('UserNotFound', `참조한 사람 “${v.value.id}”을(를) 찾을 수 없습니다.`, { personId: v.value.id });
       return u.email !== undefined ? text(u.email) : UNDEF;
     },
   },
@@ -724,7 +724,7 @@ const defs: FnDef[] = [
     eval: ([a], api) => {
       const v = V(a);
       if (!v) {
-        if (!api.thisRowId) throw new LibError('TryingToGetIdWithoutThisRow', 'The current row is unavailable.');
+        if (!api.thisRowId) throw new LibError('TryingToGetIdWithoutThisRow', '현재 행을 사용할 수 없습니다.');
         return text(api.thisRowId.replace(/-/g, ''));
       }
       assert(v.type === 'block' || v.type === 'person');

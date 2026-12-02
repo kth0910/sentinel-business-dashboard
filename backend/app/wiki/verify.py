@@ -1,7 +1,8 @@
 """페이지 검증과 소유자, 검증된 페이지 목록, 만료 알림: 원본 api/modules/wiki.ts.
 
   setPageVerification {pageId, verified, expiry}  검증(expiry ms까지 또는 null = 무기한) / 검증 지우기. 위키 페이지는
-                         검증 속성(소유자 = 소유자 속성), 그 밖의 페이지는 format.page_verification(business 이상).
+                         검증 속성(소유자 = 소유자 속성), 그 밖의 페이지는 format.page_verification.
+                         원본은 위키 밖 페이지 검증을 business 이상으로 제한하지만 이 서비스는 요금제 구분이 없어 모두 허용한다.
                          소유자가 있으면 소유자(또는 워크스페이스 관리자)만. 만료되면 소유자에게 받은 편지함 알림.
   setPageOwners {pageId, owners}                  데이터베이스가 아닌 페이지의 검증 소유자(검증된 동안은 한 명 이상).
   getVerifiedPages {spaceId, query?, ownerId?, status?, limit?}   설정 › 검증된 페이지.
@@ -35,12 +36,7 @@ from app.wiki.wiki import is_wiki_collection, page_or_raise
 MAX_EXPIRY_MS = 10 * 365 * 86_400_000
 MAX_OWNERS = 50
 EXPIRY_JOB = "verification_expiry"
-UPGRADE_MESSAGE = "요금제를 업그레이드해야 검증 설정을 바꿀 수 있습니다."
 UNTITLED = "제목 없음"
-
-
-def _business(space: dict | None) -> bool:
-    return bool(space) and space.get("plan_type") in ("business", "enterprise")
 
 
 def _job_key(page_id: str) -> str:
@@ -73,9 +69,6 @@ async def set_page_verification(ctx: RpcContext, body: dict[str, Any]) -> dict[s
         raise ValidationError("이 데이터베이스에는 검증 속성이 없습니다.")
     if page.get("type") != "page" and not prop:
         raise ValidationError("페이지만 검증할 수 있습니다.")
-    # 위키는 모든 요금제, 그 밖의 페이지·데이터베이스는 business 이상
-    if not is_wiki_collection(col) and not _business(space):
-        raise PermissionDenied(UPGRADE_MESSAGE)
     info = read_verification(page, col)
     if info["owners"] and uid not in info["owners"] and not is_space_admin(space, uid):
         if prop and prop[1]:
@@ -123,8 +116,6 @@ async def set_page_owners(ctx: RpcContext, body: dict[str, Any]) -> dict[str, An
     if page.get("parent_table") == "collection":
         raise ValidationError("데이터베이스 페이지는 소유자 속성을 고치세요.")
     space = await lookup.space(page.get("space_id"))
-    if not _business(space):
-        raise PermissionDenied(UPGRADE_MESSAGE)
     raw = body.get("owners") if isinstance(body.get("owners"), list) else []
     owners = list(dict.fromkeys(x for x in raw if isinstance(x, str) and x))[:MAX_OWNERS]
     # 소유자는 페이지를 볼 수 있는 사람(워크스페이스 멤버나 초대된 게스트)

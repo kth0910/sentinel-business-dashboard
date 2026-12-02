@@ -49,9 +49,7 @@ export function verifyAccess(pageId: string): { ok: boolean; reason?: string } {
   if (archiveState(pageId)) return { ok: false, reason: t('lp.page.unarchive_this_page_before_verifying_it', 'Unarchive this page before verifying it') };
   const space = records.get<SpaceRecord>('space', page.space_id);
   const col = collectionOf(page);
-  if (!isWiki(col) && space?.plan_type !== 'business' && space?.plan_type !== 'enterprise') {
-    return { ok: false, reason: t('lp.page.upgrade_your_plan_to_edit_verification', 'Upgrade your plan to edit verification settings') };
-  }
+  // 위키 밖 페이지 검증도 요금제와 관계없이 허용(원본은 business 이상)
   const info = readVerification(page, col);
   if (info.owners.length && !info.owners.includes(me()) && !isSpaceAdmin(space, me())) {
     const ownerProp = info.ownerPropertyId ? (col?.schema[info.ownerPropertyId]?.name as string | undefined) : undefined;
@@ -298,9 +296,7 @@ function VerificationPopover({ pageId, close, readOnly }: { pageId: string; clos
 /** Header control (title hover): "Add verification". */
 export function showAddVerification(page: BlockRecord): boolean {
   if (page.parent_table === 'collection' || page.type !== 'page') return false;
-  if (readVerification(page).status !== 'none') return false;
-  const space = records.get<SpaceRecord>('space', page.space_id);
-  return space?.plan_type === 'business' || space?.plan_type === 'enterprise';
+  return readVerification(page).status === 'none';
 }
 
 // Database cells of type Verification (wiki pages): the same popover / verify menu.

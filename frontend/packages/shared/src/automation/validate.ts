@@ -39,9 +39,9 @@ const HEADER_NAME = /^[!#$%&'*+.^_`|~0-9A-Za-z-]{1,100}$/;
 const FORBIDDEN_HEADERS = new Set(['host', 'content-length', 'connection', 'transfer-encoding', 'cookie', 'content-type']);
 
 function formulaProblem(src: string): string | null {
-  if (!src.trim()) return 'The formula must return a value';
-  if (src.length > LIMITS.formulaLength) return 'The formula could not be parsed';
-  return parse(src).error ? 'The formula could not be parsed' : null;
+  if (!src.trim()) return '수식이 값을 반환해야 합니다';
+  if (src.length > LIMITS.formulaLength) return '수식을 해석할 수 없습니다';
+  return parse(src).error ? '수식을 해석할 수 없습니다' : null;
 }
 
 /** Context keys a formula references ({{lit:context:…}} tokens: page, actor, step:<id>, var:<step>:<var> …). */
@@ -88,10 +88,10 @@ function typeState(look: ValidationLookups): TypeState {
 /** Do the step / variable tokens of a formula point at earlier steps (never at the step being defined)? */
 function contextRefsProblem(src: string, stepIds: Set<string>, st: TypeState | undefined): string | null {
   for (const k of formulaContextKeys(src)) {
-    if (k.startsWith('step:') && !stepIds.has(k.slice(5))) return 'The referenced variable is unavailable';
+    if (k.startsWith('step:') && !stepIds.has(k.slice(5))) return '참조한 변수를 사용할 수 없습니다';
     if (k.startsWith('var:')) {
       const [stepId] = k.slice(4).split(':');
-      if (!stepIds.has(stepId) || (st && !st.vars.has(k.slice(4)))) return 'The referenced variable is unavailable';
+      if (!stepIds.has(stepId) || (st && !st.vars.has(k.slice(4)))) return '참조한 변수를 사용할 수 없습니다';
     }
   }
   return null;
@@ -120,8 +120,8 @@ export function formulaFitsProperty(propType: string, t: FormulaType): boolean {
   }
 }
 
-/** Type problems of a formula: "The formula has a type error" when its type can't fill the target
- *  property, "The formula must return a value" when the branches of a condition disagree (`""` for empty). */
+/** Type problems of a formula: "수식에 유형 오류가 있습니다" when its type can't fill the target
+ *  property, "수식이 값을 반환해야 합니다" when the branches of a condition disagree (`""` for empty). */
 function formulaTypeProblem(src: string, st: TypeState | undefined, propType?: string): string | null {
   if (!st) return null;
   let t: FormulaType;
@@ -132,10 +132,10 @@ function formulaTypeProblem(src: string, st: TypeState | undefined, propType?: s
   }
   if (t.type === 'unknown') {
     const branches = branchTypes(src, st.env)?.filter((b) => b.type !== 'undefined');
-    if (branches && branches.length > 1 && branches.every(known) && new Set(branches.map((b) => JSON.stringify(b.type === 'array' ? { type: 'array', of: (b.of as FormulaType)?.type } : { type: b.type }))).size > 1) return 'The formula must return a value';
+    if (branches && branches.length > 1 && branches.every(known) && new Set(branches.map((b) => JSON.stringify(b.type === 'array' ? { type: 'array', of: (b.of as FormulaType)?.type } : { type: b.type }))).size > 1) return '수식이 값을 반환해야 합니다';
     return null;
   }
-  if (propType && !formulaFitsProperty(propType, t)) return 'The formula has a type error';
+  if (propType && !formulaFitsProperty(propType, t)) return '수식에 유형 오류가 있습니다';
   return null;
 }
 
@@ -147,20 +147,20 @@ function refsProblem(refs: ValueRef[] | undefined, stepIds: Set<string>, st?: Ty
         ?? formulaTypeProblem(r.formula, st, refs!.length === 1 ? propType : undefined);
       if (p) return p;
     }
-    if ((r.type === 'step' || r.type === 'variable') && !stepIds.has(r.step)) return 'The referenced variable is unavailable';
-    if (r.type === 'variable' && st && !st.vars.has(`${r.step}:${r.variable}`)) return 'The referenced variable is unavailable';
+    if ((r.type === 'step' || r.type === 'variable') && !stepIds.has(r.step)) return '참조한 변수를 사용할 수 없습니다';
+    if (r.type === 'variable' && st && !st.vars.has(`${r.step}:${r.variable}`)) return '참조한 변수를 사용할 수 없습니다';
   }
   return null;
 }
 
 function editsProblems(edits: PropertyEdit[], schema: Record<string, PropertySchema> | undefined, stepIds: Set<string>, st?: TypeState): string | null {
-  if (!edits.length) return 'Add a property or remove this step';
+  if (!edits.length) return '속성을 추가하거나 이 단계를 삭제하세요';
   for (const e of edits) {
     const prop = schema?.[e.property];
-    if (!prop) return 'The property no longer exists';
-    if (!EDITABLE_PROPERTY_TYPES.has(prop.type)) return 'This property type cannot be used here';
+    if (!prop) return '속성이 더 이상 없습니다';
+    if (!EDITABLE_PROPERTY_TYPES.has(prop.type)) return '이 속성 유형은 여기에서 쓸 수 없습니다';
     const needsValue = e.op === 'add' || e.op === 'remove' || (e.op === 'set' && !['title', 'text', 'url', 'email', 'phone_number', 'checkbox'].includes(prop.type));
-    if (needsValue && !e.values.length) return 'Add a property or remove this step';
+    if (needsValue && !e.values.length) return '속성을 추가하거나 이 단계를 삭제하세요';
     const p = refsProblem(e.values, stepIds, st, prop.type);
     if (p) return p;
   }
@@ -170,15 +170,15 @@ function editsProblems(edits: PropertyEdit[], schema: Record<string, PropertySch
 export function validateTrigger(trigger: AutomationTrigger, schema: Record<string, PropertySchema> | undefined): ValidationIssue[] {
   const out: ValidationIssue[] = [];
   if (trigger.type === 'event') {
-    if (!trigger.events.length) out.push({ trigger: true, message: 'Add trigger' });
+    if (!trigger.events.length) out.push({ trigger: true, message: '트리거를 추가하세요' });
     for (const ev of trigger.events) {
       if (ev.type !== 'property_edited') continue;
       const prop = schema?.[ev.property];
-      if (!prop) out.push({ trigger: true, message: 'The property no longer exists', tip: 'Fix any errors or delete this step to enable this automation' });
-      else if (!TRIGGER_PROPERTY_TYPES.has(prop.type)) out.push({ trigger: true, message: 'This property type cannot be used here' });
+      if (!prop) out.push({ trigger: true, message: '속성이 더 이상 없습니다', tip: '이 자동화를 켜려면 오류를 고치거나 이 단계를 삭제하세요' });
+      else if (!TRIGGER_PROPERTY_TYPES.has(prop.type)) out.push({ trigger: true, message: '이 속성 유형은 여기에서 쓸 수 없습니다' });
     }
   } else if (trigger.type === 'recurrence' && !recurrenceValid(trigger.recurrence)) {
-    out.push({ trigger: true, message: 'Missing required fields' });
+    out.push({ trigger: true, message: '필수 항목이 비어 있습니다' });
   }
   return out;
 }
@@ -189,28 +189,28 @@ export function validateSteps(actions: AutomationAction[], trigger: AutomationTr
   const seen = new Set<string>();
   const st = typeState(look);
   let webhooks = 0;
-  if (!actions.length && look.surface !== 'automation') out.push({ message: 'This button has no actions' });
-  if (actions.length > LIMITS.steps) out.push({ message: 'Too many steps' });
+  if (!actions.length && look.surface !== 'automation') out.push({ message: '이 버튼에 동작이 없습니다' });
+  if (actions.length > LIMITS.steps) out.push({ message: '단계가 너무 많습니다' });
   for (const a of actions) {
     const issue = (message: string, tip?: string) => out.push({ stepId: a.id, message, tip });
     switch (a.type) {
       case 'edit_property': {
-        if (trigger.type === 'recurrence') issue('Choose a target', 'Change property can’t be used with a repeating trigger');
+        if (trigger.type === 'recurrence') issue('대상을 선택하세요', '속성 편집은 반복 트리거와 함께 쓸 수 없습니다');
         const p = editsProblems(a.edits, look.schema, seen, st);
-        if (p) issue(p, 'Fix any errors or delete this step to enable this automation');
+        if (p) issue(p, '이 자동화를 켜려면 오류를 고치거나 이 단계를 삭제하세요');
         if (look.collectionId) st.steps.set(a.id, { type: 'block', collection: look.collectionId } as FormulaType);
         break;
       }
       case 'add_page': {
-        if (!a.collection_id) { issue('Choose a database for the new page', 'Add destination or delete step to enable this automation'); break; }
+        if (!a.collection_id) { issue('새 페이지를 만들 데이터베이스를 선택하세요', '이 자동화를 켜려면 대상을 추가하거나 이 단계를 삭제하세요'); break; }
         const col = look.collection(a.collection_id);
-        if (!col) { issue('The database could not be found', 'Change destination or delete step to enable this automation'); break; }
+        if (!col) { issue('데이터베이스를 찾을 수 없습니다', '이 자동화를 켜려면 대상을 바꾸거나 이 단계를 삭제하세요'); break; }
         const host = look.block(col.parent_id);
-        if (col.alive === false || host?.alive === false) { issue('The database is in the trash', 'Restore destination or delete step to enable this automation'); break; }
+        if (col.alive === false || host?.alive === false) { issue('데이터베이스가 휴지통에 있습니다', '이 자동화를 켜려면 대상을 복원하거나 이 단계를 삭제하세요'); break; }
         if (a.template_id) {
           const tpl = look.block(a.template_id);
-          if (!tpl || tpl.alive === false) issue('The selected template is in the trash', 'Restore template, select new template or delete step to enable this automation');
-          else if (!(col.template_pages ?? []).includes(a.template_id)) issue('The page template is not valid');
+          if (!tpl || tpl.alive === false) issue('선택한 템플릿이 휴지통에 있습니다', '이 자동화를 켜려면 템플릿을 복원하거나 새 템플릿을 선택하거나 이 단계를 삭제하세요');
+          else if (!(col.template_pages ?? []).includes(a.template_id)) issue('페이지 템플릿이 올바르지 않습니다');
         }
         if (a.edits.length) {
           const p = editsProblems(a.edits, col.schema, seen, st);
@@ -221,19 +221,19 @@ export function validateSteps(actions: AutomationAction[], trigger: AutomationTr
       }
       case 'edit_pages': {
         if (a.source) {
-          if (!seen.has(a.source.step)) issue('The referenced variable is unavailable');
-          if (!a.edits.length) issue('Add a property or remove this step');
+          if (!seen.has(a.source.step)) issue('참조한 변수를 사용할 수 없습니다');
+          if (!a.edits.length) issue('속성을 추가하거나 이 단계를 삭제하세요');
           const src = st.steps.get(a.source.step);
           if (src) st.steps.set(a.id, src.type === 'array' ? src : ({ type: 'array', of: src } as FormulaType));
           break;
         }
-        if (!a.collection_id) { issue('Choose a database for this step', 'Add destination or delete step to enable this automation'); break; }
+        if (!a.collection_id) { issue('이 단계의 데이터베이스를 선택하세요', '이 자동화를 켜려면 대상을 추가하거나 이 단계를 삭제하세요'); break; }
         const col = look.collection(a.collection_id);
-        if (!col) { issue('The database could not be found', 'Change destination or delete step to enable this automation'); break; }
-        if (col.alive === false || look.block(col.parent_id)?.alive === false) { issue('The database is in the trash', 'Restore destination or delete step to enable this automation'); break; }
+        if (!col) { issue('데이터베이스를 찾을 수 없습니다', '이 자동화를 켜려면 대상을 바꾸거나 이 단계를 삭제하세요'); break; }
+        if (col.alive === false || look.block(col.parent_id)?.alive === false) { issue('데이터베이스가 휴지통에 있습니다', '이 자동화를 켜려면 대상을 복원하거나 이 단계를 삭제하세요'); break; }
         for (const f of a.filter?.filters ?? []) {
           const leaf = f as { property?: string };
-          if (leaf.property && !col.schema[leaf.property]) { issue('Filter contains a deleted property'); break; }
+          if (leaf.property && !col.schema[leaf.property]) { issue('필터에 삭제된 속성이 있습니다'); break; }
         }
         const p = editsProblems(a.edits, col.schema, seen, st);
         if (p) issue(p);
@@ -242,33 +242,33 @@ export function validateSteps(actions: AutomationAction[], trigger: AutomationTr
       }
       case 'notify': {
         if (a.target.type === 'users') {
-          if (!a.target.user_ids.length && !(a.target.dynamic?.length)) issue('Choose at least one recipient', 'Add a recipient or delete step to enable this automation');
-          if (a.target.user_ids.length > LIMITS.notifyUsers) issue('Choose at least one recipient', `Select up to ${LIMITS.notifyUsers} people`);
+          if (!a.target.user_ids.length && !(a.target.dynamic?.length)) issue('받는 사람을 한 명 이상 선택하세요', '이 자동화를 켜려면 받는 사람을 추가하거나 이 단계를 삭제하세요');
+          if (a.target.user_ids.length > LIMITS.notifyUsers) issue('받는 사람을 한 명 이상 선택하세요', `최대 ${LIMITS.notifyUsers}명까지 선택하세요`);
         } else if (!look.schema?.[a.target.property] || look.schema[a.target.property].type !== 'person') {
-          issue('Missing target property', 'Choose another target property or remove this step');
+          issue('대상 속성이 없습니다', '다른 대상 속성을 선택하거나 이 단계를 삭제하세요');
         }
-        if (!a.message.length) issue('Add a notification message', 'Add a message or delete step to enable this automation');
+        if (!a.message.length) issue('알림 메시지를 추가하세요', '이 자동화를 켜려면 메시지를 추가하거나 이 단계를 삭제하세요');
         const p = refsProblem(a.message, seen, st);
         if (p) issue(p);
         break;
       }
       case 'webhook': {
         webhooks++;
-        if (look.webhooksAllowed === false) issue('Disabled in your workspace', 'Contact a workspace admin to modify this setting.');
-        if (!validUrl(a.url)) issue('Enter a valid URL');
-        if (a.headers.length > LIMITS.customHeaders) issue('Too many custom headers');
-        else if (a.headers.some((h) => !HEADER_NAME.test(h.key) || FORBIDDEN_HEADERS.has(h.key.toLowerCase()) || /[\r\n]/.test(h.value) || h.value.length > 1000)) issue('Custom header field is invalid');
-        if (webhooks > LIMITS.webhookActions) issue(`An automation can have up to ${LIMITS.webhookActions} webhook actions`);
+        if (look.webhooksAllowed === false) issue('이 워크스페이스에서 사용할 수 없습니다', '이 설정을 바꾸려면 워크스페이스 관리자에게 문의하세요.');
+        if (!validUrl(a.url)) issue('올바른 URL을 입력하세요');
+        if (a.headers.length > LIMITS.customHeaders) issue('사용자 지정 헤더가 너무 많습니다');
+        else if (a.headers.some((h) => !HEADER_NAME.test(h.key) || FORBIDDEN_HEADERS.has(h.key.toLowerCase()) || /[\r\n]/.test(h.value) || h.value.length > 1000)) issue('사용자 지정 헤더 필드가 올바르지 않습니다');
+        if (webhooks > LIMITS.webhookActions) issue(`자동화에는 웹훅 동작을 최대 ${LIMITS.webhookActions}개까지 둘 수 있습니다`);
         break;
       }
       case 'define_variables': {
-        if (!a.variables.length) issue('The formula must return a value');
+        if (!a.variables.length) issue('수식이 값을 반환해야 합니다');
         for (const v of a.variables) {
           const p = formulaProblem(v.formula);
           if (p) { issue(p); break; }
           // variables of one action can't reference each other (this step isn't "seen" yet)
           const r = contextRefsProblem(v.formula, seen, st) ?? formulaTypeProblem(v.formula, st);
-          if (r) { issue(r, r === 'The referenced variable is unavailable' ? 'Define each variable that another one uses in a separate action' : undefined); break; }
+          if (r) { issue(r, r === '참조한 변수를 사용할 수 없습니다' ? '다른 변수가 사용하는 변수는 별도의 동작에서 정의하세요' : undefined); break; }
         }
         for (const v of a.variables) {
           let t: FormulaType = { type: 'unknown' };
@@ -278,23 +278,23 @@ export function validateSteps(actions: AutomationAction[], trigger: AutomationTr
         break;
       }
       case 'open':
-        if (!a.target || (a.target.type === 'url' && !validUrl(a.target.url)) || (a.target.type === 'page' && !a.target.page_id)) issue('Open page, form, or link is missing a target');
-        else if (a.target.type === 'step' && !seen.has(a.target.step)) issue('The referenced variable is unavailable');
-        else if (a.target.type === 'page' && look.block(a.target.page_id)?.alive === false) issue('The selected block is in the trash');
+        if (!a.target || (a.target.type === 'url' && !validUrl(a.target.url)) || (a.target.type === 'page' && !a.target.page_id)) issue('페이지, 폼, 링크 열기의 대상이 없습니다');
+        else if (a.target.type === 'step' && !seen.has(a.target.step)) issue('참조한 변수를 사용할 수 없습니다');
+        else if (a.target.type === 'page' && look.block(a.target.page_id)?.alive === false) issue('선택한 블록이 휴지통에 있습니다');
         break;
       case 'confirm':
         break;
       case 'insert_blocks':
-        if (look.surface !== 'button_block') issue('Unsupported settings');
+        if (look.surface !== 'button_block') issue('지원하지 않는 설정입니다');
         break;
       case 'agent':
-        if (!a.message.trim()) issue('Update the message before saving');
+        if (!a.message.trim()) issue('저장하기 전에 메시지를 수정하세요');
         break;
       case 'mail':
-        issue('Choose a sending account or remove this step');
+        issue('보내는 계정을 선택하거나 이 단계를 삭제하세요');
         break;
       case 'slack':
-        issue('Connect Slack before using this step');
+        issue('이 단계를 쓰려면 먼저 Slack을 연결하세요');
         break;
     }
     seen.add(a.id);

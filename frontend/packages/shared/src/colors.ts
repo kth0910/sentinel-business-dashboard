@@ -3,8 +3,8 @@ export const COLOR_NAMES = ['default', 'gray', 'brown', 'orange', 'yellow', 'gre
 export type ColorName = (typeof COLOR_NAMES)[number];
 
 export const COLOR_LABELS: Record<ColorName, string> = {
-  default: 'Default', gray: 'Gray', brown: 'Brown', orange: 'Orange', yellow: 'Yellow',
-  green: 'Green', blue: 'Blue', purple: 'Purple', pink: 'Pink', red: 'Red',
+  default: '기본', gray: '회색', brown: '갈색', orange: '주황색', yellow: '노란색',
+  green: '초록색', blue: '파란색', purple: '보라색', pink: '분홍색', red: '빨간색',
 };
 
 /** Block/text color value: "red" (text) or "red_background" (background). */

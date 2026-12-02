@@ -172,14 +172,14 @@ export interface ParseError {
 }
 
 export const PARSE_MESSAGES: Record<ParseErrorType, (e: ParseError) => string> = {
-  InvalidCharacter: (e) => `The character “${e.character}” is not valid here.`,
-  UnclosedStringLiteral: () => 'The text string is missing its closing quote.',
-  UnclosedComment: () => 'The comment is unfinished. Close it with */.',
-  TokenExpected: (e) => `Expected “${e.token}” here.`,
-  ExpressionExpected: () => 'Expression expected.',
-  PropertyTokenOrFunctionExpected: () => 'Enter a property reference or function.',
-  EndOfInputExpected: () => 'The formula has unexpected text at the end.',
-  TooDeeplyNested: () => 'This formula has too many nested expressions.',
+  InvalidCharacter: (e) => `여기에는 “${e.character}” 문자를 쓸 수 없습니다.`,
+  UnclosedStringLiteral: () => '텍스트 문자열에 닫는 따옴표가 없습니다.',
+  UnclosedComment: () => '주석이 끝나지 않았습니다. */로 닫으세요.',
+  TokenExpected: (e) => `여기에 “${e.token}”이(가) 필요합니다.`,
+  ExpressionExpected: () => '식이 필요합니다.',
+  PropertyTokenOrFunctionExpected: () => '속성 참조나 함수를 입력하세요.',
+  EndOfInputExpected: () => '수식 끝에 예상하지 못한 텍스트가 있습니다.',
+  TooDeeplyNested: () => '이 수식에 중첩된 식이 너무 많습니다.',
 };
 
 class ParseFail extends Error {

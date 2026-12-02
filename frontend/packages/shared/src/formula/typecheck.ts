@@ -214,18 +214,18 @@ export function inferSource(src: string, env: TypeEnv, visiting = new Set<string
 }
 
 const PLURAL: Record<string, string> = {
-  number: 'number list', text: 'text list', checkbox: 'checkbox list', date: 'date list', person: 'people list',
-  block: 'block list', array: 'nested list', function: 'function list', undefined: 'list', unknown: 'unknown list',
+  number: '숫자 리스트', text: '텍스트 리스트', checkbox: '체크박스 리스트', date: '날짜 리스트', person: '사람 리스트',
+  block: '블록 리스트', array: '중첩 리스트', function: '함수 리스트', undefined: '리스트', unknown: '알 수 없는 리스트',
 };
 const SINGULAR: Record<string, string> = {
-  number: 'number', text: 'text', checkbox: 'checkbox', date: 'date', person: 'person', block: 'block', function: 'function', unknown: 'unknown', undefined: 'empty', expression: 'unknown',
+  number: '숫자', text: '텍스트', checkbox: '체크박스', date: '날짜', person: '사람', block: '블록', function: '함수', unknown: '알 수 없음', undefined: '빈 값', expression: '알 수 없음',
 };
 
-/** Human-readable labels such as "number" and "text list". */
+/** Human-readable labels such as "숫자" and "텍스트 리스트". */
 export function typeLabel(t: FormulaType | TypeSpec | undefined): string {
-  if (!t) return 'unknown';
-  if (t.type === 'array') return PLURAL[t.of.type] ?? 'unknown list';
-  return SINGULAR[t.type] ?? 'unknown';
+  if (!t) return '알 수 없음';
+  if (t.type === 'array') return PLURAL[t.of.type] ?? '알 수 없는 리스트';
+  return SINGULAR[t.type] ?? '알 수 없음';
 }
 
 /** Serializable result_type for the schema. */
