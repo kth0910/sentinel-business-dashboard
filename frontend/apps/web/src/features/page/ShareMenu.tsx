@@ -488,7 +488,8 @@ function ShareTab({ model, page, refresh, close }: { model: SharingModel; page: 
           {t('lp.page.copy_link', 'Copy link')}
         </button>
       </div>
-      <AgentAccessBanner />
+      {/* 에이전트는 제외 기능: "고급" 버튼이 없으니 안내도 숨긴다 */}
+      {AI_ENABLED && <AgentAccessBanner />}
     </div>
   );
 }
