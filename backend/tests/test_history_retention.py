@@ -40,8 +40,11 @@ async def test_retention_rules(client, db, hws, clock):
     p = hws["P"]
     now = clock.t
     old_a = await _snap(db, p, now - 120 * DAY)
-    old_kept = await _snap(db, p, now - 100 * DAY)  # 이름 붙인 버전
+    old_b = await _snap(db, p, now - 101 * DAY)  # 100일이 지남 → 지운다
+    old_kept = await _snap(db, p, now - 110 * DAY)  # 이름 붙인 버전
     await db.execute(insert(snapshot_bookmarks).values(snapshot_id=old_kept, user_id=hws["u1"], name="분기 말", created_time=1))
+    day95 = now - 95 * DAY  # 90일은 지났지만 100일 안 → 그날 마지막 하나는 남는다
+    day95_snaps = [await _snap(db, p, day95 + i * MIN) for i in range(2)]
     day = now - 30 * DAY
     same_day = [await _snap(db, p, day + i * MIN) for i in range(3)]  # 30일 전 같은 날 세 개 → 마지막 하나
     recent = [await _snap(db, p, now - DAY + i * MIN) for i in range(3)]  # 7일 안 → 모두
@@ -51,10 +54,11 @@ async def test_retention_rules(client, db, hws, clock):
     await db.commit()
     counts = await retention.prune_history(db, now)
     await db.commit()
-    assert await _snap_ids(db, p) == [old_kept, same_day[-1], *recent]
+    assert await _snap_ids(db, p) == [old_kept, day95_snaps[-1], same_day[-1], *recent]
     assert await _snap_ids(db, c) == [lone]
-    assert counts["snapshots"] == 3
-    assert old_a not in await _snap_ids(db, p)
+    assert counts["snapshots"] == 5
+    assert old_a not in await _snap_ids(db, p) and old_b not in await _snap_ids(db, p)
+    assert retention.DELETE_AFTER_DAYS == 100
 
 
 async def test_retention_per_page_cap(client, db, hws, clock, monkeypatch):
