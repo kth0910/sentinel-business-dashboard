@@ -28,7 +28,7 @@ from app.records.store import new_id, now_ms
 from app.rpc.errors import NotFoundError, PermissionDenied, UnauthorizedError, ValidationError
 from app.rpc.registry import RpcContext, rpc
 from app.sharing.menu import PAGE_NOT_FOUND, PAGE_ROLES, block_ancestors, title_of
-from app.sharing.policy import GUESTS_OFF_MESSAGE, guests_disabled, new_guest_ids, team_of_block
+from app.sharing.policy import GUESTS_OFF_MESSAGE, guests_blocked
 
 access_requests = Table(
     "access_requests",
@@ -281,8 +281,7 @@ async def resolve_page(ctx: RpcContext, req: dict, uid: str, approve: bool, role
         perms.append({"type": "user_permission", "role": role, "user_id": requester, "added_timestamp": now_ms()})
         space = await lookup.space(page.get("space_id"))
         # guard도 같은 정책으로 거절하지만 정해진 문구로 바뀌므로, 화면에 이유를 보이려고 쓰기 전에 먼저 본다
-        if new_guest_ids(space, page.get("permissions"), perms) and guests_disabled(
-                space, await team_of_block(lookup.get, page["id"]), uid):
+        if await guests_blocked(lookup, space, page["id"], page.get("permissions"), perms, uid):
             raise PermissionDenied(GUESTS_OFF_MESSAGE)
         await apply_as_user(ctx, uid, page.get("space_id"), [{
             "pointer": {"table": "block", "id": page["id"], "spaceId": page.get("space_id")},

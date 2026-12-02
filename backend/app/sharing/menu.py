@@ -18,7 +18,7 @@ from app.records.serverwrite import ServerWrite
 from app.records.store import now_ms
 from app.rpc.errors import NotFoundError, PermissionDenied, ValidationError
 from app.rpc.registry import RpcContext, rpc
-from app.sharing.policy import GUESTS_OFF_MESSAGE, guests_disabled, new_guest_ids, team_of_block
+from app.sharing.policy import GUESTS_OFF_MESSAGE, guests_blocked
 
 PAGE_ROLES = ("editor", "read_and_write", "content_only_editor", "comment_only", "reader")
 PAGE_NOT_FOUND = "페이지를 찾을 수 없습니다."
@@ -266,7 +266,7 @@ async def invite_page_permissions(ctx: RpcContext, body: dict[str, Any]) -> dict
     perms += [{"type": "user_permission", "role": role, "user_id": i, "added_timestamp": now} for i in targets]
     perms += [{"type": "group_permission", "role": role, "group_id": g, "added_timestamp": now} for g in groups]
     # guard도 같은 정책으로 거절하지만 정해진 문구로 바뀌므로, 화면에 이유를 보이려고 쓰기 전에 먼저 본다
-    if new_guest_ids(space, before, perms) and guests_disabled(space, await team_of_block(lookup.get, page["id"]), uid):
+    if await guests_blocked(lookup, space, page["id"], before, perms, uid):
         raise PermissionDenied(GUESTS_OFF_MESSAGE)
 
     changes = await apply_as_user(ctx, uid, page.get("space_id"), [{
@@ -405,8 +405,9 @@ async def restrict_page_access(ctx: RpcContext, body: dict[str, Any]) -> dict[st
     before = _perms(page)
     own = (page.get("permissions_pre_unlink") or []) if page.get("permissions_unlinked") else before
     space = await lookup.space(page.get("space_id"))
-    # guard도 막지만 정해진 문구로 바뀌므로, 화면에 이유를 보이려고 먼저 본다
-    if new_guest_ids(space, before, perms) and guests_disabled(space, await team_of_block(lookup.get, page["id"]), uid):
+    # guard도 막지만 정해진 문구로 바뀌므로, 화면에 이유를 보이려고 먼저 본다. 위에서 상속해 이미 접근이 있는 게스트를 복사하는
+    # 것은 새 게스트가 아니다(공유 최종 검토 B3: 게스트 금지일 때도 소유자가 아닌 전체 권한자가 끊을 수 있게)
+    if await guests_blocked(lookup, space, page["id"], before, perms, uid):
         raise PermissionDenied(GUESTS_OFF_MESSAGE)
 
     changes = await apply_as_user(ctx, uid, page.get("space_id"), [{
