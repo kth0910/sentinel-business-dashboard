@@ -113,12 +113,9 @@ class _Tree(HTMLParser):
         if self.in_title:
             self.title_parts.append(data)
             return
-        top = self.stack[-1].children
-        if top and isinstance(top[-1], str):
-            top[-1] += data
-        else:
-            self._count()
-            top.append(data)
+        # 이웃 글도 합치지 않고 따로 둔다(주석 등으로 잘게 나뉜 긴 글을 `+=`로 합치면 제곱 시간). 읽는 쪽이 이어 붙인다
+        self._count()
+        self.stack[-1].children.append(data)
 
 
 def parse_html_tree(src: str) -> _Tree:
@@ -176,6 +173,18 @@ _INLINE_ANN = {"b": ["b"], "strong": ["b"], "i": ["i"], "em": ["i"], "u": ["_"],
 
 
 def _inline(nodes: list, anns: list, out: list, ctx: ParseCtx, pre: bool = False) -> None:
+    """`out`에 [글, 꾸밈] 조각을 붙인다. 꾸밈이 같은 이웃 글은 합친다(조각을 모았다가 끝에 한 번 이어 붙인다:
+    `+=`를 거듭하면 글이 길 때 제곱 시간이 든다)."""
+    start = len(out)
+    pieces: list[list[str]] = []  # out[start + k]의 글 조각들
+
+    def put(t: str, cur: list) -> None:
+        if len(out) > start and (out[-1][1] if len(out[-1]) > 1 else []) == cur:
+            pieces[-1].append(t)
+        else:
+            out.append(["", [list(a) for a in cur]] if cur else [""])
+            pieces.append([t])
+
     stack: list = [(iter(nodes), anns, pre)]
     while stack:
         it, cur, is_pre = stack[-1]
@@ -185,18 +194,11 @@ def _inline(nodes: list, anns: list, out: list, ctx: ParseCtx, pre: bool = False
             continue
         if isinstance(n, str):
             t = n if is_pre else _WS.sub(" ", n)
-            if not t:
-                continue
-            if out and (out[-1][1] if len(out[-1]) > 1 else []) == cur:
-                out[-1][0] += t
-            else:
-                out.append([t, [list(a) for a in cur]] if cur else [t])
+            if t:
+                put(t, cur)
             continue
         if n.tag == "br":
-            if out and (out[-1][1] if len(out[-1]) > 1 else []) == cur:
-                out[-1][0] += "\n"
-            else:
-                out.append(["\n", [list(a) for a in cur]] if cur else ["\n"])
+            put("\n", cur)
             continue
         if n.tag == "img":
             continue
@@ -221,6 +223,8 @@ def _inline(nodes: list, anns: list, out: list, ctx: ParseCtx, pre: bool = False
         kinds = {a[0] for a in cur}
         nxt = [*cur, *[a for a in add if a[0] not in kinds]]
         stack.append((iter(n.children), nxt, is_pre or n.tag == "pre"))
+    for k, parts in enumerate(pieces):
+        out[start + k][0] = "".join(parts)
 
 
 def _rich(nodes: list, ctx: ParseCtx) -> list:

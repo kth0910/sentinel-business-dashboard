@@ -23,7 +23,7 @@ IMAGE_TOKEN = "zip-image:"
 MAX_IMAGES = 1000
 MAX_PAGE_DEPTH = 8  # 링크·폴더로 이어진 하위 페이지 단계. 더 깊은 것은 남은 폴더 페이지 아래로 모인다
 _ROW_PROP_LINE = re.compile(r"^[^:\n]{1,40}: .*")
-_ID_SUFFIX = re.compile(r"\s+[0-9a-f]{32}$", re.IGNORECASE)
+_HEX32 = re.compile(r"[0-9a-f]{32}", re.IGNORECASE)  # 내보내기 이름 끝의 " <id>"(정규식 탐색 대신 끝 33자만 본다)
 
 
 def ext_of(name: str) -> str:
@@ -34,8 +34,10 @@ def ext_of(name: str) -> str:
 def title_from_file_name(name: str) -> str:
     """"회의록 1a2b…(32자).md" → "회의록"."""
     base = re.sub(r"\.[^.]+$", "", name.split("/")[-1])
-    base = _ID_SUFFIX.sub("", base)
-    base = re.sub(r"_all$", "", base).strip()
+    tail = base[-32:]
+    if len(base) > 32 and _HEX32.fullmatch(tail) and base[-33].isspace():
+        base = base[:-32].rstrip()
+    base = base.removesuffix("_all").strip()
     return base[:200] or UNTITLED
 
 
@@ -201,9 +203,11 @@ class ZipImport:
         return out
 
 
-def zip_specs(data: bytes, budget: list[int]) -> tuple[list[dict], list[tuple[str, str, bytes]]]:
-    """ZIP 바이트 → (명세들, 저장할 그림들). 풀 수 없으면 ZipError, 페이지가 없으면 ZipError."""
-    zb = ZipBudget()
+def zip_specs(data: bytes, budget: list[int], zb: ZipBudget | None = None) -> tuple[list[dict], list[tuple[str, str, bytes]]]:
+    """ZIP 바이트 → (명세들, 저장할 그림들). 풀 수 없으면 ZipError, 페이지가 없으면 ZipError.
+
+    `zb`는 한 요청의 ZIP들이 함께 쓰는 풀기 예산(여러 ZIP을 올려 상한을 곱하지 못하게)."""
+    zb = zb or ZipBudget()
     entries = read_zip(data, zb)
     inner = [e for e in entries if e.name.lower().endswith(".zip")]
     # 내보내기는 "Export-….zip"을 한 겹 더 싼다: 한 단계만 푼다

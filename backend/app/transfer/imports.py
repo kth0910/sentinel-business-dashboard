@@ -31,7 +31,7 @@ from app.transfer.table import (
 from app.transfer.zipin import (
     IMAGE_EXT, TEXT_EXTS, count_pages, decode_text, ext_of, page_from_text, replace_image_urls, zip_specs,
 )
-from app.transfer.ziputil import ZipError
+from app.transfer.ziputil import ZipBudget, ZipError
 
 MAX_FILES = 20
 MAX_FILE_BYTES = 50 * 1024 * 1024
@@ -44,7 +44,9 @@ NOT_MEMBER = "이 워크스페이스의 멤버가 아닙니다."
 RATE_LIMITED = "최근에 파일을 많이 가져왔습니다. 몇 시간 뒤에 다시 시도해 주세요."
 UPLOAD_NOT_FOUND = "올린 파일을 찾을 수 없습니다: {name}"
 FILE_TOO_LARGE = "{name} 파일이 너무 큽니다. 50MB까지 가져올 수 있습니다."
-REQUEST_TOO_LARGE = "한 번에 가져올 파일이 너무 큽니다. 100MB 이하로 나누어 가져오세요."
+PREVIEW_PER_MINUTE = 30
+PREVIEW_LIMITED = "CSV 미리 보기를 너무 자주 요청했습니다. 잠시 뒤에 다시 시도해 주세요."
+REQUEST_TOO_LARGE ="한 번에 가져올 파일이 너무 큽니다. 100MB 이하로 나누어 가져오세요."
 
 
 def _str(v: Any) -> str:
@@ -97,6 +99,7 @@ def _read(path) -> bytes:
 def _parse_files(uploads: list[dict], csv_types: dict[int, str]) -> tuple[list[dict], list[tuple[str, str, bytes]]]:
     """스레드에서: 파일들을 읽어 명세로. 모든 파일이 블록 예산 하나를 나눠 쓴다."""
     budget = [MAX_BLOCKS]
+    zb = ZipBudget()  # ZIP 여러 개도 풀기 상한 하나를 나눠 쓴다
     specs: list[dict] = []
     images: list[tuple[str, str, bytes]] = []
     for u in uploads:
@@ -106,7 +109,7 @@ def _parse_files(uploads: list[dict], csv_types: dict[int, str]) -> tuple[list[d
             raise _UserError(NotFoundError(UPLOAD_NOT_FOUND.format(name=u["name"]))) from None
         if u["ext"] == "zip":
             try:
-                got, imgs = zip_specs(data, budget)
+                got, imgs = zip_specs(data, budget, zb)
             except ZipError as e:
                 raise _UserError(ValidationError(f"{u['name']}: {e}")) from None
             # 여러 ZIP의 그림 표가 겹치지 않게 번호를 다시 붙인다
@@ -280,14 +283,9 @@ def _col_name(col: dict) -> str:
     return "".join(d[0] for d in col.get("name") or [] if isinstance(d, list) and d and isinstance(d[0], str))
 
 
-@rpc("previewCsv")
-async def preview_csv(ctx: RpcContext, body: dict[str, Any]) -> dict[str, Any]:
-    """CSV 가져오기 둘째 단계(열 짝짓기): 머리글·추측한 형식·예시 값. blockId가 있으면 합칠 데이터베이스의 속성."""
-    uid = require_user(ctx)
-    lookup = Lookup(ctx.db)
-    await _member_space(lookup, _str(body.get("spaceId")), uid)
-    upload = await _upload(ctx, {"url": body.get("url"), "name": body.get("name")}, uid)
-    rows = await _run_parse(_csv_rows, upload)
+def _preview_columns(upload: dict) -> tuple[list[dict], int]:
+    """스레드에서: CSV를 읽어 열마다 이름·추측한 형식·예시 값(열×행 형식 검사도 이벤트 루프 밖에서)."""
+    rows = _csv_rows(upload)
     header = header_names(rows[0] if rows else [])
     data = rows[1:]
     columns = [{
@@ -295,7 +293,20 @@ async def preview_csv(ctx: RpcContext, body: dict[str, Any]) -> dict[str, Any]:
         "type": "title" if i == 0 else infer_column_type(h, [r[i] if i < len(r) else "" for r in data]),
         "samples": [(r[i] if i < len(r) else "")[:80] for r in data[:3]],
     } for i, h in enumerate(header)]
-    out: dict[str, Any] = {"columns": columns, "rows": len(data), "types": CSV_COLUMN_TYPES}
+    return columns, len(data)
+
+
+@rpc("previewCsv")
+async def preview_csv(ctx: RpcContext, body: dict[str, Any]) -> dict[str, Any]:
+    """CSV 가져오기 둘째 단계(열 짝짓기): 머리글·추측한 형식·예시 값. blockId가 있으면 합칠 데이터베이스의 속성."""
+    uid = require_user(ctx)
+    lookup = Lookup(ctx.db)
+    await _member_space(lookup, _str(body.get("spaceId")), uid)
+    upload = await _upload(ctx, {"url": body.get("url"), "name": body.get("name")}, uid)
+    if not limits.hit(f"preview:{uid}", PREVIEW_PER_MINUTE, 60_000):
+        raise RateLimitedError(PREVIEW_LIMITED)
+    columns, count = await _run_parse(_preview_columns, upload)
+    out: dict[str, Any] = {"columns": columns, "rows": count, "types": CSV_COLUMN_TYPES}
     if body.get("blockId"):
         block, col = await _database(lookup, _str(body.get("blockId")), uid)
         schema = await _visible_schema(lookup, col, uid)
@@ -349,6 +360,8 @@ async def merge_csv(ctx: RpcContext, body: dict[str, Any]) -> dict[str, Any]:
     now = now_ms()
     row_ops: list[dict] = []
     added: dict[str, list[str]] = {}
+    known_of = {pid: {o.get("value") for o in (schema[pid].get("options") or []) if isinstance(o, dict)}
+                for pid in targets if pid and schema[pid].get("type") in ("select", "status", "multi_select")}
     for ri, r in enumerate(rows[1:]):
         if all(not c.strip() for c in r):
             continue
@@ -368,7 +381,7 @@ async def merge_csv(ctx: RpcContext, body: dict[str, Any]) -> dict[str, Any]:
             elif kind == "multi_select":
                 v = [x.strip() for x in raw.split(",") if x.strip()]
             if kind in ("select", "status", "multi_select"):
-                known = {o.get("value") for o in prop.get("options") or [] if isinstance(o, dict)}
+                known = known_of[pid]
                 for val in (v if isinstance(v, list) else [v]):
                     val = val.replace(",", " ").strip()
                     if val and val not in known and val not in added.setdefault(pid, []) and len(added[pid]) < 200:

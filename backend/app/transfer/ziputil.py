@@ -14,6 +14,7 @@ from pathlib import Path
 
 CHUNK = 64 * 1024
 UTF8_FLAG = 0x800
+MAX_NAME = 1024  # 항목 이름 길이(경로 전체)
 
 
 class ZipError(Exception):
@@ -33,7 +34,9 @@ class ZipEntry:
 
 
 def clean_entry_name(raw: str) -> str | None:
-    """안전한 상대 경로(`/` 구분) 또는 버릴 항목이면 None."""
+    """안전한 상대 경로(`/` 구분) 또는 버릴 항목이면 None. 지나치게 긴 이름도 버린다."""
+    if len(raw) > MAX_NAME:
+        return None
     name = raw.replace("\\", "/")
     if name.startswith("/") or (len(name) > 1 and name[1] == ":"):
         return None
@@ -63,8 +66,30 @@ def _decoded_name(info: zipfile.ZipInfo) -> str:
     return info.filename
 
 
+def declared_entries(data: bytes) -> int | None:
+    """끝 레코드(EOCD, Zip64면 Zip64 끝 레코드)에 적힌 전체 항목 수. 찾지 못하면 None(zipfile이 오류를 낸다).
+
+    `zipfile.ZipFile`은 열 때 중앙 디렉터리 전체를 ZipInfo로 읽으므로, 항목이 수백만 개인 작은 ZIP을 열기 전에 막는다."""
+    tail_start = max(0, len(data) - (22 + 0xFFFF))
+    i = data.rfind(b"PK\x05\x06", tail_start)
+    if i < 0 or i + 22 > len(data):
+        return None
+    total = int.from_bytes(data[i + 10:i + 12], "little")
+    loc = i - 20
+    if loc >= 0 and data[loc:loc + 4] == b"PK\x06\x07":
+        off = int.from_bytes(data[loc + 8:loc + 16], "little")
+        if 0 <= off <= len(data) - 56 and data[off:off + 4] == b"PK\x06\x06":
+            total = max(total, int.from_bytes(data[off + 32:off + 40], "little"))
+        else:
+            total = max(total, 0xFFFF)
+    return total
+
+
 def read_zip(data: bytes, budget: ZipBudget) -> list[ZipEntry]:
     """ZIP 바이트의 파일 항목들(정리한 이름, 풀린 바이트). 예산을 함께 줄여 간다."""
+    declared = declared_entries(data)
+    if declared is not None and declared > budget.entries:
+        raise ZipError("ZIP 안에 파일이 너무 많습니다.")
     try:
         zf = zipfile.ZipFile(io.BytesIO(data))
     except (zipfile.BadZipFile, ValueError, OSError):

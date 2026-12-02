@@ -24,7 +24,7 @@ _CHECK = re.compile(r"^(yes|no|true|false|checked|unchecked|x|✓|✅|☐)$", re
 _CHECKED = re.compile(r"^(yes|true|checked|x|✓|✅|1)$", re.IGNORECASE)
 _NUMBER = re.compile(r"^[-+]?[$€£₩¥]?\s?\d{1,3}(?:,\d{3})*(?:\.\d+)?%?$|^[-+]?\d+(?:\.\d+)?%?$")
 _URL = re.compile(r"^https?://\S+$", re.IGNORECASE)
-_EMAIL = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
+MAX_TYPED_CELL = 1000  # 이보다 긴 값이 있는 열은 글자로 본다(형식 검사 정규식이 긴 값에서 느려지지 않게)
 _MULTI_NAME = re.compile(r"tag|label|categor|skill|topic|태그|분류|라벨", re.IGNORECASE)
 _NUMBER_STRIP = re.compile(r"[$€£₩¥,%\s]")
 
@@ -78,10 +78,21 @@ def parse_date_cell(v: str) -> str | None:
     return None
 
 
+def _is_email(v: str) -> bool:
+    """`이름@도메인.끝`(공백 없음, `@` 하나, 도메인에 점). 정규식 대신 나눠 본다."""
+    if any(c.isspace() for c in v) or v.count("@") != 1:
+        return False
+    local, domain = v.split("@")
+    if not local:
+        return False
+    head, dot, tail = domain.rpartition(".")
+    return bool(dot and head and tail)
+
+
 def infer_column_type(name: str, values: list[str]) -> str:
     """원본 inferType: 열 이름과 값으로 고른 속성 형식."""
     vals = [v.strip() for v in values if v and v.strip()]
-    if not vals:
+    if not vals or any(len(v) > MAX_TYPED_CELL for v in vals):
         return "text"
     if all(_CHECK.match(v) for v in vals):
         return "checkbox"
@@ -91,7 +102,7 @@ def infer_column_type(name: str, values: list[str]) -> str:
         return "date"
     if all(_URL.match(v) for v in vals):
         return "url"
-    if all(_EMAIL.match(v) for v in vals):
+    if all(_is_email(v) for v in vals):
         return "email"
     multi = any("," in v for v in vals) and all(
         all(0 < len(p.strip()) <= 30 for p in v.split(",")) for v in vals

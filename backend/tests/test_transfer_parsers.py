@@ -209,3 +209,72 @@ def test_title_from_file_name():
     assert title_from_file_name("dir/회의록 0123456789abcdef0123456789abcdef.md") == "회의록"
     assert title_from_file_name("목록_all.csv") == "목록"
     assert title_from_file_name(".md") == "제목 없음"
+
+
+def test_markdown_heading_fence_table_forms():
+    _, blocks = parse_markdown("본문\n\n## 소제목 ##\n\n### C# 언어\n\n#\n\n```  python  \nx\n```\n\n|가|나|\n| :-- | --: |\n|1|2|", ParseCtx())
+    assert [b["type"] for b in blocks] == ["text", "sub_header", "sub_sub_header", "header", "code", "table"]
+    assert blocks[1]["text"] == [["소제목"]] and blocks[2]["text"] == [["C# 언어"]] and blocks[4]["language"] == "Python"
+    title, _ = parse_markdown("---\ntitle:   \"따옴표 제목\"  \n---\n본문", ParseCtx())
+    assert title == "따옴표 제목"
+    _, blocks = parse_markdown("<details><summary>요약</summary>\n안쪽\n</details>", ParseCtx())
+    assert blocks[0]["type"] == "toggle" and blocks[0]["text"] == [["요약"]]
+
+
+@pytest.mark.parametrize("src", [
+    "#" + " " * 19990 + "x",  # 제목 끝 공백·# 되돌아가기
+    "# a" + " #" * 9990 + " x",
+    "```" + " " * 19990 + "`",  # 코드 울타리
+    "a|b\n" + "|" + " " * 19990 + "-",  # 표 구분 줄
+    "---\ntitle:" + " " * 19990 + "x\n---\n",  # 앞머리 제목
+    "<details>\n" + "<summary>" * 3000,
+    "http://a" + ")" * 19000 + "b",
+    "`a`" * 6000,  # 이웃 조각 합치기
+])
+def test_markdown_adversarial_lines_are_fast(src):
+    t0 = time.monotonic()
+    parse_markdown(src, ParseCtx())
+    assert time.monotonic() - t0 < 2
+
+
+def test_html_split_text_is_fast():
+    src = "<p>" + "가<!---->" * 100000 + "</p>"
+    t0 = time.monotonic()
+    _, blocks = parse_html(src, ParseCtx())
+    assert time.monotonic() - t0 < 5
+    assert blocks[0]["text"] == [["가" * 100000]]
+
+
+def test_table_type_inference_long_values():
+    from app.transfer.table import infer_column_type
+
+    assert infer_column_type("메일", ["a@b.com", "kim@example.co.kr"]) == "email"
+    assert infer_column_type("메일", ["a@b", "a@@b.com"]) != "email"
+    t0 = time.monotonic()
+    assert infer_column_type("x", ["a@" + "." * 50000 + "@"]) == "text"
+    assert infer_column_type("x", ["1" * 5000]) == "text"
+    assert time.monotonic() - t0 < 1
+
+
+def test_title_from_file_name_long_spaces():
+    t0 = time.monotonic()
+    assert title_from_file_name("a" + " " * 50000 + "b.md").startswith("a")
+    assert time.monotonic() - t0 < 1
+    assert title_from_file_name("문서  ABCDEF0123456789abcdef0123456789.md") == "문서"
+    assert title_from_file_name("x0123456789abcdef0123456789abcdef.md") == "x0123456789abcdef0123456789abcdef"
+
+
+def test_zip_entry_count_and_shared_budget():
+    from app.transfer.ziputil import MAX_NAME, ZipBudget, ZipError, clean_entry_name, declared_entries, read_zip
+
+    many = _zip({f"{i}.md": "" for i in range(30)})
+    assert declared_entries(many) == 30
+    with pytest.raises(ZipError):
+        read_zip(many, ZipBudget(entries=10))
+    assert clean_entry_name("a/" * (MAX_NAME // 2) + "b.md") is None
+    # 한 요청의 ZIP들은 풀기 예산 하나를 나눠 쓴다
+    zb = ZipBudget(bytes=3000)
+    one = _zip({"a.md": "가" * 600})
+    zip_specs(one, [20_000], zb)
+    with pytest.raises(ZipError):
+        zip_specs(one, [20_000], zb)

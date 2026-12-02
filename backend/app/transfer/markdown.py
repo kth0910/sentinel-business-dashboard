@@ -20,19 +20,33 @@ _AUTOLINK = re.compile(r"<(https?://[^\s>]+)>")
 _BR = re.compile(r"<br\s*/?>", re.IGNORECASE)
 _U_OPEN = re.compile(r"<u>", re.IGNORECASE)
 _MARK_OPEN = re.compile(r"<mark[^>\n]{0,200}>", re.IGNORECASE)
-_URL_TRAIL = re.compile(r"[.,;:!?)\]]+$")
+_URL_TRAIL = ".,;:!?)]"
 
 
 def _push(out: list, text: str, anns: list) -> None:
-    if not text:
-        return
-    if out:
-        last = out[-1]
-        last_anns = last[1] if len(last) > 1 else []
-        if last_anns == anns and "‣" not in last[0] and "⁍" not in last[0]:
-            last[0] += text
-            return
-    out.append([text, [list(a) for a in anns]] if anns else [text])
+    # 합치기는 `_merge`가 끝에 한 번(여기서 `+=`로 합치면 잘게 나뉜 긴 줄에서 제곱 시간)
+    if text:
+        out.append([text, [list(a) for a in anns]] if anns else [text])
+
+
+def _merge(out: list) -> list:
+    """꾸밈이 같은 이웃 조각을 하나로(멘션·수식 조각은 그대로)."""
+    merged: list = []
+    parts: list[str] = []
+    for d in out:
+        special = "‣" in d[0] or "⁍" in d[0]
+        if merged and not special and parts:
+            last = merged[-1]
+            if (last[1] if len(last) > 1 else []) == (d[1] if len(d) > 1 else []):
+                parts.append(d[0])
+                continue
+        if parts:
+            merged[-1][0] = "".join(parts)
+        merged.append(d)
+        parts = [] if special else [d[0]]
+    if parts:
+        merged[-1][0] = "".join(parts)
+    return merged
 
 
 class _Finder:
@@ -243,7 +257,7 @@ def _parse(p: _Inline, start: int, end: int, anns: list) -> list:
             j = i
             while j < end and not s[j].isspace():
                 j += 1
-            url = _URL_TRAIL.sub("", s[i:j])
+            url = s[i:j].rstrip(_URL_TRAIL)
             if url:
                 flush()
                 _push(out, url, [*anns, ["a", url]])
@@ -252,7 +266,7 @@ def _parse(p: _Inline, start: int, end: int, anns: list) -> list:
         buf.append(ch)
         i += 1
     flush()
-    return out
+    return _merge(out)
 
 
 # ---------------------------------------------------------------- blocks
@@ -296,23 +310,58 @@ def _to_lines(src: str) -> list[_Line]:
     return out
 
 
-_FENCE = re.compile(r"^(`{3,}|~{3,})\s*([^`]*)$")
-_HEADING = re.compile(r"^(#{1,6})[ \t]+(.*?)[ \t]*#*[ \t]*$")
+_FENCE = re.compile(r"^(`{3,}|~{3,})([^`]*)$")
+_HEADING = re.compile(r"^(#{1,6})(?:[ \t]+(.*))?$")
 _HR = re.compile(r"^(?:(?:-[ \t]*){3,}|(?:\*[ \t]*){3,}|(?:_[ \t]*){3,})$")
 _BULLET = re.compile(r"^([-*+])\s+(.*)$")
 _ORDERED = re.compile(r"^(\d{1,9})[.)]\s+(.*)$")
 _TASK = re.compile(r"^\[([ xX])\]\s+(.*)$")
 _IMAGE_LINE = re.compile(r"^!\[([^\]\n]{0,1000})\]\(([^)\s]+)(?:\s+[\"'][^\"'\n]{0,1000}[\"'])?\)\s*$")
-_TABLE_SEP = re.compile(r"^\|?\s*:?-{2,}:?\s*(\|\s*:?-{2,}:?\s*)*\|?\s*$")
+_SEP_CELL = re.compile(r":?-{2,}:?")
 _ASIDE = re.compile(r"^<aside\b[^>]{0,200}>", re.IGNORECASE)
 _ASIDE_END = re.compile(r"</aside>\s*$", re.IGNORECASE)
 _DETAILS = re.compile(r"^<details\b[^>]{0,200}>", re.IGNORECASE)
 _DETAILS_END = re.compile(r"</details>\s*$", re.IGNORECASE)
-_SUMMARY = re.compile(r"<summary>(.*?)</summary>", re.IGNORECASE)
 _SETEXT_EQ = re.compile(r"^=+\s*$")
 _SETEXT_DASH = re.compile(r"^-{2,}\s*$")
 _ONLY_LINK = re.compile(r"^\[([^\]\n]{1,1000})\]\(([^)\n]{1,2000})\)$")
-_FRONT_TITLE = re.compile(r"^title:\s*[\"']?(.+?)[\"']?\s*$", re.MULTILINE)
+_FRONT_TITLE = re.compile(r"^title:(.*)$", re.MULTILINE)
+
+
+def _table_sep(t: str) -> bool:
+    """`| --- | :--: |` 구분 줄(정규식 대신 칸마다 본다: 공백이 긴 줄에서 되돌아가며 느려지지 않게)."""
+    s = t.strip()
+    if not s or len(s) > MAX_LINE or "-" not in s:
+        return False
+    if s.startswith("|"):
+        s = s[1:]
+    if s.endswith("|"):
+        s = s[:-1]
+    return all(_SEP_CELL.fullmatch(c.strip()) for c in s.split("|"))
+
+
+def _heading(t: str) -> tuple[int, str] | None:
+    """ATX 제목 → (단계, 글). 끝의 `#` 줄은 앞에 공백이 있을 때만 뗀다."""
+    m = _HEADING.match(t)
+    if not m:
+        return None
+    body = (m.group(2) or "").rstrip(" \t")
+    stripped = body.rstrip("#")
+    if stripped != body and (not stripped or stripped[-1] in " \t"):
+        body = stripped.rstrip(" \t")
+    return len(m.group(1)), body
+
+
+def _summary(rest: str) -> tuple[str, str] | None:
+    """`<summary>글</summary>나머지` → (글, 나머지)."""
+    low = rest.lower()
+    a = low.find("<summary>")
+    if a < 0:
+        return None
+    b = low.find("</summary>", a + 9)
+    if b < 0:
+        return None
+    return rest[a + 9:b], rest[b + 10:]
 
 
 def _is_block_start(t: str) -> bool:
@@ -415,7 +464,7 @@ def _parse_lines(lines: list[_Line], ctx: ParseCtx, depth: int) -> list[dict]:
                 body.append(raw[cut:])
                 i += 1
             i += 1
-            push({"type": "code", "text": "\n".join(body), "language": code_language(fence.group(2) or "")})
+            push({"type": "code", "text": "\n".join(body), "language": code_language((fence.group(2) or "").strip())})
             continue
         if t.startswith("$$"):
             rest = t[2:]
@@ -475,22 +524,21 @@ def _parse_lines(lines: list[_Line], ctx: ParseCtx, depth: int) -> list[dict]:
             rest = t[m.end():]
             summary = ""
             body_lines: list[_Line] = []
-            sm = _SUMMARY.search(rest)
+            sm = _summary(rest)
             if sm:
-                summary = sm.group(1)
-                rest = rest[sm.end():]
+                summary, rest = sm
             open_count = 1
             if rest.strip():
                 body_lines.append(_Line(0, rest.strip(), rest.strip()))
             i += 1
             while i < n:
                 lt = L[i].text
-                if not summary:
-                    m2 = re.match(r"^<summary>(.*?)</summary>(.*)$", lt.strip(), re.IGNORECASE)
+                if not summary and lt.strip().lower().startswith("<summary>"):
+                    m2 = _summary(lt.strip())
                     if m2:
-                        summary = m2.group(1)
-                        if m2.group(2).strip():
-                            body_lines.append(_Line(0, m2.group(2).strip(), m2.group(2).strip()))
+                        summary, after = m2
+                        if after.strip():
+                            body_lines.append(_Line(0, after.strip(), after.strip()))
                         i += 1
                         continue
                 if _DETAILS.match(lt):
@@ -507,11 +555,11 @@ def _parse_lines(lines: list[_Line], ctx: ParseCtx, depth: int) -> list[dict]:
                 i += 1
             push({"type": "toggle", "text": text(summary.strip()), "children": _parse_lines(body_lines, ctx, depth + 1)})
             continue
-        h = _HEADING.match(t)
+        h = _heading(t)
         if h and line.indent < 4:
-            level = len(h.group(1))
+            level = h[0]
             kind = "header" if level == 1 else "sub_header" if level == 2 else "sub_sub_header" if level == 3 else "header_4"
-            push({"type": kind, "text": text(h.group(2))})
+            push({"type": kind, "text": text(h[1])})
             i += 1
             continue
         if _HR.match(t.strip()) and line.indent < 4:
@@ -530,7 +578,7 @@ def _parse_lines(lines: list[_Line], ctx: ParseCtx, depth: int) -> list[dict]:
                 ctx.budget[0] += 1
             push({"type": "quote", "text": first_spec["text"] if first_spec else [], "children": inner})
             continue
-        if "|" in t and i + 1 < n and len(L[i + 1].text) <= MAX_LINE and _TABLE_SEP.match(L[i + 1].text.strip()):
+        if "|" in t and i + 1 < n and _table_sep(L[i + 1].text):
             header = _split_row(t)
             rows = [[text(c) for c in header]]
             i += 2
@@ -591,7 +639,7 @@ def _parse_lines(lines: list[_Line], ctx: ParseCtx, depth: int) -> list[dict]:
         para = [t]
         i += 1
         while (i < n and L[i].text.strip() and len(L[i].text) <= MAX_LINE and not _is_block_start(L[i].text)
-               and not ("|" in L[i].text and i + 1 < n and _TABLE_SEP.match(L[i + 1].text.strip()))):
+               and not ("|" in L[i].text and i + 1 < n and _table_sep(L[i + 1].text))):
             if _SETEXT_EQ.match(L[i].text) or re.match(r"^-+\s*$", L[i].text):
                 break
             para.append(L[i].text)
@@ -622,7 +670,7 @@ def parse_markdown(src: str, ctx: ParseCtx, *, title_from_h1: bool = True) -> tu
             fm = body[: end + 5]
             tm = _FRONT_TITLE.search(fm)
             if tm:
-                title = tm.group(1)
+                title = tm.group(1).strip().strip("\"'").strip() or None
             body = body[end + 5:]
     blocks = _parse_lines(_to_lines(body), ctx, 0)
     if title_from_h1 and title is None and blocks and blocks[0]["type"] == "header":

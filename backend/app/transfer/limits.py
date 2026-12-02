@@ -10,6 +10,7 @@ import asyncio
 import time
 from collections import deque
 from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor
 from typing import Any, TypeVar
 
 from app.rpc.errors import RateLimitedError
@@ -20,6 +21,7 @@ MAX_HEAVY = 2
 WAIT_SECONDS = 10.0
 BUSY = "다른 가져오기·내보내기가 진행 중입니다. 잠시 뒤에 다시 시도해 주세요."
 
+_executor = ThreadPoolExecutor(max_workers=4, thread_name_prefix="transfer")
 _slots: asyncio.Semaphore | None = None
 _slots_loop: asyncio.AbstractEventLoop | None = None
 _hits: dict[str, deque[float]] = {}
@@ -35,16 +37,29 @@ def _semaphore() -> asyncio.Semaphore:
 
 
 async def run_heavy(fn: Callable[..., T], *args: Any) -> T:
-    """`fn(*args)`를 스레드에서 실행한다. 빈 자리를 `WAIT_SECONDS` 기다리다 없으면 RateLimitedError."""
+    """`fn(*args)`를 스레드에서 실행한다. 빈 자리를 `WAIT_SECONDS` 기다리다 없으면 RateLimitedError.
+
+    자리는 스레드 일이 실제로 끝날 때 돌려준다(요청이 취소돼도 스레드는 멈추지 않으므로 그동안 자리를 잡고 있다)."""
     sem = _semaphore()
     try:
         await asyncio.wait_for(sem.acquire(), WAIT_SECONDS)
     except TimeoutError:
         raise RateLimitedError(BUSY) from None
+    loop = asyncio.get_running_loop()
+
+    def release(_f: Any) -> None:
+        try:
+            loop.call_soon_threadsafe(sem.release)
+        except RuntimeError:  # 루프가 이미 닫혔다(테스트 끝 등)
+            pass
+
     try:
-        return await asyncio.to_thread(fn, *args)
-    finally:
+        cf = _executor.submit(fn, *args)
+    except BaseException:
         sem.release()
+        raise
+    cf.add_done_callback(release)
+    return await asyncio.wrap_future(cf)
 
 
 def hit(key: str, limit: int, window_ms: int, count: int = 1) -> bool:
