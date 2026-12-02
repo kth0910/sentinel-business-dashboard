@@ -34,6 +34,7 @@ import app.files.refs  # noqa: F401  (file_refs 테이블 등록)
 import app.files.emoji  # noqa: F401  (사용자 정의 이모지 RPC 등록)
 import app.links.handlers  # noqa: F401  (링크 미리보기 RPC 등록: 북마크·링크 멘션·임베드)
 import app.sharing.menu  # noqa: F401  (공유 메뉴 RPC 등록)
+import app.transfer.rpcs  # noqa: F401  (가져오기·내보내기·다른 워크스페이스로 복제 RPC 등록)
 from app.auth.providers import get_auth_provider
 from app.config import get_settings
 from app.db import SessionLocal, get_db
