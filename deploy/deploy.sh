@@ -2,6 +2,14 @@
 # 운영 VM(Rocky Linux 8)에 배포한다. 이 PC의 Git Bash에서 저장소 루트 기준으로 실행: bash deploy/deploy.sh
 # 설정은 루트의 .env.vm(커밋 안 됨)에서 읽는다. 여러 번 실행해도 된다(처음이면 VM 준비까지 함).
 # 배포하는 코드는 커밋된 HEAD의 backend와, 이 PC에서 새로 빌드한 화면(frontend/apps/web/dist).
+#
+# 앞단 프록시(nginx 등으로 HTTPS를 붙일 때) 주의: 파일 업로드(app/files/routes.py)와 실시간 WebSocket
+# (app/realtime/endpoint.py)은 브라우저가 보낸 Origin의 호스트가 요청의 Host 헤더와 같을 때만 받는다.
+# 프록시가 Host를 브라우저가 쓴 주소 그대로 넘기지 않으면(예: 127.0.0.1:<APP_PORT>로 바꾸면) 업로드는 403,
+# 실시간 연결은 거절된다. nginx 예:
+#   proxy_set_header Host $http_host;        # 브라우저 주소의 호스트(와 포트) 그대로
+#   proxy_set_header Upgrade $http_upgrade;  # /ws WebSocket
+#   proxy_set_header Connection "upgrade";
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
