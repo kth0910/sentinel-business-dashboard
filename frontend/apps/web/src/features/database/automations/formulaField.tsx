@@ -12,11 +12,11 @@ import { userTimeZone } from '../advanced/context.ts';
 import { contextKeys, ctxSurface, earlierOutputs, refLabel, type EditorCtx } from './valueRefs.tsx';
 
 const DESCRIPTIONS: Record<string, [string, string]> = {
-  page: ['The entry that was edited to trigger this workflow to run.', 'The entry that contains this button'],
-  actor: ['The user who made the edit that triggered this workflow to run.', 'The person who clicked this button'],
-  page_creator: ['The user who created the entry that was edited to trigger this workflow to run.', 'The user who created this page.'],
-  now: ['The time when this workflow begins to run.', 'The time when this button was clicked.'],
-  today: ['The date when this workflow begins to run.', 'The date when this button was clicked.'],
+  page: ['편집되어 이 워크플로를 실행시킨 항목입니다.', '이 버튼이 들어 있는 항목입니다.'],
+  actor: ['편집해서 이 워크플로를 실행시킨 사용자입니다.', '이 버튼을 클릭한 사람입니다.'],
+  page_creator: ['이 워크플로를 실행시킨 항목을 만든 사용자입니다.', '이 페이지를 만든 사용자입니다.'],
+  now: ['이 워크플로가 실행을 시작한 시간입니다.', '이 버튼을 클릭한 시간입니다.'],
+  today: ['이 워크플로가 실행을 시작한 날짜입니다.', '이 버튼을 클릭한 날짜입니다.'],
 };
 
 function refKey(r: ValueRef): string | null {
@@ -38,13 +38,13 @@ export function customFormulaFor(c: EditorCtx, onSave: (src: string) => void): C
   for (const r of out.pages) {
     const key = refKey(r)!;
     const step = c.steps.find((s) => s.id === (r as { step: string }).step);
-    items.push({ key, label: refLabel(r, c).label, icon: 'page', description: step?.type === 'edit_pages' ? 'The pages edited by this step' : 'The entry created by the add-entry action', type: step?.type === 'edit_pages' ? 'list' : 'block' });
+    items.push({ key, label: refLabel(r, c).label, icon: 'page', description: step?.type === 'edit_pages' ? '이 단계에서 편집한 페이지입니다.' : '항목 추가 작업으로 만든 항목입니다.', type: step?.type === 'edit_pages' ? 'list' : 'block' });
   }
-  for (const r of out.variables) items.push({ key: refKey(r)!, label: refLabel(r, c).label, icon: 'formula', description: 'A variable defined earlier in this automation.' });
+  for (const r of out.variables) items.push({ key: refKey(r)!, label: refLabel(r, c).label, icon: 'formula', description: '이 자동화의 앞 단계에서 정의한 변수입니다.' });
   const col = records.get<CollectionRecord>('collection', c.collectionId);
   const me = useSession.getState().userId ?? '';
   return {
-    title: 'Edit formula',
+    title: '수식 편집',
     collectionId: c.collectionId,
     blockId: c.blockId,
     contextItems: items,
