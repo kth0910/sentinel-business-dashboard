@@ -49,11 +49,22 @@ async def test_guests_list(client, gws):
 
 
 async def test_remove_guest(client, db, gws):
+    # 공유를 끊은 블록의 "끊기 전" 목록에만 남은 게스트도 빼야 되살리기로 돌아오지 않는다
+    owner = {"type": "user_permission", "role": "editor", "user_id": gws["u1"]}
+    await set_fields(db, "block", gws["team_home"], permissions_pre_unlink=[
+        owner, {"type": "user_permission", "role": "reader", "user_id": gws["u4"]},
+    ])
+    await as_user(client, "kim@example.com")
+    assert (await call(client, "removeGuest", {"spaceId": gws["space"], "userId": gws["u4"]})).status_code == 403
+    await as_user(client, "hong@example.com")
     res = await call(client, "removeGuest", {"spaceId": gws["space"], "userId": gws["u4"]})
     assert res.status_code == 200, res.text
-    assert res.json()["count"] == 2
-    for key in ("P", "Q"):
-        assert not _has(await get_record(db, "block", gws[key]), gws["u4"])
+    assert res.json()["count"] == 3
+    assert gws["Q"] not in res.json()["recordMap"].get("block", {})
+    for key, other in (("P", gws["u1"]), ("Q", gws["u2"])):
+        block = await get_record(db, "block", gws[key])
+        assert not _has(block, gws["u4"]) and _has(block, other)
+    assert (await get_record(db, "block", gws["team_home"]))["permissions_pre_unlink"] == [owner]
     assert await permissions.effective_role(Lookup(db), gws["P"], gws["u4"]) == "none"
     res = await call(client, "removeGuest", {"spaceId": gws["space"], "userId": gws["u2"]})
     assert res.status_code == 400
@@ -63,7 +74,10 @@ async def test_remove_guest(client, db, gws):
 async def test_upgrade_guests(client, db, gws):
     res = await call(client, "upgradeGuests", {"spaceId": gws["space"], "userIds": [gws["u4"]], "role": "restricted_member"})
     assert res.status_code == 400 and "제한 멤버는 지원하지 않습니다." in res.text
-    res = await call(client, "upgradeGuests", {"spaceId": gws["space"], "userIds": [gws["u4"], gws["u2"]]})
+    await as_user(client, "kim@example.com")
+    assert (await call(client, "upgradeGuests", {"spaceId": gws["space"], "userIds": [gws["u4"]]})).status_code == 403
+    await as_user(client, "hong@example.com")
+    res = await call(client, "upgradeGuests", {"spaceId": gws["space"], "userIds": ["없는-계정", gws["u4"], gws["u2"]]})
     assert res.status_code == 200, res.text
     assert res.json()["userIds"] == [gws["u4"]]
     space = await get_record(db, "space", gws["space"])

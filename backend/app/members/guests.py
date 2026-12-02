@@ -6,7 +6,7 @@ upgradeGuests, membership.ts getMembershipRequestState·requestWorkspaceMembersh
 """
 from typing import Any
 
-from sqlalchemy import select
+from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.auth.models import User
@@ -100,17 +100,28 @@ async def remove_guest(ctx: RpcContext, body: dict[str, Any]) -> dict[str, Any]:
         count = 0
         if target:
             # 지운 블록·관리자가 열 수 없는 페이지도 포함해 그 공간의 모든 블록에서 뺀다(화면이 보내는 pageIds는 쓰지 않는다)
+            # 공유 끊기 전 목록(permissions_pre_unlink)에서도 빼야 "되살리기"로 다시 들어오지 않는다
+            mine = [{"type": "user_permission", "user_id": target}]
             rows = (await w.db.execute(
                 select(records.c.data).where(
                     records.c.tbl == "block", records.c.space_id == space["id"],
-                    records.c.data["permissions"].contains([{"type": "user_permission", "user_id": target}]),
+                    or_(records.c.data["permissions"].contains(mine), records.c.data["permissions_pre_unlink"].contains(mine)),
                 )
             )).scalars().all()
             for b in rows:
-                perms = b.get("permissions") or []
-                kept = [p for p in perms if not (p.get("type") == "user_permission" and p.get("user_id") == target)]
-                if len(kept) != len(perms):
-                    await w.save("block", {**b, "permissions": kept})
+                patch = {}
+                for key in ("permissions", "permissions_pre_unlink"):
+                    perms = b.get(key)
+                    if not isinstance(perms, list):
+                        continue
+                    kept = [
+                        p for p in perms
+                        if not (isinstance(p, dict) and p.get("type") == "user_permission" and p.get("user_id") == target)
+                    ]
+                    if len(kept) != len(perms):
+                        patch[key] = kept
+                if patch:
+                    await w.save("block", {**b, **patch})
                     count += 1
     return {"count": count, "recordMap": await w.record_map(uid)}
 
