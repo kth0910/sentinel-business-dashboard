@@ -545,3 +545,18 @@ async def test_move_collection_with_guest_rows_into_guest_off_team(client, db, s
     res = await apply(client, tx(op("collection", d1["collection"], [], "update", {"parent_id": d2["block"]}, space_id=sp)))
     assert res.status_code == 403, res.text
     assert (await get_record(db, "collection", d1["collection"]))["parent_id"] == d1["block"]
+
+
+async def test_editor_can_copy_but_not_take_page_to_private(client, db, sws):
+    """사용자 결정(2026-12-03): 편집 권한(전체 권한 아님)인 사람은 페이지를 복제할 수는 있지만, 자기 개인 페이지로
+    가져가 원래 소유자의 전체 권한을 없앨 수는 없다."""
+    w = sws
+    sp, p, c, u1, u2 = w["space"], w["P"], w["C"], w["u1"], w["u2"]
+    await add_permissions(db, p, perm(u2, "read_and_write"))
+    await as_user(client, "kim@example.com")
+    res = await call(client, "duplicateBlock", {"blockId": c})
+    assert res.status_code == 200, res.text
+    m = await _own_private(client, sp, u2)
+    res = await apply(client, tx(_move(sp, c, m)))
+    assert res.status_code == 403, res.text
+    assert (await get_record(db, "block", c))["parent_id"] == p and await _role(db, c, u1) == "editor"
