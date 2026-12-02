@@ -18,14 +18,15 @@
 
 - **`warnings`는 RPC가 아니다.** 화면 RPC 이름을 정규식으로 뽑을 때 `agentsApi.ts`의 `api<{ … warnings: AgentDetail['warnings'] … }>('getAgentSharing', …)` 형 표시가 잘못 잡힌 것이다. 실제 호출은 `getAgentSharing`(AI 에이전트 공유, 0.1 결정으로 숨김)이라 만들지 않는다. 같은 이유로 `loaded`(`PageConnections.tsx`의 `Omit<Entry, 'loaded'>`)도 RPC가 아니다.
 - **비밀번호 바꾸기는 "로컬 비밀번호로 실제로 로그인하는 계정"만 된다(원본과 다름).** 판단 `password_login_enabled(user)`: 비밀번호 해시가 있고, 인증 공급자가 `local`이거나 `company` 공급자에서 그 계정 이메일이 `LOCAL_LOGIN_EMAILS`에 있을 때. 사내 계정(비밀번호 없음)이 새 비밀번호를 "추가"하는 것도 막는다(원본은 비밀번호 없는 계정이 비밀번호를 만들 수 있음) — 사내 로그인만 쓰는 계정에 로컬 비밀번호가 생기면 로그인 수단이 둘이 된다. 거절은 400 `사내 계정의 비밀번호는 사내 시스템에서 바꿉니다.`. 현재 비밀번호 확인은 원본처럼 필수, 틀리면 401 `현재 비밀번호가 올바르지 않습니다.`, 규칙은 원본 `passwordProblem`(8자 이상, 256자 이하, 서로 다른 글자 4개, 15자 미만이면 글자와 숫자)을 한국어로. 확인 시도는 사람마다 15분에 10번(원본 `pw-check` 한도, 메모리). 바꾸면 **다른 세션을 모두 끝낸다**(원본은 그대로 둠 — 비밀번호를 바꾸는 흔한 이유가 유출이라서). `getAccountSecurity.hasPassword`도 같은 판단으로 돌려줘 화면은 사내 계정에 "비밀번호 추가" 버튼 대신 안내를 보인다.
-- **세션 목록은 원본 모양 그대로(`{sessions: [{id, createdTime, current}]}`).** 만료된 세션은 빼고 최근 것부터. `revokeSession`이 현재 세션을 가리키면 400(원본과 같음, 한국어). 다른 기기의 열린 실시간 연결은 끊지 않는다(원본 `endUserSessions`를 옮기지 않음, 남은 일): 그 탭의 다음 RPC는 401.
+- **세션 목록은 원본 모양 그대로(`{sessions: [{id, createdTime, current}]}`).** 만료된 세션은 빼고 최근 것부터. `revokeSession`이 현재 세션을 가리키면 400(원본과 같음, 한국어). 끝낸 세션의 열린 실시간 연결은 닫는다(검토 반영: 원본 `endUserSessions`를 허브 `end_sessions`로 옮김 — 연결마다 세션 토큰 해시를 기억하고, 세션 하나 끝내기·다른 기기 로그아웃·비밀번호 바꾸기·계정 삭제 때 그 연결을 닫는다. 공용 `realtime/hub.py`·`endpoint.py`를 조금 고침).
 - **여러 계정(한 브라우저 여러 계정: `switchAccount`·`beginAddAccount`·`removeAccount`·`logoutAllAccounts`)은 만들지 않고 진입점을 숨긴다.** 이유: 사내 로그인에서 계정은 사내 아이디 하나 = 사람 한 명이라 한 사람이 쓸 두 번째 계정이 없다(테스트 계정 두 개는 개발용). 같은 브라우저에 다른 사람 세션을 쌓아 두는 것은 공용 PC에서 남의 계정으로 바뀌는 위험만 늘린다. 쿠키를 읽으려면 공용 `RpcContext`·`router.py`도 바꿔야 한다. `getAccounts`는 지금처럼 현재 계정 하나만 돌려주므로 "다른 계정" 목록은 비고, 화면은 `MULTI_ACCOUNT_ENABLED = false`로 "계정 추가" 줄을 숨긴다.
 - **계정 삭제 — 원본 흐름(이메일 입력, 유일 소유자 워크스페이스 함께 삭제·확인 목록 `confirmWorkspaceIds`, 나머지는 나가기)을 따르되 다음이 다르다.**
   - **`users` 줄을 지운다(세션도 함께).** 원본은 계정 줄을 남기고 프로필만 익명화한다. 이 저장소는 사내 로그인에 성공하면 계정이 없을 때 자동으로 만든다(0.3). 줄을 남기면 같은 사내 아이디로 다시 로그인했을 때 **옛 계정 ID가 되살아나** 다른 사람이 그 ID에 준 페이지 권한(게스트 공유 등)을 다시 얻는다. 줄을 지우면 다시 로그인한 사람은 **새 계정 ID**(워크스페이스 없음, 관리자가 다시 초대)를 받는다. `lit_user` 레코드는 남겨 익명화한다(이름 `삭제된 사용자`, 이메일·사진·이름 조각 비움, `deleted_time`): 옛 페이지·댓글의 작성자 표시가 깨지지 않게.
-  - 그 사람의 **알림·방문 기록·팔로우 레코드**(`notification`·`page_visit`·`follow`, 본인만 보는 것)와 **처리 전 접근 요청**(`access_requests`, 요청자)을 지운다. 다른 사람 페이지에 남은 그 사람의 `user_permission`은 원본처럼 남긴다(계정 ID가 다시 쓰이지 않아 아무 권한도 주지 않는다. 공유 메뉴에는 `삭제된 사용자`로 보임).
+  - 그 사람의 **알림·방문 기록·팔로우 레코드**(`notification`·`page_visit`·`follow`, 본인만 보는 것), `user_root`·`user_settings`·본인 `space_view`, **처리 전 접근 요청**(`access_requests`, 요청자)을 지운다. 계정 레코드(`lit_user` 포함)의 파일 참조도 지우고 참조가 남지 않은 파일(프로필 사진 등)은 줄과 디스크 파일을 지운다(검토 반영: 익명화한 `lit_user`의 옛 사진 참조가 남으면 누구나 계속 받을 수 있었다).
+  - 지울 워크스페이스는 원본처럼 `user_root.space_views`가 아니라 공간 권한 목록(`space.permissions`)에서 찾는다(space_view가 어긋나도 권한이 남지 않게). 같은 사람의 소유자 줄이 중복돼도 유일 소유자로 본다. 다른 사람 페이지에 남은 그 사람의 `user_permission`은 원본처럼 남긴다(계정 ID가 다시 쓰이지 않아 아무 권한도 주지 않는다. 공유 메뉴에는 `삭제된 사용자`로 보임).
   - **기본 워크스페이스(`DEFAULT_SPACE_ID`)를 지우게 되는 계정 삭제는 거절한다**(아래 워크스페이스 삭제 결정과 같은 이유).
   - 2단계 인증·패스키·보조 이메일이 없으므로 미리 보기의 `mfa`는 늘 거짓, `factors`는 빈 목록이다. 확인 안 된 워크스페이스가 있으면 원본처럼 409(새 오류 클래스 `ConflictError`를 `account` 패키지 안에 둔다 — 공용 `errors.py`는 건드리지 않음).
-- **워크스페이스 삭제는 데이터를 영구히 지운다(원본과 다름).** 원본은 공간 레코드에 `deleted_time`을 적고 멤버만 떼어 내 데이터가 DB에 남는다(게스트 권한이 남은 페이지는 계속 열림). 화면 문구는 "모든 페이지와 파일이 영구히 삭제됩니다"이고, 이 시스템은 사내 데이터라 화면 약속대로 지운다. 순서(전역 쓰기 잠금 한 번, 한 트랜잭션): 소유자 확인과 이름 확인(원본처럼 서버도 `confirmName`을 검사) → 멤버를 모두 떼어 냄(`detach_member`: 공간 권한, `space_view` 죽이기, `user_root` 정리, 팀 멤버십 — 열린 화면에 사이드바 변경이 방송됨) → 그 공간의 줄 삭제: `file_refs`(그 공간 레코드의 참조), `search_index`, `block_links`, `team_invite_links`, `auto_increment_counters`, `access_requests`, `changes`, 마지막으로 `records`(공간 레코드 포함, 표마다 `tbl`·`space_id` 색인으로). 커밋 뒤 그 공간에 올린 파일 중 **참조가 하나도 남지 않은 것**의 `files` 줄과 디스크 파일을 지운다(다른 워크스페이스에 붙여 넣어 참조가 남은 파일은 남김). 실패한 디스크 삭제는 `files-gc`가 나중에 지운다.
+- **워크스페이스 삭제는 데이터를 영구히 지운다(원본과 다름).** 원본은 공간 레코드에 `deleted_time`을 적고 멤버만 떼어 내 데이터가 DB에 남는다(게스트 권한이 남은 페이지는 계속 열림). 화면 문구는 "모든 페이지와 파일이 영구히 삭제됩니다"이고, 이 시스템은 사내 데이터라 화면 약속대로 지운다. 순서(전역 쓰기 잠금 한 번, 한 트랜잭션): 소유자 확인과 이름 확인(원본처럼 서버도 `confirmName`을 검사) → 멤버를 모두 떼어 냄(`detach_member`: 공간 권한, `space_view` 죽이기, `user_root` 정리, 팀 멤버십 — 열린 화면에 사이드바 변경이 방송됨) → 그 공간의 줄 삭제: `file_refs`(그 공간 레코드의 참조), `search_index`, `block_links`, `team_invite_links`, `auto_increment_counters`, `access_requests`, `changes`, 마지막으로 `records`(공간 레코드 포함, 표마다 `tbl`·`space_id` 색인으로). 커밋 뒤 그 공간에 올린 파일 중 **참조가 하나도 남지 않은 것**의 `files` 줄과 디스크 파일을 지운다(다른 워크스페이스에 붙여 넣어 참조가 남은 파일은 남김). 실패한 디스크 삭제는 `files-gc`가 나중에 지운다. 내보내기 결과(`private` 파일)는 올린 사람의 내려받기라 남긴다(지우기 전 백업). `files.space_id`에 색인이 없어 공간을 지울 때 `files` 표를 한 번 훑는다(드문 작업, 마이그레이션을 피함).
   - **기본 워크스페이스(`DEFAULT_SPACE_ID`)는 지울 수 없다**(400 `기본 워크스페이스는 지울 수 없습니다. 서버 설정 DEFAULT_SPACE_ID를 먼저 바꾸세요.`). 새 사내 계정이 자동으로 들어가는 회사 공용 공간이라 소유자 한 명의 실수로 전부 사라지면 안 된다.
   - 예약 작업(`scheduled_jobs`의 리마인더)과 `reminder_log`는 지우지 않는다: 실행 때 블록이 없으면 건너뛴다(기존 동작).
 - **`checkSpaceDomain`은 만들지 않는다.** 화면에서 부르는 곳이 설정 › 공개 페이지 › 도메인(`DomainBody`)뿐이고 그 섹션은 `PUBLIC_WEB_ENABLED = false`로 이미 숨겨져 있다(`setSpaceDomain`도 같음).
@@ -116,7 +117,7 @@
 
 **Files:**
 - Create: `frontend/apps/web/src/features/settings/accountFeatures.ts`, `adminFeatures.ts`, `hiddenFeatures.test.ts`
-- Modify: `features/settings/sections/account.tsx`, `features/settings/SettingsModal.tsx`, `features/settings/searchIndex.ts`, `features/shell/sidebar/WorkspaceMenu.tsx`, `features/auth/OnboardingPage.tsx`, `features/page/PageMenu.tsx`, `features/database/chrome/RelationFeatures.tsx`, `features/developer/SidebarSection.tsx`
+- Modify: `features/settings/sections/account.tsx`, `features/settings/SettingsModal.tsx`, `features/settings/searchIndex.ts`, `features/shell/sidebar/WorkspaceMenu.tsx`, `features/auth/OnboardingPage.tsx`, `features/page/PageMenu.tsx`, `features/database/chrome/RelationFeatures.tsx`, `features/developer/SidebarSection.tsx`, `features/shell/access/NoAccessPage.tsx`(계정 바꾸기·추가 링크), `features/shell/sidebar/Customize.tsx`(섹션 추가의 Developer)
 
 - [ ] Step 1: 실패하는 테스트(`publicWeb.test.ts`처럼 소스 문자열 검사 + 상수가 꺼져 있음 + `SettingsModal`의 `normalizeSettingsKey`가 숨긴 섹션을 `account`/`general`로 돌림)
 - [ ] Step 2~4(화면 테스트·typecheck) → Step 5: 커밋 `feat: 제외 기능의 설정·메뉴 진입점 숨기기`
@@ -134,10 +135,12 @@
 - **감사 로그·분석·콘텐츠 검색을 숨기는 것.** 필요하면 감사 기록 표와 기록 지점(권한·멤버·삭제 등)을 정하는 계획을 따로 세운다.
 - **여러 계정 전환을 숨기는 것.**
 - **비밀번호를 바꾸면 다른 기기 세션을 끝내는 것**(원본은 그대로 둠).
+- **되돌릴 수 없는 삭제에 재인증을 두지 않은 것**(검토 지적). 원본처럼 이메일·워크스페이스 이름 입력만 확인한다. 로컬 계정은 현재 비밀번호, 사내 계정은 사내 로그인을 다시 받게 할지 정해야 한다.
+- **워크스페이스 삭제가 전역 쓰기 잠금을 한 트랜잭션 동안 잡는 것.** 큰 워크스페이스면 그동안 모든 편집이 기다린다(멤버마다 `detach_member`).
 
 ## 다른 계획으로 넘긴 것
 
 - **기록·휴지통:** 블록 영구 삭제(`deleteBlocksPermanently`)는 그쪽 계획이 만든다. 이 계획의 `purge_space`는 워크스페이스 전체만 지운다(공통 코드로 합칠지는 병합 때 판단).
 - **엔터프라이즈(하지 않음):** 감사 로그(`getAuditLog`, `getAuditLogActors`, `downloadAuditLog`), 분석(`getWorkspaceAnalytics`, `exportWorkspaceAnalytics`), 콘텐츠 검색(`searchContentAsAdmin`, `adminContentSearchExport`, `adminGetPagePermissions`, `adminRemovePagePermission`), 최근 나간 사람의 개인 페이지 넘기기(`getRecentlyLeft`, `transferPrivatePages`), 요금제 바꾸기·업그레이드 요청(`changePlan`, `requestUpgrade` — 설정 › 요금제 화면에 버튼이 보이지만 이번 범위 밖, 남은 일).
 - **하지 않음:** 여러 계정(`switchAccount`, `beginAddAccount`, `removeAccount`, `logoutAllAccounts`), 패스키·2단계 인증·보조 이메일·`removePassword`·`makeEmailPrimary`, `checkSpaceDomain`·`setSpaceDomain`(공개 사이트), 개발자 연결(`getWorkspaceConnections`, `removeWorkspaceConnection`, `dev*`).
-- **남은 일:** 끝낸 세션·지운 계정의 열린 실시간 연결을 끊기(원본 `endUserSessions`), 나간·지운 사람의 개인 페이지 처리.
+- **남은 일:** 나간·지운 사람의 개인 페이지 처리. 다른 계획이 공간의 줄을 담는 새 표를 만들면 `app/account/purge.py`의 `purge_space`에도 지우는 줄을 더해야 한다(병합 때 확인). 사이드바 사용자 지정 › 섹션 추가 메뉴에 AI 섹션(채팅·에이전트·AI 회의록)이 아직 보인다(넣어도 `AI_ENABLED`로 숨겨짐, AI 쪽 계획에서 정리).
