@@ -176,60 +176,60 @@ def _bad_id(v: Any) -> bool:
 def _rich_text_problem(rt: Any) -> str | None:
     """splice로 넣을 리치 텍스트 모양: [[글자], [글자, [[주석키, ...], ...]], ...]."""
     if not isinstance(rt, list):
-        return "Invalid splice"
+        return "잘못된 텍스트 편집입니다"
     for piece in rt:
         if not isinstance(piece, list) or len(piece) not in (1, 2) or not isinstance(piece[0], str):
-            return "Invalid rich text"
+            return "잘못된 서식 텍스트입니다"
         anns = piece[1] if len(piece) == 2 else None
         if anns is None:
             continue
         if not isinstance(anns, list):
-            return "Invalid rich text"
+            return "잘못된 서식 텍스트입니다"
         for a in anns:
             if not isinstance(a, list) or not a or not isinstance(a[0], str):
-                return "Invalid rich text"
+                return "잘못된 서식 텍스트입니다"
     return None
 
 
 def validate_op(op: Any) -> str | None:
     """모든 연산의 모양 검사. 문제가 있으면 사유를 돌려준다(→ 400)."""
     if not isinstance(op, dict):
-        return "Invalid operation"
+        return "잘못된 연산입니다"
     p = op.get("pointer")
     if not isinstance(p, dict) or p.get("table") not in TABLE_SET:
-        return "Invalid table"
+        return "잘못된 테이블입니다"
     if _bad_id(p.get("id")):
-        return "Invalid record id"
+        return "잘못된 레코드 ID입니다"
     space_id = p.get("spaceId")
     if space_id is not None and (not isinstance(space_id, str) or len(space_id) > MAX_ID or bad_string(space_id)):
-        return "Invalid space id"
+        return "잘못된 워크스페이스 ID입니다"
     command = op.get("command")
     if command not in COMMANDS:
-        return f"Unknown command {command!r}"
+        return f"알 수 없는 명령입니다: {command!r}"
     path = op.get("path")
     if not isinstance(path, list) or len(path) > MAX_PATH or any(
         not isinstance(s, str) or len(s) > MAX_PATH_SEGMENT or s in UNSAFE_KEYS or bad_string(s) for s in path
     ):
-        return "Invalid path"
+        return "잘못된 경로입니다"
     if path and path[0] in SERVER_OWNED:
-        return f"{path[0]} is server-owned"
+        return f"{path[0]}은(는) 서버만 바꿀 수 있습니다"
     args = op.get("args")
     match command:
         case "update":
             if not isinstance(args, dict):
-                return "update expects an object"
+                return "update에는 객체가 필요합니다"
         case "listAfter" | "listBefore" | "listRemove":
             if not path:
-                return "list operations need a path"
+                return "목록 연산에는 경로가 필요합니다"
             if not isinstance(args, dict) or _bad_id(args.get("id")):
-                return "Invalid list id"
+                return "잘못된 목록 ID입니다"
             for anchor in ("after", "before"):
                 if args.get(anchor) is not None and not isinstance(args.get(anchor), str):
-                    return "Invalid list anchor"
+                    return "잘못된 목록 기준 위치입니다"
         case "spliceText":
             ok = (len(path) == 2 and path[0] == "properties") or (len(path) == 1 and path[0] in RICH_TEXT_SPLICE_ROOTS)
             if not ok:
-                return "spliceText is only valid on rich-text properties"
+                return "spliceText는 서식 텍스트 속성에만 쓸 수 있습니다"
             if (
                 not isinstance(args, dict)
                 or not isinstance(args.get("base"), str)
@@ -238,12 +238,12 @@ def validate_op(op: Any) -> str | None:
                 or args["start"] < 0
                 or args["end"] < args["start"]
             ):
-                return "Invalid splice"
+                return "잘못된 텍스트 편집입니다"
             problem = _rich_text_problem(args.get("insert"))
             if problem:
                 return problem
     if _bad_value(args, 0, [0], True, _MAX_ARGS_DEPTH):
-        return "Invalid operation arguments"
+        return "잘못된 연산 인자입니다"
     return None
 
 
@@ -265,21 +265,21 @@ def record_shape_problem(table: str, rec: dict) -> str | None:
     for key in ("parent_id", "parent_table", "space_id"):
         v = rec.get(key)
         if v is not None and not isinstance(v, str):
-            return f"{key} must be a string"
+            return f"{key}은(는) 문자열이어야 합니다"
         # B-tree 색인 열이라 너무 긴 값은 색인에 들어가지 않는다(500 대신 400)
         if isinstance(v, str) and len(v) > MAX_ID:
-            return f"{key} is too long"
+            return f"{key}이(가) 너무 깁니다"
     if rec.get("alive") is not None and not isinstance(rec.get("alive"), bool):
-        return "alive must be a boolean"
+        return "alive는 참/거짓 값이어야 합니다"
     if not _int64_or_missing(rec, "last_edited_time"):
-        return "last_edited_time must be an integer"
+        return "last_edited_time은 정수여야 합니다"
     if table == "page_visit":
         # listRecentPages가 visited_at을 BIGINT로 바꿔 정렬한다
         for key in ("visited_at", "total_visits"):
             if not _int64_or_missing(rec, key):
-                return f"{key} must be an integer"
+                return f"{key}은(는) 정수여야 합니다"
     if _bad_value(rec, 0, [0], False, _MAX_RECORD_DEPTH):
-        return "Record contains values that cannot be stored"
+        return "저장할 수 없는 값이 들어 있습니다"
     return None
 
 
@@ -319,23 +319,23 @@ def _membership(team: dict) -> list[dict]:
 def _space_settings_problem(before: dict, after: dict, keys: set[str], user_id: str) -> str | None:
     """원본 policy.ts spaceSettingsProblem: pages 말고 다른 공간 필드를 누가 바꿀 수 있는지."""
     if not is_space_admin(before, user_id):
-        return "Only workspace owners and admins can change workspace settings"
+        return "워크스페이스 소유자와 관리자만 워크스페이스 설정을 바꿀 수 있습니다"
     owner = is_space_owner(before, user_id)
     for k in keys:
         if k == "pages":
             continue
         if k != "settings":
             if not owner and k not in MEMBERSHIP_SPACE_FIELDS:
-                return "Only workspace owners can change workspace settings"
+                return "워크스페이스 소유자만 워크스페이스 설정을 바꿀 수 있습니다"
             continue
         b, a = _d(before.get("settings")), _d(after.get("settings"))
         for s in {*b.keys(), *a.keys()}:
             if same(b.get(s), a.get(s)):
                 continue
             if s in SERVER_SPACE_SETTINGS:
-                return "Use the workspace settings API for this change"
+                return "이 변경은 워크스페이스 설정 API로 해야 합니다"
             if not owner and s not in MEMBERSHIP_SPACE_SETTINGS:
-                return "Only workspace owners can change workspace settings"
+                return "워크스페이스 소유자만 워크스페이스 설정을 바꿀 수 있습니다"
     return None
 
 
@@ -386,9 +386,9 @@ def _team_sidebar_problem(team: dict, user_id: str) -> str | None:
         return None
     s = _d(team.get("settings"))
     if s.get("sidebar_edit") == "owners":
-        return "Only team owners can edit the team sidebar"
+        return "팀스페이스 소유자만 팀스페이스 사이드바를 편집할 수 있습니다"
     if str(s.get("default_page_role") or "editor") in ("comment_only", "reader"):
-        return "Only team owners can edit the team sidebar"
+        return "팀스페이스 소유자만 팀스페이스 사이드바를 편집할 수 있습니다"
     return None
 
 
@@ -420,34 +420,34 @@ class TxGuard:
         if "properties" not in keys:
             if b.get("id") not in self.suggested_blocks or "discussions" in keys:
                 return NOT_SUGGESTION
-            return None if a.get("last_edited_by_id") == uid or "last_edited_by_id" not in keys else "Not allowed"
+            return None if a.get("last_edited_by_id") == uid or "last_edited_by_id" not in keys else "허용되지 않습니다"
         if b.get("type") not in SUGGESTABLE_TYPES or a.get("type") != b.get("type"):
-            return "Suggestions are only possible in text, to-do, heading and list blocks"
+            return "제안은 텍스트, 할 일, 제목, 목록 블록에서만 할 수 있습니다"
         if "last_edited_by_id" in keys and a.get("last_edited_by_id") != uid:
-            return "Not allowed"
+            return "허용되지 않습니다"
         cur: dict | None = b
         for _ in range(60):
             if not cur:
                 break
             if _d(cur.get("format")).get("block_locked"):
-                return "This page is locked"
+                return "이 페이지는 잠겨 있습니다"
             if cur.get("type") in ("page", "collection_view_page") or cur.get("parent_table") != "block":
                 break
             cur = await self.get("block", cur.get("parent_id"))
         bp, ap = _d(b.get("properties")), _d(a.get("properties"))
         for k in {*bp, *ap}:
             if k != "title" and not same(bp.get(k), ap.get(k)):
-                return "Commenters can only suggest text changes"
+                return "댓글 권한으로는 텍스트 변경만 제안할 수 있습니다"
         mine: dict[str, bool] = {}
         for did in dict.fromkeys([*suggestion_ids(bp.get("title")), *suggestion_ids(ap.get("title"))]):
             d = _d(await self.get("discussion", did))
             mine[did] = d.get("created_by_id") == uid and d.get("type") == "suggestion" and d.get("parent_id") == b.get("id")
         if not is_suggestion_only_edit(bp.get("title"), ap.get("title"), lambda i: mine.get(i, False)):
-            return "Commenters can only suggest edits"
+            return "댓글 권한으로는 편집을 제안만 할 수 있습니다"
         if "discussions" in keys:
             for did in [*added_ids(b.get("discussions"), a.get("discussions")), *added_ids(a.get("discussions"), b.get("discussions"))]:
                 if _d(await self.get("discussion", did)).get("created_by_id") != uid:
-                    return "Not allowed"
+                    return "허용되지 않습니다"
         self.suggested_blocks.add(b["id"])
         return None
 
@@ -531,7 +531,7 @@ class TxGuard:
         key = f"{table}:{rid}"
         uid = self.user_id
         if a.get("id") != rid:
-            return "Record id mismatch"
+            return "레코드 ID가 맞지 않습니다"
         keys = changed_keys(b, a, op)
 
         if b is None:
@@ -549,7 +549,7 @@ class TxGuard:
         if not keys:
             return None
         if "id" in keys:
-            return "Record ids cannot change"
+            return "레코드 ID는 바꿀 수 없습니다"
         # 허락해도 거절해도 역할 계산이 달라질 수 있으니 결정 전에 표시한다(역할 캐시는 연산 끝에 비운다)
         if any(k in keys for k in _STRUCTURAL_KEYS):
             self._structural = True
@@ -561,9 +561,9 @@ class TxGuard:
             case "block":
                 role = await self.role(rid)
                 if "space_id" in keys:
-                    return "Blocks cannot change workspace"
+                    return "블록의 워크스페이스는 바꿀 수 없습니다"
                 if "created_by_id" in keys or "created_time" in keys:
-                    return "Authorship can't be changed"
+                    return "작성자는 바꿀 수 없습니다"
                 # 페이지 검증과 검증 속성 값은 서버가 쓴다(app/wiki/verify.py: 소유자·요금제 규칙)
                 if CLIENT_WRITE.get():
                     problem = await verification_edit_problem(lambda cid: self.get("collection", cid), b, a, keys)
@@ -571,7 +571,7 @@ class TxGuard:
                         return problem
                 sharing_keys = ("permissions", "permissions_unlinked", "permissions_pre_unlink")
                 if any(k in keys for k in sharing_keys) and not role_at_least(role, "editor"):
-                    return "Only people with full access can change sharing"
+                    return "전체 권한이 있는 사람만 공유 설정을 바꿀 수 있습니다"
                 if "permissions" in keys:
                     problem = await permission_change_problem(self, a, b.get("permissions"), a.get("permissions"))
                     if problem:
@@ -581,45 +581,45 @@ class TxGuard:
                     "type" in keys and b.get("type") in OUTLINE_TYPES and a.get("type") not in OUTLINE_TYPES
                     and not role_at_least(role, "editor")
                 ):
-                    return "Only people with full access can turn a page into a block"
+                    return "전체 권한이 있는 사람만 페이지를 블록으로 바꿀 수 있습니다"
                 if "parent_id" in keys or "parent_table" in keys:
                     self.moved[key] = None
                 if keys == {"discussions"} and not role_at_least(role, "read_and_write"):
                     if not role_at_least(role, "comment_only"):
-                        return "Not allowed"
+                        return "허용되지 않습니다"
                     # 댓글 권한자는 스레드를 붙이고 자기 스레드만 뗄 수 있다(남의 스레드를 숨기지 못함)
                     for did in added_ids(a.get("discussions"), b.get("discussions")):
                         if _d(await self.get("discussion", did)).get("created_by_id") != uid:
-                            return "Not allowed"
+                            return "허용되지 않습니다"
                     return None
                 # 제안 편집: 댓글 권한자는 블록 본문을 자기 제안으로만 바꿀 수 있다
                 if role_at_least(role, "comment_only") and not role_at_least(role, "read_and_write"):
                     problem = await self._suggestion_edit_problem(b, a, keys)
                     if problem is not NOT_SUGGESTION:
                         return problem
-                return None if role_at_least(role, "read_and_write") else "Not allowed"
+                return None if role_at_least(role, "read_and_write") else "허용되지 않습니다"
             case "collection" | "collection_view":
                 if "space_id" in keys:
-                    return "Records cannot change workspace"
+                    return "레코드의 워크스페이스는 바꿀 수 없습니다"
                 db_role = await self.role(b.get("parent_id"))
                 if not role_at_least(db_role, "read_and_write"):
-                    return "Not allowed"
+                    return "허용되지 않습니다"
                 if "parent_id" in keys or "parent_table" in keys:
                     self.moved[key] = None
                 return None
             case "space":
                 if any(k in keys for k in _SPACE_FORBIDDEN):
-                    return "Use the workspace settings API for this change"
+                    return "이 변경은 워크스페이스 설정 API로 해야 합니다"
                 if "pages" in keys and not role_at_least(space_role_for(b, uid), "read_and_write"):
-                    return "Not allowed"
+                    return "허용되지 않습니다"
                 if keys == {"pages"}:
                     return None
                 return _space_settings_problem(b, a, keys, uid)
             case "space_view":
                 if b.get("parent_id") != uid or a.get("parent_id") != uid:
-                    return "Not your sidebar"
+                    return "내 사이드바가 아닙니다"
                 if "space_id" in keys or "parent_table" in keys:
-                    return "Not allowed"
+                    return "허용되지 않습니다"
                 return None
             case "team":
                 return await self._check_team(b, a, keys)
@@ -629,34 +629,34 @@ class TxGuard:
                 return await self._check_comment(b, a, keys)
             case "lit_user":
                 if rid != uid:
-                    return "Not your account"
+                    return "내 계정이 아닙니다"
                 if "email" in keys or "created_time" in keys:
-                    return "This field can't be changed here"
+                    return "이 항목은 여기서 바꿀 수 없습니다"
                 return None
             case "user_root":
                 if rid != uid:
-                    return "Not your account"
+                    return "내 계정이 아닙니다"
                 for sv_id in added_ids(b.get("space_views"), a.get("space_views")):
                     sv = await self.get("space_view", sv_id)
                     if not sv or sv.get("parent_id") != uid:
-                        return "Not your sidebar"
+                        return "내 사이드바가 아닙니다"
                 return None
             case "user_settings":
-                return None if rid == uid else "Not your account"
+                return None if rid == uid else "내 계정이 아닙니다"
             case "notification":
                 if b.get("user_id") != uid or a.get("user_id") != uid:
-                    return "Not your notification"
+                    return "내 알림이 아닙니다"
                 fixed = ("user_id", "space_id", "type", "actor_id", "navigable_block_id", "activity", "created_time",
                          "discussion_id", "comment_id")
-                return "Not allowed" if any(k in keys for k in fixed) else None
+                return "허용되지 않습니다" if any(k in keys for k in fixed) else None
             case "follow" | "page_visit":
                 if b.get("user_id") != uid or a.get("user_id") != uid:
-                    return "Not your record"
+                    return "내 레코드가 아닙니다"
                 if "navigable_block_id" in keys or "parent_id" in keys or "space_id" in keys:
-                    return "Not allowed"
+                    return "허용되지 않습니다"
                 return None
             case _:
-                return "Unknown table"
+                return "알 수 없는 테이블입니다"
 
     async def _creation_problem(self, table: str, rid: str, a: dict) -> str | None:
         """새 레코드의 생성 규칙. 생성 연산 때 한 번, 그리고 같은 호출의 뒤 연산이 값을 바꿨을 수 있으므로
@@ -668,65 +668,65 @@ class TxGuard:
                 a["created_by_table"] = "lit_user"
         match table:
             case "block":
-                return None if isinstance(a.get("type"), str) else "Blocks need a type"
+                return None if isinstance(a.get("type"), str) else "블록에는 유형이 필요합니다"
             case "collection" | "collection_view" | "discussion" | "comment":
                 return None
             case "space":
-                return "Workspaces are created with createWorkspace"
+                return "워크스페이스는 createWorkspace로 만듭니다"
             case "space_view":
-                return None if a.get("parent_id") == uid else "Not your sidebar"
+                return None if a.get("parent_id") == uid else "내 사이드바가 아닙니다"
             case "team":
                 space = await self.get("space", a.get("space_id"))
                 if not is_space_member(space, uid):
-                    return "Not a member of this workspace"
+                    return "이 워크스페이스의 멤버가 아닙니다"
                 if a.get("parent_table") != "space" or a.get("parent_id") != a.get("space_id"):
-                    return "Teamspaces live in their workspace"
+                    return "팀스페이스는 자기 워크스페이스 안에만 있습니다"
                 if _d((space or {}).get("settings")).get("limit_team_creation") and not is_space_owner(space, uid):
-                    return "Only workspace owners can create teamspaces"
+                    return "워크스페이스 소유자만 팀스페이스를 만들 수 있습니다"
                 members = _members(space)
                 membership = a.get("membership")
                 if membership is not None and _membership_shape_bad(membership):
-                    return "Invalid membership"
+                    return "잘못된 멤버 정보입니다"
                 if any(m["user_id"] not in members for m in membership or []):
-                    return "Teamspace members must be workspace members"
+                    return "팀스페이스 멤버는 워크스페이스 멤버여야 합니다"
                 return None
             case "lit_user" | "user_root" | "user_settings":
-                return None if rid == uid and a.get("id") == uid else "Not your account"
+                return None if rid == uid and a.get("id") == uid else "내 계정이 아닙니다"
             case "notification" | "page_visit":
-                return None if a.get("user_id") == uid else "Not your record"
+                return None if a.get("user_id") == uid else "내 레코드가 아닙니다"
             case "follow":
                 if a.get("user_id") != uid:
-                    return "Not your record"
+                    return "내 레코드가 아닙니다"
                 nav = a.get("navigable_block_id")
-                return None if nav and await self.role(nav) != "none" else "Not found"
+                return None if nav and await self.role(nav) != "none" else "찾을 수 없습니다"
             case _:
-                return "Unknown table"
+                return "알 수 없는 테이블입니다"
 
     async def _check_team(self, b: dict, a: dict, keys: set[str]) -> str | None:
         uid = self.user_id
         if "space_id" in keys or "parent_id" in keys or "parent_table" in keys:
-            return "Teamspaces cannot move"
+            return "팀스페이스는 옮길 수 없습니다"
         space = await self.get("space", b.get("space_id"))
         if not is_space_member(space, uid):
-            return "Not a member of this workspace"
+            return "이 워크스페이스의 멤버가 아닙니다"
         before_members = _membership(b)
         if "membership" in keys and a.get("membership") is not None and not isinstance(a.get("membership"), list):
-            return "Invalid membership"
+            return "잘못된 멤버 정보입니다"
         is_owner = any(m.get("user_id") == uid and m.get("role") == "owner" for m in before_members)
         if is_owner or is_space_admin(space, uid):
             members = _members(space)
             if "membership" in keys:
                 if _membership_shape_bad(a.get("membership")):
-                    return "Invalid membership"
+                    return "잘못된 멤버 정보입니다"
                 if any(m["user_id"] not in members for m in a["membership"]):
-                    return "Teamspace members must be workspace members"
+                    return "팀스페이스 멤버는 워크스페이스 멤버여야 합니다"
             return None
         in_team = any(m.get("user_id") == uid for m in before_members)
         is_open = (_d(b.get("settings")).get("type") or "open") == "open"
         for k in keys:
             if k == "team_pages":
                 if not in_team and not is_open:
-                    return "Join this team first"
+                    return "먼저 이 팀스페이스에 참여하세요"
                 problem = _team_sidebar_problem(b, uid)
                 if problem:
                     return problem
@@ -745,32 +745,32 @@ class TxGuard:
                     and not b.get("archived_by") and b.get("alive") is not False
                 )
                 if not self_leave and not self_join and not _member_invite_allowed(b, a, space, uid):
-                    return "Only team owners can manage members"
+                    return "팀스페이스 소유자만 멤버를 관리할 수 있습니다"
                 continue
-            return "Only team owners can change team settings"
+            return "팀스페이스 소유자만 팀스페이스 설정을 바꿀 수 있습니다"
         return None
 
     async def _check_discussion(self, b: dict, a: dict, keys: set[str]) -> str | None:
         uid = self.user_id
         if any(k in keys for k in ("parent_id", "parent_table", "space_id", "created_by_id")):
-            return "Not allowed"
+            return "허용되지 않습니다"
         role = await self._discussion_role(b)
         if role_at_least(role, "read_and_write"):
             return None  # 페이지 편집자는 토론을 관리한다
         if not role_at_least(role, "comment_only"):
-            return "Not allowed"
+            return "허용되지 않습니다"
         for k in keys:
             if k in ("resolved", "resolved_by_id", "resolved_time"):
                 continue
             if k == "comments":
                 for cid in added_ids(a.get("comments"), b.get("comments")):
                     if _d(await self.get("comment", cid)).get("created_by_id") != uid:
-                        return "Not allowed"
+                        return "허용되지 않습니다"
                 continue
             if k == "muted_user_ids":
                 prev, nxt = set(_ids_of(b.get("muted_user_ids"))), set(_ids_of(a.get("muted_user_ids")))
                 if any(x != uid for x in prev ^ nxt):
-                    return "Not allowed"
+                    return "허용되지 않습니다"
                 continue
             if k == "alive" and b.get("created_by_id") == uid:
                 continue
@@ -780,29 +780,29 @@ class TxGuard:
                 and b.get("type") == "suggestion" and a.get("suggestion_status") != "accepted"
             ):
                 continue
-            return "Not allowed"
+            return "허용되지 않습니다"
         return None
 
     async def _check_comment(self, b: dict, a: dict, keys: set[str]) -> str | None:
         uid = self.user_id
         if any(k in keys for k in ("parent_id", "parent_table", "space_id", "created_by_id", "created_time")):
-            return "Not allowed"
+            return "허용되지 않습니다"
         role = await self._discussion_role(await self.get("discussion", b.get("parent_id")))
         if not role_at_least(role, "comment_only"):
-            return "Not allowed"
+            return "허용되지 않습니다"
         author = b.get("created_by_id") == uid
         for k in keys:
             if k == "reactions":
                 prev, nxt = _d(b.get("reactions")), _d(a.get("reactions"))
                 for emoji in {*prev.keys(), *nxt.keys()}:
                     if any(x != uid for x in set(_ids_of(prev.get(emoji))) ^ set(_ids_of(nxt.get(emoji)))):
-                        return "You can only add or remove your own reactions"
+                        return "내 반응만 더하거나 뺄 수 있습니다"
                 continue
             if k == "alive" and (author or role_at_least(role, "read_and_write")):
                 continue
             if k in ("text", "last_edited_time", "edited") and author:
                 continue
-            return "Only the author can edit this comment"
+            return "작성자만 이 댓글을 편집할 수 있습니다"
         return None
 
     async def _parent_problem(self, table: str, r: dict) -> str | None:
@@ -815,61 +815,61 @@ class TxGuard:
                 if pt == "block":
                     p = await self.get("block", r.get("parent_id"))
                     if not p:
-                        return "Parent block not found"
+                        return "상위 블록을 찾을 수 없습니다"
                     if not role_at_least(await self.role(p["id"]), "read_and_write"):
-                        return "Not allowed to add content here"
+                        return "여기에 내용을 더할 권한이 없습니다"
                     r["space_id"] = p.get("space_id")
                     return None
                 if pt == "collection":
                     c = await self.get("collection", r.get("parent_id"))
                     if not c:
-                        return "Database not found"
+                        return "데이터베이스를 찾을 수 없습니다"
                     if not role_at_least(await self._collection_role(c), "read_and_write") and not await can_add_database_rows(self, c):
-                        return "Not allowed to add rows here"
+                        return "여기에 행을 더할 권한이 없습니다"
                     host = await self.get("block", c.get("parent_id"))
                     r["space_id"] = c.get("space_id") or (host or {}).get("space_id") or r.get("space_id")
                     return None
                 if pt == "space":
                     if not is_space_member(await self.get("space", r.get("parent_id")), uid):
-                        return "Not a member of this workspace"
+                        return "이 워크스페이스의 멤버가 아닙니다"
                     r["space_id"] = r.get("parent_id")
                     return None
                 if pt == "team":
                     t = await self.get("team", r.get("parent_id"))
                     if not t or t.get("alive") is False:
-                        return "Teamspace not found"
+                        return "팀스페이스를 찾을 수 없습니다"
                     if not is_space_member(await self.get("space", t.get("space_id")), uid):
-                        return "Not a member of this workspace"
+                        return "이 워크스페이스의 멤버가 아닙니다"
                     in_team = any(m.get("user_id") == uid for m in _membership(t))
                     if not in_team and (_d(t.get("settings")).get("type") or "open") != "open":
-                        return "Join this team first"
+                        return "먼저 이 팀스페이스에 참여하세요"
                     r["space_id"] = t.get("space_id")
                     return None
-                return "Invalid parent"
+                return "잘못된 상위 항목입니다"
             case "collection" | "collection_view":
                 p = await self.get("block", r.get("parent_id"))
                 if not p:
-                    return "Parent block not found"
+                    return "상위 블록을 찾을 수 없습니다"
                 if not role_at_least(await self.role(p["id"]), "read_and_write"):
-                    return "Not allowed"
+                    return "허용되지 않습니다"
                 r["parent_table"] = "block"
                 r["space_id"] = p.get("space_id")
                 return None
             case "discussion":
                 p = await self.get("block", r.get("parent_id"))
                 if not p:
-                    return "Block could not be found"
+                    return "블록을 찾을 수 없습니다"
                 if not role_at_least(await self.role(p["id"]), "comment_only"):
-                    return "Not allowed to comment here"
+                    return "여기에 댓글을 달 권한이 없습니다"
                 r["parent_table"] = "block"
                 r["space_id"] = p.get("space_id")
                 return None
             case "comment":
                 d = await self.get("discussion", r.get("parent_id"))
                 if not d:
-                    return "Discussion not found"
+                    return "토론을 찾을 수 없습니다"
                 if not role_at_least(await self._discussion_role(d), "comment_only"):
-                    return "Not allowed to comment here"
+                    return "여기에 댓글을 달 권한이 없습니다"
                 r["parent_table"] = "discussion"
                 r["space_id"] = d.get("space_id")
                 return None
@@ -923,14 +923,14 @@ class TxGuard:
             if key not in self.created:
                 stored = self.stored.get(key) or {}
                 if stored.get("space_id") and r.get("space_id") and stored["space_id"] != r["space_id"]:
-                    return f"Pages can only be duplicated to another workspace, not moved ({key})"
+                    return f"페이지는 다른 워크스페이스로 옮길 수 없고 복제만 할 수 있습니다 ({key})"
             if key in self.created:
                 # 같은 호출의 뒤 연산이 바꿨을 수 있는 최종 값으로 생성 규칙을 다시 본다(space_id는 위에서 맞췄다)
                 problem = await self._creation_problem(ch.table, r.get("id"), r)
                 if problem:
                     return f"{problem} ({key})"
             if key in self.created and ch.table in _ATTACHED and not await self._anchored(ch.table, r):
-                return f"Record is not attached to a page ({key})"
+                return f"레코드가 페이지에 붙어 있지 않습니다 ({key})"
             # 클라이언트가 만든 블록(붙여 넣기·복제)은 검증된 채로 오지 않는다
             if CLIENT_WRITE.get() and key in self.created and ch.table == "block":
                 strip_verification(r)
@@ -951,7 +951,7 @@ class TxGuard:
             if ch.table == "collection" and r.get("schema") and r.get("schema") != prev.get("schema"):
                 size = schema_size(r["schema"])
                 if size > SCHEMA_SIZE_LIMIT and size > schema_size(prev.get("schema")):
-                    return f"The database’s properties are too large ({key})"
+                    return f"데이터베이스 속성이 너무 큽니다 ({key})"
             # 목록 필드에 새로 들어간 항목은 읽을 수 있는 레코드(또는 이 레코드의 자식)여야 한다
             for field, target in LISTS.get(ch.table, {}).items():
                 for id_ in added_ids(prev.get(field), r.get(field)):
@@ -970,7 +970,7 @@ class TxGuard:
                 if cid and cid != prev.get("collection_id") and f"collection:{cid}" not in self.created:
                     c = await self.get("collection", cid)
                     if not c or await self._collection_role(c) == "none":
-                        return f"Database not found ({key})"
+                        return f"데이터베이스를 찾을 수 없습니다 ({key})"
                 fcid = _d(fmt.get("collection_pointer")).get("id")
                 if (
                     isinstance(fcid, str) and fcid != _d(prev_fmt.get("collection_pointer")).get("id")
@@ -978,14 +978,14 @@ class TxGuard:
                 ):
                     c = await self.get("collection", fcid)
                     if not c or await self._collection_role(c) == "none":
-                        return f"Database not found ({key})"
+                        return f"데이터베이스를 찾을 수 없습니다 ({key})"
                 for ptr in ("alias_pointer", "transclusion_reference_pointer"):
                     pid = _d(fmt.get(ptr)).get("id")
                     if (
                         isinstance(pid, str) and pid != _d(prev_fmt.get(ptr)).get("id")
                         and not await self._can_read_block(pid)
                     ):
-                        return f"Linked block not found ({key})"
+                        return f"연결된 블록을 찾을 수 없습니다 ({key})"
             if ch.table == "collection_view":
                 cid = _d(fmt.get("collection_pointer")).get("id")
                 if (
@@ -994,28 +994,28 @@ class TxGuard:
                 ):
                     c = await self.get("collection", cid)
                     if not c or await self._collection_role(c) == "none":
-                        return f"Database not found ({key})"
+                        return f"데이터베이스를 찾을 수 없습니다 ({key})"
         return None
 
     async def _list_entry_problem(self, table: str, owner: dict, field: str, target: str, id_: str) -> str | None:
         rec = await self.get(target, id_)
         if not rec:
-            return None if target == "block" and table == "space_view" else "Referenced record not found"
+            return None if target == "block" and table == "space_view" else "참조한 레코드를 찾을 수 없습니다"
         match target:
             case "block":
                 if table == "block" and rec.get("parent_table") == "block" and rec.get("parent_id") == owner.get("id"):
                     return None
-                return None if await self._can_read_block(id_) else "Not allowed to reference this block"
+                return None if await self._can_read_block(id_) else "이 블록을 참조할 권한이 없습니다"
             case "discussion" | "comment":
-                return None if rec.get("parent_id") == owner.get("id") else "Not allowed to reference this record"
+                return None if rec.get("parent_id") == owner.get("id") else "이 레코드를 참조할 권한이 없습니다"
             case "collection_view":
                 if f"collection_view:{id_}" in self.created or await self.role(rec.get("parent_id")) != "none":
                     return None
-                return "Not allowed to reference this view"
+                return "이 보기를 참조할 권한이 없습니다"
             case "team":
                 if rec.get("space_id") == owner.get("space_id") or (table == "space" and rec.get("space_id") == owner.get("id")):
                     space = await self.get("space", rec.get("space_id"))
-                    return None if is_space_member(space, self.user_id) else "Not a member"
-                return "Teamspace of another workspace"
+                    return None if is_space_member(space, self.user_id) else "멤버가 아닙니다"
+                return "다른 워크스페이스의 팀스페이스입니다"
             case _:
                 return None

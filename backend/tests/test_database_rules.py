@@ -97,8 +97,8 @@ def test_gives_the_widest_matching_rule_role():
 def test_refuses_self_links_loops_and_deep_trees():
     parents = {"b": "a", "c": "b"}
     parent_of = parents.get
-    assert "cannot contain itself" in subitem_link_problem("a", "a", parent_of, lambda _id: 0)
-    assert "cycle" in subitem_link_problem("a", "c", parent_of, lambda _id: 2).lower()
+    assert "자기 자신을" in subitem_link_problem("a", "a", parent_of, lambda _id: 0)
+    assert "순환" in subitem_link_problem("a", "c", parent_of, lambda _id: 2)
     assert subitem_link_problem("d", "c", parent_of, lambda _id: 0) is None
     deep = {f"n{i}": f"n{i - 1}" for i in range(1, 11)}
     assert subitem_link_problem("x", "n10", deep.get, lambda _id: 0) is not None

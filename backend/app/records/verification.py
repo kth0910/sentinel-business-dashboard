@@ -125,7 +125,7 @@ def read_verification(block: dict | None, collection: dict | None = None, now: i
 # 어떤 속성에도 검증 값(`vr` 아톰)을 넣을 수 없다(나중에 검증 속성이 될 수 있다). 클라이언트가 만든 새 블록(붙여 넣기·
 # 복제)은 실어 온 검증을 잃는다.
 
-VERIFICATION_EDIT_MESSAGE = "Verify or remove verification from the page's Verification menu"
+VERIFICATION_EDIT_MESSAGE = "페이지의 검증 메뉴에서 검증하거나 검증을 해제하세요."
 
 
 def has_verification_atom(rt) -> bool:

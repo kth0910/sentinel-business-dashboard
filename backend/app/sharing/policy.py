@@ -16,9 +16,9 @@ from app.records.store import children_of
 if TYPE_CHECKING:
     from app.records.guard import TxGuard
 
-PUBLIC_OFF = "Public links and publishing are turned off"
-GUESTS_OFF = "Members cannot invite guests to pages here. Ask an admin to send the invitation."
-MOVE_RAISES_ROLE = "Only people with full access can move this page here"
+PUBLIC_OFF = "공개 링크와 웹 게시가 꺼져 있습니다."
+GUESTS_OFF = "여기서는 멤버가 페이지에 게스트를 초대할 수 없습니다. 관리자에게 초대를 부탁하세요."
+MOVE_RAISES_ROLE = "전체 권한이 있는 사람만 이 페이지를 여기로 옮길 수 있습니다."
 # RPC가 쓰기 전에 먼저 검사할 때 화면에 보낼 문구
 GUESTS_OFF_MESSAGE = "이 워크스페이스에서는 게스트를 초대할 수 없습니다. 관리자에게 부탁하세요."
 
