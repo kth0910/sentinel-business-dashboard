@@ -9,6 +9,7 @@ from sqlalchemy import BigInteger, cast, select
 from app.auth.models import User
 from app.files.access import require_readable_files
 from app.records.apply import TransactionError, apply_transactions
+from app.records.guard import CLIENT_WRITE
 from app.records.pages import PAGE_TYPES, add_ancestors, add_outline_block, page_chunk, sidebar_children
 from app.records.permissions import Lookup, effective_role, is_space_member
 from app.records.recordmap import RecordMapBuilder
@@ -222,6 +223,7 @@ async def apply_changes(ctx: RpcContext, body: dict[str, Any]) -> dict[str, Any]
     n_ops = sum(len(t["operations"]) for t in transactions if isinstance(t, dict) and isinstance(t.get("operations"), list))
     if n_ops > MAX_OPERATIONS:
         raise PayloadTooLargeError("한 번에 보낼 수 있는 변경이 너무 많습니다.")
+    client_write = CLIENT_WRITE.set(True)  # 클라이언트가 보낸 연산: 서버만 쓰는 데이터(검증)를 막는다
     try:
         changes = await apply_transactions(ctx.db, uid, transactions, ctx.client_id)
     except TransactionError as e:
@@ -233,6 +235,8 @@ async def apply_changes(ctx: RpcContext, body: dict[str, Any]) -> dict[str, Any]
             # 화면 복제에 원본 행을 더하다 상한을 넘었다(databases.copy)
             raise PayloadTooLargeError("너무 커서 복제할 수 없습니다.") from None
         raise ValidationError(BAD_REQUEST_MESSAGE) from None
+    finally:
+        CLIENT_WRITE.reset(client_write)
     # 서버가 확정한 값을 돌려줘 클라이언트가 대기 중인 연산을 바로 다시 얹게 한다
     rm = RecordMapBuilder(Lookup(ctx.db), uid)
     for ch in changes:

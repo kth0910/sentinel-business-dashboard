@@ -143,6 +143,10 @@ async def _apply_locked(db: AsyncSession, user_id: str, transactions: list[dict]
     # 다른 사람을 팀에 더하거나 뺀 호출이면 그 사람들의 사이드바도 맞춘다(이미 바뀐 space_view가 있으면 그 값을 기준으로)
     for ch in await team_sidebar_changes(lookup, user_id, changed, guard.stored):
         changed[f"space_view:{ch.record['id']}"] = ch
+    # 위키 홈에 새로 만든 페이지는 위키 페이지(행)가 된다(행 기본값보다 먼저). 순환 import를 피해 함수 안에서 불러온다
+    from app.wiki.wiki import adopt_wiki_pages
+
+    await adopt_wiki_pages(lookup, guard, user_id, changed)
     # 화면이 복제한 데이터 소스(nc_copy)에 원본의 행·템플릿을 더한다. 번호 매기기 전이라 복사된 행도 새 고유 ID를 받는다
     await copy_marked_sources(lookup, user_id, changed)
     # 서버가 정하는 행 값(고유 ID 번호·만든 사람 기본값·지운 제한 속성 값 정리)
