@@ -8,8 +8,13 @@ describe('코드 언어 표시 이름', () => {
     expect(CODE_LANGUAGES).not.toContain('CoolNotion! Formula');
   });
 
+  it('shows 일반 텍스트 while the stored value stays Plain Text', () => {
+    expect(languageLabel('Plain Text')).toBe('일반 텍스트');
+    expect(CODE_LANGUAGES).toContain('Plain Text');
+  });
+
   it('leaves every other language name as is', () => {
-    for (const l of CODE_LANGUAGES.filter((x) => x !== 'Litpage Formula')) expect(languageLabel(l)).toBe(l);
+    for (const l of CODE_LANGUAGES.filter((x) => x !== 'Litpage Formula' && x !== 'Plain Text')) expect(languageLabel(l)).toBe(l);
   });
 
   it('no visible language label contains Litpage', () => {
