@@ -634,8 +634,8 @@ export function CommentComposer({
             const at = leaf.current?.selection()?.start ?? length(valueRef.current);
             const next = insertRich(valueRef.current, at, [[f.name, [['a', res.url]]], [' ']]);
             setValue(next);
-          } catch {
-            useUI.getState().toast(t('lp.comments.upload_failed', 'Upload failed'));
+          } catch (err) {
+            useUI.getState().toast((err as Error).message || t('lp.comments.upload_failed', 'Upload failed'));
           }
         }} />
         <div role="button" className="nc-icon-btn" aria-label={t('lp.comments.mention_people_pages_or_dates', 'Mention people, pages, or dates')} data-tooltip={t('lp.comments.mention_people_pages_or_dates', 'Mention people, pages, or dates')}

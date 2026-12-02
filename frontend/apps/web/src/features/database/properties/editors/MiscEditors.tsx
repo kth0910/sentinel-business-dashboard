@@ -6,7 +6,7 @@ import { encodeFiles, encodePeople, encodePlace, encodeRelation, getPropertyValu
 import { records } from '../../../../lib/store/records.ts';
 import { useSession } from '../../../../lib/store/session.ts';
 import { getBlock } from '../../../../lib/blocks.ts';
-import { uploadFile } from '../../../../lib/api.ts';
+import { MAX_UPLOAD_BYTES, UPLOAD_TOO_LARGE, uploadFile } from '../../../../lib/api.ts';
 import { useCollection } from '../../../../lib/hooks.ts';
 import { openOverlay, PopoverSurface } from '../../../../components/overlay.tsx';
 import { Icon } from '../../../../components/Icon.tsx';
@@ -166,12 +166,12 @@ function PersonEditor({ opts, close }: { opts: CellEditorOptions; close: () => v
 const IMAGE_EXT = /\.(png|jpe?g|gif|webp|svg|bmp|avif)(\?|#|$)/i;
 export const isImageFile = (f: FileValue) => IMAGE_EXT.test(f.name) || IMAGE_EXT.test(f.url);
 
-/** Upload dropped / chosen files (5 MB each, the editor) and return them as file values. */
+/** Upload dropped / chosen files (the server's 50 MB each) and return them as file values. */
 export async function uploadFileValues(list: File[]): Promise<FileValue[]> {
   const out: FileValue[] = [];
   for (const f of list) {
-    if (f.size > 5 * 1024 * 1024) {
-      useUI.getState().toast('파일당 최대 크기는 5MB입니다.');
+    if (f.size > MAX_UPLOAD_BYTES) {
+      useUI.getState().toast(UPLOAD_TOO_LARGE);
       continue;
     }
     try {
@@ -179,7 +179,7 @@ export async function uploadFileValues(list: File[]): Promise<FileValue[]> {
       out.push({ name: res.name || f.name, url: res.url });
     } catch (err) {
       console.error(err);
-      useUI.getState().toast('업로드하지 못했습니다.');
+      useUI.getState().toast((err as Error).message || '업로드하지 못했습니다.');
     }
   }
   return out;
@@ -301,7 +301,7 @@ function FilesEditor({ opts, close }: { opts: CellEditorOptions; close: () => vo
             <>
               <button className="nc-btn outline nc-files-choose" disabled={busy} onClick={() => fileRef.current?.click()}>{busy ? '업로드 중…' : '파일 선택'}</button>
               <input ref={fileRef} type="file" multiple={!single} hidden data-testid="files-input" onChange={(e) => void addUploads([...(e.target.files ?? [])])} />
-              <div className="nc-files-hint">{dropping ? '놓아서 업로드' : '파일당 최대 크기는 5MB입니다.'}</div>
+              <div className="nc-files-hint">{dropping ? '놓아서 업로드' : UPLOAD_TOO_LARGE}</div>
             </>
           ) : (
             <>
