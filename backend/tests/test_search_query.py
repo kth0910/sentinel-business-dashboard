@@ -2,6 +2,7 @@
 # 추가 케이스(여러 단어·정렬·한국어 부분 일치·와일드카드·페이지 찾기 묶음 읽기).
 import pytest
 
+from app.records.pages import page_id_of
 from app.records.permissions import Lookup
 from app.records.store import get_record, new_id
 from app.search.query import page_ids_of, search_text
@@ -129,6 +130,10 @@ async def test_page_ids_of(client, db, payroll):
         t_home: home, nested: home, payroll["r1"]: payroll["r1"], in_row: payroll["r1"], home: home,
         page_text: (await get_record(db, "block", page_text))["parent_id"],
     }
+    # 묶음 버전은 알림이 쓰는 한 블록 버전(pages.page_id_of)과 같은 답을 낸다
+    lookup = Lookup(db)
+    for bid, page in got.items():
+        assert await page_id_of(lookup, await lookup.block(bid)) == page, bid
 
 
 async def _nested_pages(client, s, home, n):

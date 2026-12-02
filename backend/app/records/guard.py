@@ -30,6 +30,7 @@ from app.databases.dbaccess import (
 from app.records.ops import COMMANDS, UNSAFE_KEYS
 from app.records.pages import OUTLINE_TYPES
 from app.records.permissions import (
+    RANK,
     Lookup,
     effective_role,
     is_space_admin,
@@ -42,6 +43,7 @@ from app.records.store import TABLES
 from app.records.suggest import is_suggestion_only_edit, suggestion_ids
 from app.sharing.policy import (
     created_sharing_problem,
+    final_guest_problem,
     is_space_owner,
     move_raises_role_problem,
     permission_change_problem,
@@ -397,6 +399,9 @@ class TxGuard:
         # 처음 건드릴 때의 저장된 값(만든 레코드는 None). 읽기만 한다.
         self.stored: dict[str, dict | None] = {}
         self._role_cache: dict[str, str] = {}
+        # 저장된 상태(이번 호출 전)로 본 역할. 옮겨서 잠깐 얻은 역할을 쓰지 못하게 할 때 쓴다(role 참고)
+        self._stored_lookup: Lookup | None = None
+        self._stored_role_cache: dict[str, str] = {}
         self._structural = False
         # 이번 호출에서 댓글 권한자가 제안으로 본문을 바꾼 블록(뒤따르는 last_edited_* 손질을 허락한다)
         self.suggested_blocks: set[str] = set()
@@ -448,8 +453,9 @@ class TxGuard:
         """get의 묶음 읽기(조회 한 번). 호출 안에서 바뀐 값이 우선한다."""
         return await self.lookup.get_many(table, ids)
 
-    async def role(self, block_id: Any) -> str:
-        """호출 안의 상태로 본 블록 역할. 이번 호출에서 만든 블록은 만든 사람이 전체 권한을 가진다."""
+    async def call_role(self, block_id: Any) -> str:
+        """호출 안의 상태로 본 블록 역할(옮긴 결과 그대로). 이번 호출에서 만든 블록은 만든 사람이 전체 권한을 가진다.
+        권한 판정에는 role을 쓴다. 이것은 옮기기 검사(move_raises_role_problem)가 옮긴 뒤 역할을 볼 때만 쓴다."""
         if not isinstance(block_id, str) or not block_id:
             return "none"
         hit = self._role_cache.get(block_id)
@@ -459,6 +465,33 @@ class TxGuard:
         if f"block:{block_id}" in self.created:
             r = max_role(r, "editor")
         self._role_cache[block_id] = r
+        return r
+
+    @property
+    def stored_lookup(self) -> Lookup:
+        """이번 호출의 변경을 넣지 않은 Lookup(저장된 상태)."""
+        if self._stored_lookup is None:
+            self._stored_lookup = Lookup(self.lookup.db)
+        return self._stored_lookup
+
+    async def stored_role(self, block_id: str) -> str:
+        """저장된 상태(이번 호출 전)로 본 블록 역할."""
+        hit = self._stored_role_cache.get(block_id)
+        if hit is None:
+            hit = self._stored_role_cache[block_id] = await effective_role(self.stored_lookup, block_id, self.user_id)
+        return hit
+
+    async def role(self, block_id: Any) -> str:
+        """권한 판정에 쓰는 블록 역할: 호출 안의 상태로 본 역할.
+
+        공유 정책: 이번 호출에서 블록이나 데이터 소스를 옮겼으면, 기존 블록에 대한 역할은 저장된 상태의 역할을 넘지 않는다.
+        조상을 잠깐 내 페이지로 옮겨(호출 안에서 editor) 공유·유형·규칙을 바꾸고 되돌리는 길을 막는다. 옮겨서 역할이
+        올라가는 것 자체는 finalize의 move_raises_role_problem이 본다."""
+        r = await self.call_role(block_id)
+        if self.moved and f"block:{block_id}" not in self.created and RANK.get(r, 0) > 0:
+            s = await self.stored_role(block_id)
+            if RANK.get(s, 0) < RANK.get(r, 0):
+                return s
         return r
 
     async def _can_read_block(self, id: str) -> bool:
@@ -697,6 +730,8 @@ class TxGuard:
                 self_join = (
                     not removed and len(added) == 1 and isinstance(added[0], dict)
                     and added[0].get("user_id") == uid and added[0].get("role") == "member" and not in_team and is_open
+                    # 보관·삭제된 팀에는 스스로 들어가지 못한다(requestJoinTeam의 team_join_mode와 같게, 공유 최종 검토)
+                    and not b.get("archived_by") and b.get("alive") is not False
                 )
                 if not self_leave and not self_join and not _member_invite_allowed(b, a, space, uid):
                     return "Only team owners can manage members"
@@ -909,6 +944,11 @@ class TxGuard:
                     problem = await self._list_entry_problem(ch.table, r, field, target, id_)
                     if problem:
                         return f"{problem} ({key} {field})"
+            # 공유 정책: 이번 호출에서 넣은 게스트는 최종 자리의 팀으로도 본다(새 블록은 위 created_sharing_problem이 본다)
+            if ch.table == "block" and key not in self.created and r.get("permissions") != prev.get("permissions"):
+                problem = await final_guest_problem(self, prev, r)
+                if problem:
+                    return f"{problem} ({key})"
             # 다른 레코드를 가리키는 포인터
             fmt, prev_fmt = _d(r.get("format")), _d(prev.get("format"))
             if ch.table == "block":

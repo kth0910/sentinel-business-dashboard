@@ -10,7 +10,7 @@ from typing import Any
 from app.databases.common import apply_as_user, record_map_of, require_user
 from app.members.common import parse_invitees, users_by_invitee
 from app.notifications.notify import push_notification
-from app.records.permissions import RANK, Lookup, effective_role, is_space_member, role_at_least
+from app.records.permissions import RANK, Lookup, effective_role, is_space_member, role_at_least, team_visible_to
 from app.records.recordmap import RecordMapBuilder
 from app.records.richtext import to_plain_text
 from app.records.seed import ensure_user_records
@@ -185,7 +185,11 @@ async def get_page_sharing(ctx: RpcContext, body: dict[str, Any]) -> dict[str, A
         await rm.add("block", b)  # 읽을 수 없는 조상은 add가 뺀다
     ga = await general_access(lookup, chain)
     if ga["kind"] == "team" and ga.get("teamId"):
-        await rm.add("team", await lookup.team(ga["teamId"]))
+        team = await lookup.team(ga["teamId"])
+        await rm.add("team", team)
+        # 볼 수 없는 팀(게스트, private 팀 밖 멤버)에게는 팀 이름·아이콘을 보내지 않는다(팀 레코드도 위에서 빠진다)
+        if not team_visible_to(team, space, uid):
+            ga = {**ga, "teamName": "", "teamIcon": ""}
 
     rows = [
         {**u, "isGuest": u["userId"] not in all_member_ids, "isRestricted": False,
@@ -202,7 +206,8 @@ async def get_page_sharing(ctx: RpcContext, body: dict[str, Any]) -> dict[str, A
         if anc:
             unlinked_from = {"kind": "page", "id": anc["id"], "title": await _readable_title(lookup, anc, uid)}
         elif team:
-            unlinked_from = {"kind": "teamspace", "id": team["id"], "title": team.get("name") or ""}
+            title = (team.get("name") or "") if team_visible_to(team, space, uid) else ""
+            unlinked_from = {"kind": "teamspace", "id": team["id"], "title": title}
 
     sp = _d(space)
     return {
@@ -313,6 +318,11 @@ def _page_role(v: Any, default: str) -> str:
     return v if v in PAGE_ROLES else default
 
 
+def _team_role(v: Any, default: str) -> str:
+    """팀 설정의 페이지 역할(permissions.team_page_role과 같은 규칙): none은 접근 없음 그대로, 모르는 값은 기본값."""
+    return v if v in (*PAGE_ROLES, "none") else default
+
+
 @rpc("restrictPageAccess")
 async def restrict_page_access(ctx: RpcContext, body: dict[str, Any]) -> dict[str, Any]:
     """원본 restrictPageAccess(공개 링크 줄 뺌): 지금 접근을 페이지로 복사하고 부모와 공유를 끊는다.
@@ -336,6 +346,7 @@ async def restrict_page_access(ctx: RpcContext, body: dict[str, Any]) -> dict[st
         if not prev or _rank(p.get("role")) > _rank(prev.get("role")):
             merged[key] = dict(p)
 
+    stopped = False  # 공유를 끊은 블록에서 멈췄으면 그 위(팀·워크스페이스 기본 권한)는 지금 접근에 없다
     for b in chain:
         for p in _perms(b):
             t = p.get("type")
@@ -350,21 +361,26 @@ async def restrict_page_access(ctx: RpcContext, body: dict[str, Any]) -> dict[st
             elif t == "team_permission" and p.get("team_id"):
                 keep(f"t:{p['team_id']}", p)
         if b.get("permissions_unlinked"):
+            stopped = True
             break
     root = chain[-1]
-    if not root.get("permissions_unlinked"):
+    # 뿌리의 자리에서 오는 접근은 역할 계산(effective_role·team_page_role)과 같은 규칙으로 복사한다. 원본은 맨 위
+    # 뿌리를 늘 보고 팀 역할 none을 기본값으로 바꿔, 지금보다 넓게 복사할 수 있었다(공유 최종 검토 I3)
+    if not stopped:
         if root.get("parent_table") == "team":
             team = await lookup.team(root.get("parent_id"))
             if team:
                 settings = _d(team.get("settings"))
-                keep(f"t:{team['id']}", {"type": "team_permission", "team_id": team["id"],
-                                         "role": _page_role(settings.get("default_page_role"), "editor")})
+                member_role = _team_role(settings.get("default_page_role"), "editor")
+                if member_role != "none":
+                    keep(f"t:{team['id']}", {"type": "team_permission", "team_id": team["id"], "role": member_role})
                 for m in team.get("membership") or []:
                     if isinstance(m, dict) and m.get("role") == "owner" and m.get("user_id"):
                         keep(f"u:{m['user_id']}", {"type": "user_permission", "user_id": m["user_id"], "role": "editor"})
-                if (settings.get("type") or "open") == "open":
-                    keep("space", {"type": "space_permission",
-                                   "role": _page_role(settings.get("workspace_page_role"), "read_and_write")})
+                everyone_role = _team_role(settings.get("workspace_page_role"), "read_and_write")
+                open_team = settings.get("type") not in ("closed", "private") and not team.get("archived_by")
+                if open_team and everyone_role != "none":
+                    keep("space", {"type": "space_permission", "role": everyone_role})
         elif root.get("parent_table") == "space" and not _perms(root):
             keep("space", {"type": "space_permission", "role": "editor"})
 
