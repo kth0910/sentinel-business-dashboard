@@ -91,7 +91,7 @@ export function formatFormulaValue(value: FValue, opts?: { schema?: PropertySche
     timeFormat: (ps?.time_format as string | undefined) ?? ctx?.timeFormat,
     pageTitle: (id: string) => {
       const t = ctx?.getBlock?.(id)?.properties?.title;
-      return t ? t.map((d) => d[0]).join('') || 'Untitled' : 'Untitled';
+      return t ? t.map((d) => d[0]).join('') || '제목 없음' : '제목 없음';
     },
     userName: (id: string) => {
       const u = ctx?.getUser?.(id);

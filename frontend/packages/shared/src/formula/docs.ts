@@ -10,7 +10,7 @@ export const FUNCTION_DOCS: Record<string, FormulaFunctionDoc> = {
    "if(condition, ifTrue, ifFalse)",
    "condition.if(ifTrue, ifFalse)"
   ],
-  "description": "Chooses one value when the condition is true and the other when it is false.",
+  "description": "조건이 참이면 한 값을, 거짓이면 다른 값을 고릅니다.",
   "examples": [
    {
     "input": "if(true, 1, 2)",
@@ -40,7 +40,7 @@ export const FUNCTION_DOCS: Record<string, FormulaFunctionDoc> = {
    "ifs(condition, ifTrue, condition2, ifTrue2, ..., else)",
    "condition.ifs(ifTrue, condition2, ifTrue2, ..., else)"
   ],
-  "description": "Checks conditions in order and yields the value for the first match, with a final fallback.",
+  "description": "조건을 차례로 확인해 처음 맞는 조건의 값을 내고, 모두 아니면 마지막 기본값을 냅니다.",
   "examples": [
    {
     "input": "ifs(true, 1, true, 2, 3)",
@@ -66,7 +66,7 @@ export const FUNCTION_DOCS: Record<string, FormulaFunctionDoc> = {
    "and(boolean, boolean, ...)",
    "boolean.and(boolean, ...)"
   ],
-  "description": "Checks that every supplied condition is true.",
+  "description": "주어진 조건이 모두 참인지 확인합니다.",
   "examples": [
    {
     "input": "and(true, true, true)",
@@ -92,7 +92,7 @@ export const FUNCTION_DOCS: Record<string, FormulaFunctionDoc> = {
    "or(boolean, boolean, ...)",
    "boolean.or(boolean, ...)"
   ],
-  "description": "Checks whether at least one supplied condition is true.",
+  "description": "주어진 조건 중 하나라도 참인지 확인합니다.",
   "examples": [
    {
     "input": "or(true, false, false)",
@@ -118,7 +118,7 @@ export const FUNCTION_DOCS: Record<string, FormulaFunctionDoc> = {
    "not(boolean)",
    "boolean.not()"
   ],
-  "description": "Flips a boolean result.",
+  "description": "불리언 결과를 반대로 바꿉니다.",
   "examples": [
    {
     "input": "not(true)",
@@ -144,7 +144,7 @@ export const FUNCTION_DOCS: Record<string, FormulaFunctionDoc> = {
    "empty(value?)",
    "value.empty()"
   ],
-  "description": "Tests whether a value has no content. With no argument, it produces an empty value.",
+  "description": "값에 내용이 없는지 확인합니다. 인수 없이 쓰면 빈 값을 만듭니다.",
   "examples": [
    {
     "input": "empty()",
@@ -174,7 +174,7 @@ export const FUNCTION_DOCS: Record<string, FormulaFunctionDoc> = {
    "length(value)",
    "value.length()"
   ],
-  "description": "Counts characters in text or items in a list.",
+  "description": "텍스트의 글자 수나 리스트의 항목 수를 셉니다.",
   "examples": [
    {
     "input": "length(\"hello\")",
@@ -200,7 +200,7 @@ export const FUNCTION_DOCS: Record<string, FormulaFunctionDoc> = {
    "substring(text, startIndex, endIndex?)",
    "text.substring(startIndex, endIndex?)"
   ],
-  "description": "Takes the portion of text between the start index and optional end index.",
+  "description": "시작 인덱스부터 선택적인 끝 인덱스까지 텍스트를 잘라 냅니다.",
   "examples": [
    {
     "input": "substring(\"Orbit\", 0, 3)",
@@ -226,7 +226,7 @@ export const FUNCTION_DOCS: Record<string, FormulaFunctionDoc> = {
    "contains(value, search)",
    "value.contains(search)"
   ],
-  "description": "Checks whether a value includes the search text.",
+  "description": "값에 찾는 텍스트가 들어 있는지 확인합니다.",
   "examples": [
    {
     "input": "contains(\"Orbit\", \"bit\")",
@@ -244,7 +244,7 @@ export const FUNCTION_DOCS: Record<string, FormulaFunctionDoc> = {
    "test(text, pattern)",
    "text.test(pattern)"
   ],
-  "description": "Tests text against a regular expression.",
+  "description": "텍스트가 정규 표현식과 맞는지 확인합니다.",
   "examples": [
    {
     "input": "test(\"Orbit\", \"^Orb\")",
@@ -270,7 +270,7 @@ export const FUNCTION_DOCS: Record<string, FormulaFunctionDoc> = {
    "match(text, pattern)",
    "text.match(pattern)"
   ],
-  "description": "Collects every regular-expression match into a list.",
+  "description": "정규 표현식과 맞는 부분을 모두 리스트로 모읍니다.",
   "examples": [
    {
     "input": "match(\"Orbit Orbit\", \"Orb\")",
@@ -296,7 +296,7 @@ export const FUNCTION_DOCS: Record<string, FormulaFunctionDoc> = {
    "replace(text, pattern, replacement?)",
    "text.replace(pattern, replacement?)"
   ],
-  "description": "Changes the first regular-expression match to replacement text.",
+  "description": "정규 표현식과 처음 맞는 부분을 바꿀 텍스트로 바꿉니다.",
   "examples": [
    {
     "input": "replace(\"Orbit Orbit\", \"O\", \"Arc\")",
@@ -314,7 +314,7 @@ export const FUNCTION_DOCS: Record<string, FormulaFunctionDoc> = {
    "replaceAll(text, pattern, replacement?)",
    "text.replaceAll(pattern, replacement?)"
   ],
-  "description": "Changes every regular-expression match to replacement text.",
+  "description": "정규 표현식과 맞는 부분을 모두 바꿀 텍스트로 바꿉니다.",
   "examples": [
    {
     "input": "replaceAll(\"Orbit Orbit\", \"O\", \"Arc\")",
@@ -340,7 +340,7 @@ export const FUNCTION_DOCS: Record<string, FormulaFunctionDoc> = {
    "lower(text)",
    "text.lower()"
   ],
-  "description": "Changes text to lowercase.",
+  "description": "텍스트를 소문자로 바꿉니다.",
   "examples": [
    {
     "input": "lower(\"MOSAIC\")",
@@ -358,7 +358,7 @@ export const FUNCTION_DOCS: Record<string, FormulaFunctionDoc> = {
    "upper(text)",
    "text.upper()"
   ],
-  "description": "Changes text to uppercase.",
+  "description": "텍스트를 대문자로 바꿉니다.",
   "examples": [
    {
     "input": "upper(\"mosaic\")",
@@ -376,7 +376,7 @@ export const FUNCTION_DOCS: Record<string, FormulaFunctionDoc> = {
    "trim(text)",
    "text.trim()"
   ],
-  "description": "Drops whitespace at both ends of text.",
+  "description": "텍스트 양 끝의 공백을 지웁니다.",
   "examples": [
    {
     "input": "trim(\"  mosaic  \")",
@@ -394,7 +394,7 @@ export const FUNCTION_DOCS: Record<string, FormulaFunctionDoc> = {
    "repeat(text, count)",
    "text.repeat(count)"
   ],
-  "description": "Copies text the requested number of times.",
+  "description": "텍스트를 지정한 횟수만큼 반복합니다.",
   "examples": [
    {
     "input": "repeat(\"0\", 4)",
@@ -420,7 +420,7 @@ export const FUNCTION_DOCS: Record<string, FormulaFunctionDoc> = {
    "padStart(text, targetLength, padString)",
    "text.padStart(targetLength, padString)"
   ],
-  "description": "Adds padding before text until it reaches the requested length.",
+  "description": "텍스트가 지정한 길이가 될 때까지 앞에 채움 문자를 붙입니다.",
   "examples": [
    {
     "input": "padStart(\"A\", 3, \".\")",
@@ -446,7 +446,7 @@ export const FUNCTION_DOCS: Record<string, FormulaFunctionDoc> = {
    "padEnd(text, targetLength, padString)",
    "text.padEnd(targetLength, padString)"
   ],
-  "description": "Adds padding after text until it reaches the requested length.",
+  "description": "텍스트가 지정한 길이가 될 때까지 뒤에 채움 문자를 붙입니다.",
   "examples": [
    {
     "input": "padEnd(\"A\", 3, \".\")",
@@ -472,7 +472,7 @@ export const FUNCTION_DOCS: Record<string, FormulaFunctionDoc> = {
    "link(text, url)",
    "text.link(url)"
   ],
-  "description": "Attaches a URL to display text.",
+  "description": "표시 텍스트에 URL을 연결합니다.",
   "examples": [
    {
     "input": "link(\"Orbit\", \"https://example.com\")",
@@ -490,7 +490,7 @@ export const FUNCTION_DOCS: Record<string, FormulaFunctionDoc> = {
    "style(value, styles)",
    "value.style(styles)"
   ],
-  "description": "Applies text styles or colors. Styles include “b”, “u”, “i”, “c”, and “s”; colors include gray, brown, orange, yellow, green, blue, purple, pink, and red, with “_background” for a background color.",
+  "description": "텍스트에 스타일이나 색을 적용합니다. 스타일은 “b”, “u”, “i”, “c”, “s”이고, 색은 gray, brown, orange, yellow, green, blue, purple, pink, red이며 배경색은 “_background”를 붙입니다.",
   "examples": [
    {
     "input": "style(\"Orbit\", \"b\", \"u\")",
@@ -516,7 +516,7 @@ export const FUNCTION_DOCS: Record<string, FormulaFunctionDoc> = {
    "unstyle(value, styles?)",
    "value.unstyle(styles?)"
   ],
-  "description": "Strips selected styles from text, or all styles when none are listed.",
+  "description": "텍스트에서 지정한 스타일을 지웁니다. 아무것도 지정하지 않으면 모든 스타일을 지웁니다.",
   "examples": [
    {
     "input": "unstyle(style(\"Text\", \"b\", \"c\"))",
@@ -542,7 +542,7 @@ export const FUNCTION_DOCS: Record<string, FormulaFunctionDoc> = {
    "format(value)",
    "value.format()"
   ],
-  "description": "Turns a value into its display text.",
+  "description": "값을 표시 텍스트로 바꿉니다.",
   "examples": [
    {
     "input": "format(1234)",
@@ -568,7 +568,7 @@ export const FUNCTION_DOCS: Record<string, FormulaFunctionDoc> = {
    "formatNumber(value, format?, precision?)",
    "value.formatNumber(format?, precision?)"
   ],
-  "description": "Formats a number as text. Choose commas, percent, humanize, binary or decimal bytes, or a supported currency code, and optionally set 0 to 12 decimal places.",
+  "description": "숫자를 텍스트로 서식 지정합니다. 쉼표, 퍼센트, 사람이 읽기 쉬운 형식, 2진/10진 바이트, 지원하는 통화 코드 중에서 고르고, 소수점 자릿수를 0~12로 정할 수 있습니다.",
   "examples": [
    {
     "input": "formatNumber(12.345, \"usd\")",
@@ -610,7 +610,7 @@ export const FUNCTION_DOCS: Record<string, FormulaFunctionDoc> = {
    "divide(number, number)",
    "number.divide(number)"
   ],
-  "description": "Divides the first number by the second.",
+  "description": "첫 번째 숫자를 두 번째 숫자로 나눕니다.",
   "examples": [
    {
     "input": "divide(5, 10)",
@@ -636,7 +636,7 @@ export const FUNCTION_DOCS: Record<string, FormulaFunctionDoc> = {
    "min(list)",
    "list.min()"
   ],
-  "description": "Finds the smallest supplied number.",
+  "description": "주어진 숫자 중 가장 작은 값을 찾습니다.",
   "examples": [
    {
     "input": "min(1, 2, 3)",
@@ -658,7 +658,7 @@ export const FUNCTION_DOCS: Record<string, FormulaFunctionDoc> = {
    "max(list)",
    "list.max()"
   ],
-  "description": "Finds the largest supplied number.",
+  "description": "주어진 숫자 중 가장 큰 값을 찾습니다.",
   "examples": [
    {
     "input": "max(1, 2, 3)",
@@ -680,7 +680,7 @@ export const FUNCTION_DOCS: Record<string, FormulaFunctionDoc> = {
    "sum(list)",
    "list.sum()"
   ],
-  "description": "Adds all supplied numbers.",
+  "description": "주어진 숫자를 모두 더합니다.",
   "examples": [
    {
     "input": "sum(1, 2, 3)",
@@ -706,7 +706,7 @@ export const FUNCTION_DOCS: Record<string, FormulaFunctionDoc> = {
    "median(list)",
    "list.median()"
   ],
-  "description": "Finds the middle number after sorting the values.",
+  "description": "값을 정렬했을 때 가운데 숫자를 찾습니다.",
   "examples": [
    {
     "input": "median(1, 2, 4)",
@@ -732,7 +732,7 @@ export const FUNCTION_DOCS: Record<string, FormulaFunctionDoc> = {
    "mean(list)",
    "list.mean()"
   ],
-  "description": "Calculates the arithmetic mean.",
+  "description": "산술 평균을 계산합니다.",
   "examples": [
    {
     "input": "mean(1, 2, 3)",
@@ -758,7 +758,7 @@ export const FUNCTION_DOCS: Record<string, FormulaFunctionDoc> = {
    "round(value, precision)",
    "value.round(precision)"
   ],
-  "description": "Rounds a number, optionally to a chosen precision.",
+  "description": "숫자를 반올림합니다. 자릿수를 지정할 수 있습니다.",
   "examples": [
    {
     "input": "round(1.2345)",
@@ -776,7 +776,7 @@ export const FUNCTION_DOCS: Record<string, FormulaFunctionDoc> = {
    "toNumber(value)",
    "value.toNumber()"
   ],
-  "description": "Converts a compatible value into a number.",
+  "description": "바꿀 수 있는 값을 숫자로 바꿉니다.",
   "examples": [
    {
     "input": "toNumber(\"2\")",
@@ -809,7 +809,7 @@ export const FUNCTION_DOCS: Record<string, FormulaFunctionDoc> = {
   "syntax": [
    "now()"
   ],
-  "description": "Provides the current date and time.",
+  "description": "현재 날짜와 시각을 냅니다.",
   "examples": [
    {
     "input": "now()",
@@ -822,7 +822,7 @@ export const FUNCTION_DOCS: Record<string, FormulaFunctionDoc> = {
   "syntax": [
    "today()"
   ],
-  "description": "Provides today’s date without a time.",
+  "description": "시간 없이 오늘 날짜를 냅니다.",
   "examples": [
    {
     "input": "today()",
@@ -836,7 +836,7 @@ export const FUNCTION_DOCS: Record<string, FormulaFunctionDoc> = {
    "minute(date)",
    "date.minute()"
   ],
-  "description": "Reads the minute component, from 0 through 59.",
+  "description": "분 값을 0~59로 읽습니다.",
   "examples": [
    {
     "input": "minute(parseDate(\"2023-07-10T17:35Z\"))",
@@ -854,7 +854,7 @@ export const FUNCTION_DOCS: Record<string, FormulaFunctionDoc> = {
    "hour(date)",
    "date.hour()"
   ],
-  "description": "Reads the hour component, from 0 through 23.",
+  "description": "시 값을 0~23으로 읽습니다.",
   "examples": [
    {
     "input": "hour(parseDate(\"2023-07-10T17:35Z\"))",
@@ -872,7 +872,7 @@ export const FUNCTION_DOCS: Record<string, FormulaFunctionDoc> = {
    "day(date)",
    "date.day()"
   ],
-  "description": "Reads the weekday number, from Monday 1 through Sunday 7.",
+  "description": "요일 번호를 월요일 1부터 일요일 7까지로 읽습니다.",
   "examples": [
    {
     "input": "day(parseDate(\"2023-07-10T17:35Z\"))",
@@ -890,7 +890,7 @@ export const FUNCTION_DOCS: Record<string, FormulaFunctionDoc> = {
    "date(date)",
    "date.date()"
   ],
-  "description": "Reads the day of the month, from 1 through 31.",
+  "description": "날짜의 일 값을 1~31로 읽습니다.",
   "examples": [
    {
     "input": "date(parseDate(\"2023-07-10T17:35Z\"))",
@@ -908,7 +908,7 @@ export const FUNCTION_DOCS: Record<string, FormulaFunctionDoc> = {
    "week(date)",
    "date.week()"
   ],
-  "description": "Reads the ISO week number, from 1 through 53.",
+  "description": "ISO 주 번호를 1~53으로 읽습니다.",
   "examples": [
    {
     "input": "week(parseDate(\"2023-01-02\"))",
@@ -926,7 +926,7 @@ export const FUNCTION_DOCS: Record<string, FormulaFunctionDoc> = {
    "month(date)",
    "date.month()"
   ],
-  "description": "Reads the month number, from 1 through 12.",
+  "description": "월 번호를 1~12로 읽습니다.",
   "examples": [
    {
     "input": "month(parseDate(\"2023-07-10T17:35Z\"))",
@@ -944,7 +944,7 @@ export const FUNCTION_DOCS: Record<string, FormulaFunctionDoc> = {
    "year(date)",
    "date.year()"
   ],
-  "description": "Reads the four-digit year.",
+  "description": "네 자리 연도를 읽습니다.",
   "examples": [
    {
     "input": "year(now())",
@@ -962,7 +962,7 @@ export const FUNCTION_DOCS: Record<string, FormulaFunctionDoc> = {
    "dateAdd(date, num, unit)",
    "date.dateAdd(num, unit)"
   ],
-  "description": "Moves a date forward by the requested amount and unit.",
+  "description": "날짜에 지정한 양과 단위만큼 더해 이후 날짜를 구합니다.",
   "examples": [
    {
     "input": "dateAdd(now(), 1, \"days\")",
@@ -996,7 +996,7 @@ export const FUNCTION_DOCS: Record<string, FormulaFunctionDoc> = {
    "dateSubtract(date, num, unit)",
    "date.dateSubtract(num, unit)"
   ],
-  "description": "Moves a date backward by the requested amount and unit.",
+  "description": "날짜에서 지정한 양과 단위만큼 빼 이전 날짜를 구합니다.",
   "examples": [
    {
     "input": "dateSubtract(now(), 1, \"days\")",
@@ -1030,7 +1030,7 @@ export const FUNCTION_DOCS: Record<string, FormulaFunctionDoc> = {
    "dateBetween(date, date, unit)",
    "date.dateBetween(date, unit)"
   ],
-  "description": "Measures the gap between two dates in the requested unit.",
+  "description": "두 날짜 사이의 간격을 지정한 단위로 잽니다.",
   "examples": [
    {
     "input": "dateBetween(now(), parseDate(\"2022-09-07\"), \"days\")",
@@ -1055,7 +1055,7 @@ export const FUNCTION_DOCS: Record<string, FormulaFunctionDoc> = {
   "syntax": [
    "dateRange(start, end)"
   ],
-  "description": "Builds a date range from start and end values.",
+  "description": "시작 값과 끝 값으로 날짜 범위를 만듭니다.",
   "examples": [
    {
     "input": "dateRange(prop(\"From\"), prop(\"To\"))",
@@ -1073,7 +1073,7 @@ export const FUNCTION_DOCS: Record<string, FormulaFunctionDoc> = {
    "dateStart(dateRange)",
    "dateRange.dateStart()"
   ],
-  "description": "Gets the first date in a date range.",
+  "description": "날짜 범위의 첫 날짜를 가져옵니다.",
   "examples": [
    {
     "input": "dateStart(prop(\"Window\"))",
@@ -1099,7 +1099,7 @@ export const FUNCTION_DOCS: Record<string, FormulaFunctionDoc> = {
    "dateEnd(dateRange)",
    "dataRange.dateEnd()"
   ],
-  "description": "Gets the last date in a date range.",
+  "description": "날짜 범위의 마지막 날짜를 가져옵니다.",
   "examples": [
    {
     "input": "dateEnd(prop(\"Window\"))",
@@ -1125,7 +1125,7 @@ export const FUNCTION_DOCS: Record<string, FormulaFunctionDoc> = {
    "timestamp(date)",
    "date.timestamp()"
   ],
-  "description": "Converts the current date value to Unix milliseconds since 1970-01-01.",
+  "description": "현재 날짜 값을 1970-01-01부터의 Unix 밀리초로 바꿉니다.",
   "examples": [
    {
     "input": "timestamp(now())",
@@ -1143,7 +1143,7 @@ export const FUNCTION_DOCS: Record<string, FormulaFunctionDoc> = {
    "fromTimestamp(timestamp)",
    "timestamp.fromTimestamp()"
   ],
-  "description": "Turns Unix milliseconds since 1970-01-01 into a date.",
+  "description": "1970-01-01부터의 Unix 밀리초를 날짜로 바꿉니다.",
   "examples": [
    {
     "input": "fromTimestamp(1689024900000)",
@@ -1161,7 +1161,7 @@ export const FUNCTION_DOCS: Record<string, FormulaFunctionDoc> = {
    "formatDate(date, format, timezone?)",
    "date.formatDate(format, timezone?)"
   ],
-  "description": "Renders a date with a custom format and optional timezone.",
+  "description": "날짜를 사용자 지정 형식과 선택적인 시간대로 표시합니다.",
   "examples": [
    {
     "input": "formatDate(now(), \"MMMM D, Y\")",
@@ -1195,7 +1195,7 @@ export const FUNCTION_DOCS: Record<string, FormulaFunctionDoc> = {
    "parseDate(dateText)",
    "dateText.parseDate()"
   ],
-  "description": "Reads an ISO 8601 date string.",
+  "description": "ISO 8601 날짜 문자열을 읽습니다.",
   "examples": [
    {
     "input": "parseDate(\"2022-01-01\")",
@@ -1221,7 +1221,7 @@ export const FUNCTION_DOCS: Record<string, FormulaFunctionDoc> = {
    "name(person)",
    "person.name()"
   ],
-  "description": "Gets a person’s display name.",
+  "description": "사람의 표시 이름을 가져옵니다.",
   "examples": [
    {
     "input": "name(prop(\"Owner\"))",
@@ -1247,7 +1247,7 @@ export const FUNCTION_DOCS: Record<string, FormulaFunctionDoc> = {
    "email(person)",
    "person.email()"
   ],
-  "description": "Gets a person’s email address.",
+  "description": "사람의 이메일 주소를 가져옵니다.",
   "examples": [
    {
     "input": "email(prop(\"Owner\"))",
@@ -1273,7 +1273,7 @@ export const FUNCTION_DOCS: Record<string, FormulaFunctionDoc> = {
    "at(list, index)",
    "list.at(index)"
   ],
-  "description": "Reads the item at a list index.",
+  "description": "리스트에서 지정한 인덱스의 항목을 읽습니다.",
   "examples": [
    {
     "input": "at([1, 2, 3], 1)",
@@ -1291,7 +1291,7 @@ export const FUNCTION_DOCS: Record<string, FormulaFunctionDoc> = {
    "first(list)",
    "list.first()"
   ],
-  "description": "Gets the first list item.",
+  "description": "리스트의 첫 항목을 가져옵니다.",
   "examples": [
    {
     "input": "first([1, 2, 3])",
@@ -1313,7 +1313,7 @@ export const FUNCTION_DOCS: Record<string, FormulaFunctionDoc> = {
    "last(list)",
    "list.last()"
   ],
-  "description": "Gets the final list item.",
+  "description": "리스트의 마지막 항목을 가져옵니다.",
   "examples": [
    {
     "input": "last([1, 2, 3])",
@@ -1331,7 +1331,7 @@ export const FUNCTION_DOCS: Record<string, FormulaFunctionDoc> = {
    "slice(list, startIndex, endIndex?)",
    "list.slice(startIndex, endIndex?)"
   ],
-  "description": "Copies a section of a list from the start index to the optional end index.",
+  "description": "리스트에서 시작 인덱스부터 선택적인 끝 인덱스까지 잘라 복사합니다.",
   "examples": [
    {
     "input": "slice([1, 2, 3], 1, 2)",
@@ -1357,7 +1357,7 @@ export const FUNCTION_DOCS: Record<string, FormulaFunctionDoc> = {
    "splice(list, startIndex, deleteCount?, ...)",
    "list.splice(startIndex, deleteCount?, ...)"
   ],
-  "description": "Removes list items and can insert replacements at the same position.",
+  "description": "리스트 항목을 지우고 같은 위치에 다른 항목을 넣을 수 있습니다.",
   "examples": [
    {
     "input": "splice([1, 2, 3], 1, 1)",
@@ -1383,7 +1383,7 @@ export const FUNCTION_DOCS: Record<string, FormulaFunctionDoc> = {
    "concat(list, list2, ...)",
    "list.concat(list2, ...)"
   ],
-  "description": "Joins several lists into one list.",
+  "description": "여러 리스트를 하나로 합칩니다.",
   "examples": [
    {
     "input": "concat([1, 2], [3, 4])",
@@ -1409,7 +1409,7 @@ export const FUNCTION_DOCS: Record<string, FormulaFunctionDoc> = {
    "sort(list, expression?)",
    "list.sort(expression?)"
   ],
-  "description": "Orders a list, optionally using an expression as the sort key.",
+  "description": "리스트를 정렬합니다. 식을 정렬 기준으로 쓸 수 있습니다.",
   "examples": [
    {
     "input": "sort([3, 1, 2])",
@@ -1443,7 +1443,7 @@ export const FUNCTION_DOCS: Record<string, FormulaFunctionDoc> = {
    "reverse(list)",
    "list.reverse()"
   ],
-  "description": "Returns a list in reverse order.",
+  "description": "리스트를 거꾸로 된 순서로 돌려줍니다.",
   "examples": [
    {
     "input": "reverse([\"green\", \"eggs\", \"ham\"])",
@@ -1461,7 +1461,7 @@ export const FUNCTION_DOCS: Record<string, FormulaFunctionDoc> = {
    "join(list, joiner)",
    "list.join(joiner)"
   ],
-  "description": "Combines list values with a separator.",
+  "description": "리스트 값을 구분자로 이어 붙입니다.",
   "examples": [
    {
     "input": "join([\"a\", \"b\", \"c\"], \", \")",
@@ -1487,7 +1487,7 @@ export const FUNCTION_DOCS: Record<string, FormulaFunctionDoc> = {
    "split(text, separator)",
    "text.split(separator)"
   ],
-  "description": "Breaks text into a list using a separator.",
+  "description": "텍스트를 구분자로 나눠 리스트로 만듭니다.",
   "examples": [
    {
     "input": "split(\"apple,pear,orange\", \",\")",
@@ -1505,7 +1505,7 @@ export const FUNCTION_DOCS: Record<string, FormulaFunctionDoc> = {
    "unique(list)",
    "list.unique()"
   ],
-  "description": "Removes duplicate values from a list.",
+  "description": "리스트에서 중복 값을 지웁니다.",
   "examples": [
    {
     "input": "unique([1, 1, 2])",
@@ -1523,7 +1523,7 @@ export const FUNCTION_DOCS: Record<string, FormulaFunctionDoc> = {
    "includes(list, search)",
    "list.includes(search)"
   ],
-  "description": "Checks whether a list contains a value.",
+  "description": "리스트에 값이 들어 있는지 확인합니다.",
   "examples": [
    {
     "input": "includes([\"a\", \"b\", \"c\"], \"b\")",
@@ -1549,7 +1549,7 @@ export const FUNCTION_DOCS: Record<string, FormulaFunctionDoc> = {
    "find(list, condition)",
    "list.find(condition)"
   ],
-  "description": "Returns the first list item whose condition passes.",
+  "description": "조건을 통과하는 첫 리스트 항목을 돌려줍니다.",
   "examples": [
    {
     "input": "find([\"a\", \"b\", \"c\"], current == \"b\")",
@@ -1575,7 +1575,7 @@ export const FUNCTION_DOCS: Record<string, FormulaFunctionDoc> = {
    "findIndex(list, condition)",
    "list.findIndex(condition)"
   ],
-  "description": "Returns the index of the first item whose condition passes.",
+  "description": "조건을 통과하는 첫 항목의 인덱스를 돌려줍니다.",
   "examples": [
    {
     "input": "findIndex([\"a\", \"b\", \"c\"], current == \"b\")",
@@ -1601,7 +1601,7 @@ export const FUNCTION_DOCS: Record<string, FormulaFunctionDoc> = {
    "filter(list, condition)",
    "list.filter(condition)"
   ],
-  "description": "Keeps list items whose condition passes.",
+  "description": "조건을 통과하는 리스트 항목만 남깁니다.",
   "examples": [
    {
     "input": "filter([1, 2, 3], current > 1)",
@@ -1627,7 +1627,7 @@ export const FUNCTION_DOCS: Record<string, FormulaFunctionDoc> = {
    "some(list, expression)",
    "list.some(expression)"
   ],
-  "description": "Checks whether any list item passes the condition.",
+  "description": "조건을 통과하는 리스트 항목이 하나라도 있는지 확인합니다.",
   "examples": [
    {
     "input": "some([1, 2, 3], current == 2)",
@@ -1653,7 +1653,7 @@ export const FUNCTION_DOCS: Record<string, FormulaFunctionDoc> = {
    "every(list, condition)",
    "list.every(condition)"
   ],
-  "description": "Checks whether all list items pass the condition.",
+  "description": "모든 리스트 항목이 조건을 통과하는지 확인합니다.",
   "examples": [
    {
     "input": "every([1, 2, 3], current > 0)",
@@ -1679,7 +1679,7 @@ export const FUNCTION_DOCS: Record<string, FormulaFunctionDoc> = {
    "map(list, expression)",
    "list.map(expression)"
   ],
-  "description": "Evaluates an expression for each list item and returns the results.",
+  "description": "리스트 항목마다 식을 계산해 결과를 돌려줍니다.",
   "examples": [
    {
     "input": "map([1, 2, 3], current + 1)",
@@ -1705,7 +1705,7 @@ export const FUNCTION_DOCS: Record<string, FormulaFunctionDoc> = {
    "flat(list, list2?, ...)",
    "list.flat(list2?, ...)"
   ],
-  "description": "Combines nested lists into one level.",
+  "description": "중첩된 리스트를 한 단계로 펼칩니다.",
   "examples": [
    {
     "input": "flat([1, 2, 3])",
@@ -1731,7 +1731,7 @@ export const FUNCTION_DOCS: Record<string, FormulaFunctionDoc> = {
    "id(value?)",
    "value.id()"
   ],
-  "description": "Gets the id of a page or person, or the current row when no value is supplied.",
+  "description": "페이지나 사람의 ID를 가져옵니다. 값을 주지 않으면 현재 행의 ID를 가져옵니다.",
   "examples": [
    {
     "input": "id()",
@@ -1753,7 +1753,7 @@ export const FUNCTION_DOCS: Record<string, FormulaFunctionDoc> = {
    "equal(value, value)",
    "value.equal(value)"
   ],
-  "description": "Checks whether two values are equal.",
+  "description": "두 값이 같은지 확인합니다.",
   "examples": [
    {
     "input": "equal(1, 1)",
@@ -1779,7 +1779,7 @@ export const FUNCTION_DOCS: Record<string, FormulaFunctionDoc> = {
    "unequal(value, value)",
    "value.unequal(value)"
   ],
-  "description": "Checks whether two values differ.",
+  "description": "두 값이 다른지 확인합니다.",
   "examples": [
    {
     "input": "unequal(1, 2)",
@@ -1805,7 +1805,7 @@ export const FUNCTION_DOCS: Record<string, FormulaFunctionDoc> = {
    "let(variable, value, expression)",
    "variable.let(value, expression)"
   ],
-  "description": "Binds one name and evaluates an expression with that value.",
+  "description": "이름 하나에 값을 묶고 그 값으로 식을 계산합니다.",
   "examples": [
    {
     "input": "let(name, \"Margaret Hamilton\", \"Hello, \" + name + \"!\")",
@@ -1831,7 +1831,7 @@ export const FUNCTION_DOCS: Record<string, FormulaFunctionDoc> = {
    "lets(variable, value, variable2, value2, ..., expression)",
    "variable.lets(value, variable2, value2, ..., expression)"
   ],
-  "description": "Binds several names before evaluating an expression.",
+  "description": "식을 계산하기 전에 여러 이름에 값을 묶습니다.",
   "examples": [
    {
     "input": "lets(a, \"Hello\", b, \"world\", a + \" \" + b)",
@@ -1849,7 +1849,7 @@ export const FUNCTION_DOCS: Record<string, FormulaFunctionDoc> = {
    "count(list, condition)",
    "list.count(condition)"
   ],
-  "description": "Counts matching list items, or all items when no condition is supplied.",
+  "description": "조건에 맞는 리스트 항목을 셉니다. 조건이 없으면 모든 항목을 셉니다.",
   "examples": [
    {
     "input": "count([1, 2, 3, 4], current % 2 == 0)",
@@ -1876,7 +1876,7 @@ export const FUNCTION_DOCS: Record<string, FormulaFunctionDoc> = {
    "number.add(number)",
    "lhs + rhs"
   ],
-  "description": "Adds two numbers.",
+  "description": "두 숫자를 더합니다.",
   "examples": [
    {
     "input": "add(5, 10)",
@@ -1895,7 +1895,7 @@ export const FUNCTION_DOCS: Record<string, FormulaFunctionDoc> = {
    "number.subtract(number)",
    "lhs - rhs"
   ],
-  "description": "Subtracts the second number from the first.",
+  "description": "첫 번째 숫자에서 두 번째 숫자를 뺍니다.",
   "examples": [
    {
     "input": "subtract(5, 10)",
@@ -1914,7 +1914,7 @@ export const FUNCTION_DOCS: Record<string, FormulaFunctionDoc> = {
    "number.multiply(number)",
    "lhs * rhs"
   ],
-  "description": "Multiplies two numeric values.",
+  "description": "두 숫자 값을 곱합니다.",
   "examples": [
    {
     "input": "multiply(5, 10)",
@@ -1933,7 +1933,7 @@ export const FUNCTION_DOCS: Record<string, FormulaFunctionDoc> = {
    "number.mod(number)",
    "lhs % rhs"
   ],
-  "description": "Returns the remainder after division.",
+  "description": "나눗셈의 나머지를 돌려줍니다.",
   "examples": [
    {
     "input": "mod(5, 10)",
@@ -1952,7 +1952,7 @@ export const FUNCTION_DOCS: Record<string, FormulaFunctionDoc> = {
    "number.pow(number)",
    "lhs ^ rhs"
   ],
-  "description": "Raises a base number to a power.",
+  "description": "밑 숫자를 거듭제곱합니다.",
   "examples": [
    {
     "input": "pow(5, 10)",
@@ -1970,7 +1970,7 @@ export const FUNCTION_DOCS: Record<string, FormulaFunctionDoc> = {
    "abs(number)",
    "number.abs()"
   ],
-  "description": "Returns a number’s magnitude without its sign.",
+  "description": "부호를 뺀 숫자의 크기를 돌려줍니다.",
   "examples": [
    {
     "input": "abs(10)",
@@ -1988,7 +1988,7 @@ export const FUNCTION_DOCS: Record<string, FormulaFunctionDoc> = {
    "ceil(number)",
    "number.ceil()"
   ],
-  "description": "Rounds upward to the next integer.",
+  "description": "다음 정수로 올림합니다.",
   "examples": [
    {
     "input": "ceil(0.4)",
@@ -2006,7 +2006,7 @@ export const FUNCTION_DOCS: Record<string, FormulaFunctionDoc> = {
    "floor(number)",
    "number.floor()"
   ],
-  "description": "Rounds downward to the previous integer.",
+  "description": "이전 정수로 내림합니다.",
   "examples": [
    {
     "input": "floor(0.4)",
@@ -2024,7 +2024,7 @@ export const FUNCTION_DOCS: Record<string, FormulaFunctionDoc> = {
    "sqrt(number)",
    "number.sqrt()"
   ],
-  "description": "Calculates the positive square root.",
+  "description": "양의 제곱근을 계산합니다.",
   "examples": [
    {
     "input": "sqrt(4)",
@@ -2042,7 +2042,7 @@ export const FUNCTION_DOCS: Record<string, FormulaFunctionDoc> = {
    "cbrt(number)",
    "number.cbrt()"
   ],
-  "description": "Calculates the cube root.",
+  "description": "세제곱근을 계산합니다.",
   "examples": [
    {
     "input": "cbrt(9)",
@@ -2060,7 +2060,7 @@ export const FUNCTION_DOCS: Record<string, FormulaFunctionDoc> = {
    "exp(number)",
    "number.exp()"
   ],
-  "description": "Calculates e raised to the supplied power.",
+  "description": "e를 주어진 수만큼 거듭제곱합니다.",
   "examples": [
    {
     "input": "exp(1)",
@@ -2078,7 +2078,7 @@ export const FUNCTION_DOCS: Record<string, FormulaFunctionDoc> = {
    "ln(number)",
    "number.ln()"
   ],
-  "description": "Calculates the natural logarithm.",
+  "description": "자연로그를 계산합니다.",
   "examples": [
    {
     "input": "ln(2.718281828459045)",
@@ -2096,7 +2096,7 @@ export const FUNCTION_DOCS: Record<string, FormulaFunctionDoc> = {
    "log10(number)",
    "number.log10()"
   ],
-  "description": "Calculates the base-10 logarithm.",
+  "description": "밑이 10인 로그를 계산합니다.",
   "examples": [
    {
     "input": "log10(10)",
@@ -2114,7 +2114,7 @@ export const FUNCTION_DOCS: Record<string, FormulaFunctionDoc> = {
    "log2(number)",
    "number.log2()"
   ],
-  "description": "Calculates the base-2 logarithm.",
+  "description": "밑이 2인 로그를 계산합니다.",
   "examples": [
    {
     "input": "log2(4)",
@@ -2132,7 +2132,7 @@ export const FUNCTION_DOCS: Record<string, FormulaFunctionDoc> = {
    "sign(number)",
    "number.sign()"
   ],
-  "description": "Reports 1 for positive, -1 for negative, and 0 for zero.",
+  "description": "양수면 1, 음수면 -1, 0이면 0을 돌려줍니다.",
   "examples": [
    {
     "input": "sign(-10)",
@@ -2149,7 +2149,7 @@ export const FUNCTION_DOCS: Record<string, FormulaFunctionDoc> = {
   "syntax": [
    "pi()"
   ],
-  "description": "Provides the circle constant π.",
+  "description": "원주율 π를 냅니다.",
   "examples": [
    {
     "input": "pi()",
@@ -2162,7 +2162,7 @@ export const FUNCTION_DOCS: Record<string, FormulaFunctionDoc> = {
   "syntax": [
    "e()"
   ],
-  "description": "Provides Euler’s number.",
+  "description": "오일러 수 e를 냅니다.",
   "examples": [
    {
     "input": "e()",
@@ -2176,7 +2176,7 @@ export const BUILTIN_DOCS: FormulaBuiltinDoc[] = [
  {
   "symbol": "not",
   "type": "checkbox",
-  "description": "Flips a boolean value.",
+  "description": "불리언 값을 반대로 바꿉니다.",
   "examples": [
    {
     "input": "not true",
@@ -2191,7 +2191,7 @@ export const BUILTIN_DOCS: FormulaBuiltinDoc[] = [
  {
   "symbol": "true",
   "type": "checkbox",
-  "description": "A literal true value.",
+  "description": "참을 나타내는 리터럴 값입니다.",
   "examples": [
    {
     "input": "true",
@@ -2202,7 +2202,7 @@ export const BUILTIN_DOCS: FormulaBuiltinDoc[] = [
  {
   "symbol": "false",
   "type": "checkbox",
-  "description": "A literal false value.",
+  "description": "거짓을 나타내는 리터럴 값입니다.",
   "examples": [
    {
     "input": "false",
@@ -2213,7 +2213,7 @@ export const BUILTIN_DOCS: FormulaBuiltinDoc[] = [
  {
   "symbol": "*",
   "type": "number",
-  "description": "Multiplies two numeric values.",
+  "description": "두 숫자 값을 곱합니다.",
   "examples": [
    {
     "input": "3 * 2",
@@ -2228,7 +2228,7 @@ export const BUILTIN_DOCS: FormulaBuiltinDoc[] = [
  {
   "symbol": "/",
   "type": "number",
-  "description": "Divides one numeric value by another.",
+  "description": "한 숫자 값을 다른 숫자 값으로 나눕니다.",
   "examples": [
    {
     "input": "6 / 3",
@@ -2243,7 +2243,7 @@ export const BUILTIN_DOCS: FormulaBuiltinDoc[] = [
  {
   "symbol": "+",
   "type": "number",
-  "description": "Adds two values.",
+  "description": "두 값을 더합니다.",
   "examples": [
    {
     "input": "2 + 3",
@@ -2258,7 +2258,7 @@ export const BUILTIN_DOCS: FormulaBuiltinDoc[] = [
  {
   "symbol": "-",
   "type": "number",
-  "description": "Subtracts one number from another.",
+  "description": "한 숫자에서 다른 숫자를 뺍니다.",
   "examples": [
    {
     "input": "5 - 3",
@@ -2273,7 +2273,7 @@ export const BUILTIN_DOCS: FormulaBuiltinDoc[] = [
  {
   "symbol": ">",
   "type": "checkbox",
-  "description": "Tests whether the left value is greater.",
+  "description": "왼쪽 값이 더 큰지 확인합니다.",
   "examples": [
    {
     "input": "3 > 2",
@@ -2284,7 +2284,7 @@ export const BUILTIN_DOCS: FormulaBuiltinDoc[] = [
  {
   "symbol": ">=",
   "type": "checkbox",
-  "description": "Tests whether the left value is at least as large.",
+  "description": "왼쪽 값이 오른쪽 값 이상인지 확인합니다.",
   "examples": [
    {
     "input": "3 >= 3",
@@ -2295,7 +2295,7 @@ export const BUILTIN_DOCS: FormulaBuiltinDoc[] = [
  {
   "symbol": "<",
   "type": "checkbox",
-  "description": "Tests whether the left value is smaller.",
+  "description": "왼쪽 값이 더 작은지 확인합니다.",
   "examples": [
    {
     "input": "2 < 3",
@@ -2306,7 +2306,7 @@ export const BUILTIN_DOCS: FormulaBuiltinDoc[] = [
  {
   "symbol": "<=",
   "type": "checkbox",
-  "description": "Tests whether the left value is no larger.",
+  "description": "왼쪽 값이 오른쪽 값 이하인지 확인합니다.",
   "examples": [
    {
     "input": "2 <= 2",
@@ -2317,7 +2317,7 @@ export const BUILTIN_DOCS: FormulaBuiltinDoc[] = [
  {
   "symbol": "==",
   "type": "checkbox",
-  "description": "Tests two values for equality.",
+  "description": "두 값이 같은지 확인합니다.",
   "examples": [
    {
     "input": "1 == 1",
@@ -2332,7 +2332,7 @@ export const BUILTIN_DOCS: FormulaBuiltinDoc[] = [
  {
   "symbol": "!=",
   "type": "checkbox",
-  "description": "Tests whether two values differ.",
+  "description": "두 값이 다른지 확인합니다.",
   "examples": [
    {
     "input": "1 != 2",
@@ -2347,7 +2347,7 @@ export const BUILTIN_DOCS: FormulaBuiltinDoc[] = [
  {
   "symbol": "%",
   "type": "number",
-  "description": "Returns the remainder from division.",
+  "description": "나눗셈의 나머지를 돌려줍니다.",
   "examples": [
    {
     "input": "7 % 3",
@@ -2362,7 +2362,7 @@ export const BUILTIN_DOCS: FormulaBuiltinDoc[] = [
  {
   "symbol": "^",
   "type": "number",
-  "description": "Raises a numeric base to an exponent.",
+  "description": "숫자 밑을 지수만큼 거듭제곱합니다.",
   "examples": [
    {
     "input": "2 ^ 3",
@@ -2377,7 +2377,7 @@ export const BUILTIN_DOCS: FormulaBuiltinDoc[] = [
  {
   "symbol": "and",
   "type": "checkbox",
-  "description": "Combines conditions with logical AND.",
+  "description": "조건을 논리 AND로 묶습니다.",
   "examples": [
    {
     "input": "true and false",
@@ -2392,7 +2392,7 @@ export const BUILTIN_DOCS: FormulaBuiltinDoc[] = [
  {
   "symbol": "or",
   "type": "checkbox",
-  "description": "Combines conditions with logical OR.",
+  "description": "조건을 논리 OR로 묶습니다.",
   "examples": [
    {
     "input": "A boolean result.",
@@ -2407,7 +2407,7 @@ export const BUILTIN_DOCS: FormulaBuiltinDoc[] = [
  {
   "symbol": "?",
   "type": "unknown",
-  "description": "Selects the first branch when true, otherwise the second branch.",
+  "description": "참이면 첫 번째 분기를, 아니면 두 번째 분기를 고릅니다.",
   "examples": [
    {
     "input": "true ? 1 : 2",
