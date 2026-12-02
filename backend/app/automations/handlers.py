@@ -11,11 +11,12 @@ from typing import Any
 
 from app.automations.engine import job_key, schedule_recurrence
 from app.automations.model import (
-    LIMITS, UNSUPPORTED_MESSAGES, WEBHOOK_MESSAGE, AutomationError, Look, automations_of, clean_actions, clean_trigger,
+    FILTER_MESSAGE, LIMITS, UNSUPPORTED_MESSAGES, WEBHOOK_MESSAGE, AutomationError, Look, automations_of, clean_actions, clean_trigger,
     edit_problem, is_id, list_runs, validate_automation,
 )
 from app.automations.planner import Planner
 from app.automations.recurrence import clean_recurrence, recurrence_valid
+from app.automations.values import UnsupportedFilter, check_filter, view_filter
 from app.databases.common import require_user
 from app.databases.templates import _time_zone_of
 from app.notifications.notify import push_notification
@@ -122,6 +123,12 @@ async def save_automation(ctx: RpcContext, body: dict[str, Any]) -> dict[str, An
         view = await lookup.get("collection_view", sc["view_id"])
         if view and isinstance(view.get("parent_id"), str) and await effective_role(lookup, view["parent_id"], uid) != "none":
             scope = {"type": "view", "view_id": view["id"]}
+            # 실행 때 보기 필터를 저장된 값으로 판정한다: 판정할 수 없는 조건(상대 날짜 등)이면 늘 건너뛰게 되니 막는다
+            try:
+                check_filter(view_filter(view), col.get("schema") or {})
+            except UnsupportedFilter:
+                if auto.get("status") != "paused":
+                    raise ValidationError(FILTER_MESSAGE) from None
     want_active = auto.get("status") != "paused"
     issues = await validate_automation(trigger, actions, Look(lookup, col))
     if want_active and issues:
@@ -281,9 +288,12 @@ async def set_template_recurrence(ctx: RpcContext, body: dict[str, Any]) -> dict
         raise NotFoundError("템플릿을 찾을 수 없습니다.")
     col = await _collection_or_raise(lookup, tpl.get("parent_id"), uid)
     host = await lookup.block(col["parent_id"]) or {}
-    if not role_at_least(await effective_role(lookup, col["parent_id"], uid), "read_and_write") \
-            or not is_space_member(await lookup.space(host.get("space_id")), uid):
+    role = await effective_role(lookup, col["parent_id"], uid)
+    if not role_at_least(role, "read_and_write") or not is_space_member(await lookup.space(host.get("space_id")), uid):
         raise PermissionDenied("이 자동화를 편집할 권한이 없습니다.")
+    # 반복은 만든 사람의 전체 권한으로 실행되므로(없으면 첫 실행에서 멈춘다) 켤 때 미리 확인한다. 원본은 편집 권한만 본다
+    if body.get("recurrence") is not None and not role_at_least(role, "editor"):
+        raise PermissionDenied("반복 템플릿을 만들려면 이 데이터베이스의 전체 권한이 필요합니다.")
     existing = await _template_repeat(ctx.db, tpl)
     if body.get("recurrence") is None:
         if existing:

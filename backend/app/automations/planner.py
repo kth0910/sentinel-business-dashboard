@@ -257,7 +257,8 @@ class Planner:
                 u = await self.get("lit_user", atom[1])
                 out.append(f"@{u['name']}" if u and u.get("name") else "")
             elif atom[0] == "p":
-                b = await self.get("block", atom[1])
+                # 실행하는 사람이 열 수 없는 페이지의 제목은 글자로 옮기지 않는다
+                b = await self.get("block", atom[1]) if isinstance(atom[1], str) and await self.can_read(atom[1]) else None
                 title = to_plain_text(((b or {}).get("properties") or {}).get("title")) if b else ""
                 out.append(title or "제목 없음")
             elif atom[0] == "d":

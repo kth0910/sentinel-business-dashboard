@@ -7,7 +7,9 @@
   켜서 자동화가 쓴 변경은 다시 자동화를 부르지 않는다(무한 반복 방지). 만든 사람이 데이터베이스 전체 권한이나
   워크스페이스 멤버 자격을 잃었으면 실행하지 않고 멈춘 뒤 만든 사람에게 알린다.
 - 반복("매 …마다")·반복 템플릿: 예약 작업 `automation:<자동화 ID>`(종류 automation.recurrence).
+- 복제한 데이터베이스: 같은 자리에서 작업 `automation-copy:<블록 ID>`를 예약해 커밋 뒤 원본 자동화를 복사한다.
 """
+import json
 import logging
 import time
 from contextvars import ContextVar
@@ -16,11 +18,12 @@ from typing import Any
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.automations.model import (
-    FILTER_MESSAGE, AutomationError, Look, automation_name, automations_of, record_run, validate_automation,
+    FILTER_MESSAGE, AutomationError, Look, automation_name, automations_of, edit_problem, record_run, validate_automation,
 )
 from app.automations.planner import Planner, plan_data_steps
 from app.automations.recurrence import next_occurrence
 from app.automations.values import UnsupportedFilter, matches_filter, trigger_matches, view_filter
+from app.databases.rules import DATABASE_BLOCK_TYPES
 from app.databases.templates import TemplateTooLarge, _time_zone_of, template_of_row, template_ops
 from app.notifications.notify import push_notification
 from app.notifications.scheduler import cancel_job, get_job, register_job_handler, schedule_job
@@ -29,6 +32,7 @@ from app.records.archive import is_archived_record
 from app.records.permissions import Lookup, effective_role, is_space_member, role_at_least
 from app.records.serverwrite import ServerWrite
 from app.records.store import get_record, new_id, now_ms
+from app.rpc.errors import PayloadTooLargeError, RpcError
 
 logger = logging.getLogger(__name__)
 
@@ -37,6 +41,7 @@ WRITE_SOURCE: ContextVar[str | None] = ContextVar("automation_write_source", def
 
 WINDOW_MS = 3000
 WINDOW_KIND = "automation.window"
+COPY_KIND = "automation.copy"
 RECURRENCE_KIND = "automation.recurrence"
 PERMISSION_LOST = "이 자동화는 대상에 접근할 권한을 잃어 멈췄습니다. 대상을 고친 뒤 다시 켜세요."
 
@@ -56,6 +61,12 @@ async def note_automation_events(lookup: Lookup, db: AsyncSession, user_id: str,
     if WRITE_SOURCE.get():
         return  # 자동화는 자동화를 부르지 않는다
     now = now or now_ms()
+    # 복제한 데이터베이스는 원본의 자동화를 가져온다(커밋 뒤 작업으로)
+    for key, ch in changed.items():
+        b = ch.record
+        if ch.table == "block" and stored.get(key) is None and b.get("copied_from") and b.get("collection_id") \
+                and b.get("type") in DATABASE_BLOCK_TYPES and b.get("alive") is not False:
+            await schedule_job(db, COPY_KIND, f"automation-copy:{b['id']}", now, {"blockId": b["id"], "userId": user_id})
     # 이번 호출이 만든 데이터베이스의 행(복제한 페이지, 템플릿 안 데이터베이스)은 누가 추가한 페이지가 아니다
     new_collections = {ch.record["id"] for key, ch in changed.items() if ch.table == "collection" and stored.get(key) is None}
     has_events: dict[str, bool] = {}
@@ -79,6 +90,9 @@ async def note_automation_events(lookup: Lookup, db: AsyncSession, user_id: str,
                 for a in await automations_of(db, col_id))
         if not has_events[col_id]:
             continue
+        if key not in stored:
+            # 서버 단계(행 기본값 정리 등)가 바꾼 기존 행: 저장 전 값은 DB에 있다(없으면 이번에 생긴 행)
+            before = await get_record(db, "block", after["id"])
         k = window_key(after["id"])
         job = await get_job(db, k)
         if job is None:
@@ -252,8 +266,10 @@ async def run_automation(db: AsyncSession, a: dict, *, page: dict | None, actor_
             else:
                 message = "자동화가 데이터를 바꾸지 못했습니다."
             logger.info("자동화 쓰기 거절 (automation=%s): %s", a.get("id"), e.message)
-        elif isinstance(e, TemplateTooLarge):
+        elif isinstance(e, (TemplateTooLarge, PayloadTooLargeError)):
             message = "새 페이지 템플릿을 쓸 수 없습니다."
+        elif isinstance(e, RpcError):
+            message = e.message
         else:
             message = "예상하지 못한 오류로 자동화가 멈췄습니다."
             logger.exception("자동화 실행 실패 (automation=%s)", a.get("id"))
@@ -291,14 +307,78 @@ async def run_recurrence(db: AsyncSession, payload: Any, job: Any = None) -> Non
     # 반복 템플릿은 템플릿 주인이 만든 페이지이고 다른 자동화를 부르지 않는다
     await run_automation(db, updated, page=None, actor_id=a.get("created_by_id"), now=now,
                          source="recurring_template" if a.get("template_id") else "automation")
-    fresh = await get_record(db, "automation", aid)
-    if fresh and fresh.get("status") == "active":
-        at = payload.get("at") if isinstance(payload.get("at"), int) else now
-        async with ServerWrite(db) as w:
-            latest = await w.get("automation", aid)
-            if latest and latest.get("status") == "active":
-                await schedule_recurrence(w, latest, max(now, at))
+    # 실행한 뒤에는 예외를 밖으로 내지 않는다(예약 실행기가 다시 시도하면 같은 실행이 겹친다)
+    try:
+        fresh = await get_record(db, "automation", aid)
+        if fresh and fresh.get("status") == "active":
+            at = payload.get("at") if isinstance(payload.get("at"), int) else now
+            async with ServerWrite(db) as w:
+                latest = await w.get("automation", aid)
+                if latest and latest.get("status") == "active":
+                    await schedule_recurrence(w, latest, max(now, at))
+    except Exception:
+        await db.rollback()
+        logger.exception("반복 자동화 다음 실행 예약 실패 (automation=%s)", aid)
+        cur = await get_record(db, "automation", aid)
+        if cur:
+            await pause_for(db, cur, "error", "다음 실행 시각을 정하지 못해 자동화가 멈췄습니다.")
+
+
+# ---------- 복제한 데이터베이스의 자동화(원본 copyAutomationsOfDuplicates) ----------
+
+def _remap(value: Any, id_map: dict[str, str]) -> Any:
+    s = json.dumps(value, ensure_ascii=False)
+    for old, new in id_map.items():
+        s = s.replace(json.dumps(old), json.dumps(new))
+    return json.loads(s)
+
+
+async def copy_automations(db: AsyncSession, payload: Any, job: Any = None) -> None:
+    """복제한 데이터베이스(페이지 복제, 템플릿 안 데이터베이스)는 원본의 자동화를 가져온다. 복사본은 복제한 사람의
+    것이고 복사본 데이터베이스·블록·보기를 가리킨다. 반복 템플릿 자동화는 옮기지 않는다(템플릿은 복사되지 않는다)."""
+    if not isinstance(payload, dict):
+        return
+    uid = payload.get("userId")
+    lookup = Lookup(db)
+    b = await lookup.block(payload.get("blockId"))
+    if not b or b.get("alive") is False or not isinstance(uid, str):
+        return
+    src = await lookup.block(b.get("copied_from"))
+    if not src or not src.get("collection_id") or src.get("collection_id") == b.get("collection_id"):
+        return
+    col = await lookup.collection(b.get("collection_id"))
+    if not col or col.get("parent_id") != b["id"]:
+        return  # 연결된 보기: 자동화는 원래 데이터베이스에 남는다
+    items = [a for a in await automations_of(db, src["collection_id"]) if not a.get("template_id")]
+    if not items or await edit_problem(lookup, col, uid):
+        return
+    id_map = {src["collection_id"]: col["id"], src["id"]: b["id"]}
+    src_views, new_views = src.get("view_ids") or [], b.get("view_ids") or []
+    if len(src_views) == len(new_views):
+        id_map.update(zip(src_views, new_views))
+    copies: list[dict] = []
+    for a in items:
+        now = now_ms()
+        scope = a.get("scope") or {"type": "collection"}
+        scope = {"type": "collection"} if scope.get("type") == "view" and scope.get("view_id") not in id_map \
+            else _remap(scope, id_map)
+        rec = {
+            "id": new_id(), "space_id": col.get("space_id"), "parent_table": "collection", "parent_id": col["id"],
+            "alive": True, "status": "active" if a.get("status") == "active" else "paused",
+            "properties": dict(a.get("properties") or {}), "scope": scope, "trigger": _remap(a.get("trigger"), id_map),
+            "actions": _remap(a.get("actions") or [], id_map), "created_by_id": uid, "created_by_table": "lit_user",
+            "created_time": now, "last_edited_by_id": uid, "last_edited_time": now, "run_count": 0,
+        }
+        if rec["status"] == "active" and await validate_automation(rec["trigger"], rec["actions"], Look(lookup, col)):
+            rec["status"] = "paused"
+        copies.append(rec)
+    async with ServerWrite(db) as w:
+        for rec in copies:
+            saved = await w.save("automation", rec)
+            if (saved.get("trigger") or {}).get("type") == "recurrence":
+                await schedule_recurrence(w, saved)
 
 
 register_job_handler(WINDOW_KIND, fire_window)
 register_job_handler(RECURRENCE_KIND, run_recurrence)
+register_job_handler(COPY_KIND, copy_automations)

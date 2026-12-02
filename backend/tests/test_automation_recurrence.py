@@ -49,6 +49,12 @@ def test_end_rules():
     assert next_occurrence(rec(end={"type": "date", "date": "2026-03-02"}), ms(2026, 3, 1, 9)) == ms(2026, 3, 2, 9)
 
 
+def test_beyond_year_9999_is_none():
+    """날짜 범위를 넘으면 예외 대신 None(다음 실행 없음)."""
+    assert next_occurrence(rec(frequency="year", interval=1000, start="9998-01-01"), ms(9998, 6, 1)) is None
+    assert next_occurrence(rec(frequency="month", interval=1000, start="9990-01-01"), ms(9990, 6, 1)) is None
+
+
 def test_clean_and_valid():
     r = clean_recurrence({"frequency": "week", "interval": "2", "start": "2026-03-01", "weekdays": [1, "3", 9, 1],
                           "time": "7:30", "end": {"type": "count", "count": 0}})

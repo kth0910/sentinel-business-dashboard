@@ -7,12 +7,14 @@
 - 응답을 쓰는 사람은 원본처럼 "응답자가 데이터베이스를 편집할 수 있으면 응답자, 아니면 양식 주인·데이터베이스를
   만든 사람·워크스페이스를 만든 사람·멤버" 순이다. 원본의 canWriteNewRow 대신 transaction guard가 받아 주는
   첫 사람으로 쓴다(제한된 속성을 쓸 수 없는 사람이면 다음 후보). 요청 횟수 제한·감사 기록은 옮기지 않았다.
+- guard가 새 블록의 만든 사람을 쓰는 사람으로 정하므로, 응답자가 데이터베이스를 편집할 수 없어 양식 주인 등이 대신
+  쓰면 응답 행의 "만든 사람"은 응답자가 아니라 대신 쓴 사람이다(원본은 응답자).
 """
 import logging
 from typing import Any
 
 from app.databases.common import require_user
-from app.databases.templates import TemplateTooLarge, template_of_row, template_ops
+from app.databases.templates import template_of_row, template_ops
 from app.forms.config import (
     PUBLIC_UNSUPPORTED_TYPES, encode_answer, form_config_of, question_name, questions_of, supports_question,
     validate_answer, visible_question_ids,
@@ -221,13 +223,15 @@ async def submit_form_response(ctx: RpcContext, body: dict[str, Any]) -> dict[st
     candidates: list[str] = []
     for c in [respondent, f["form"].get("ownerId"), f["block"].get("created_by_id"), space.get("created_by_id"),
               *[p.get("user_id") for p in space.get("permissions") or [] if isinstance(p, dict)]]:
+        if len(candidates) >= MAX_ACTOR_TRIES:
+            break
         if isinstance(c, str) and c and c not in candidates and await _can_edit(lookup, f, c):
             candidates.append(c)
     access = f["form"].get("submissionAccess")
     access = access if access in ("reader", "comment_only", "read_and_write", "editor") else "none"
     rid, now, space_id = new_id(), now_ms(), col.get("space_id")
     actor = None
-    for cand in candidates[:MAX_ACTOR_TRIES]:
+    for cand in candidates:
         record: dict[str, Any] = {
             "id": rid, "type": "page", "properties": properties, "parent_id": col["id"], "parent_table": "collection",
             "space_id": space_id, "alive": True, "created_time": now, "created_by_id": respondent or cand,
@@ -253,11 +257,13 @@ async def submit_form_response(ctx: RpcContext, body: dict[str, Any]) -> dict[st
         row = await fresh.block(rid)
         tpl = await template_of_row(fresh, row, tpl_id, actor) if row else None
         if tpl:
+            # 응답은 이미 저장됐다: 템플릿이 실패해도 응답자에게 오류를 돌려주지 않는다(다시 제출하면 응답이 겹친다)
             try:
                 ops = await template_ops(fresh, row, tpl, actor)
                 if ops:
                     await apply_transactions(ctx.db, actor, [{"id": new_id(), "spaceId": space_id, "operations": ops}], None)
-            except (TransactionError, TemplateTooLarge):
+            except Exception:  # noqa: BLE001
+                await ctx.db.rollback()
                 logger.exception("양식 응답에 템플릿을 적용하지 못했습니다 (view=%s)", f["view"]["id"])
     can_view = bool(respondent) and await effective_role(Lookup(ctx.db), rid, respondent) != "none"
     return {"pageId": rid, "canView": can_view}

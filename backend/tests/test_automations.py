@@ -279,6 +279,38 @@ async def test_template_recurrence(client, db, dbws, test_engine, hooks):
     assert res.status_code == 400 and res.json()["message"] == "필수 항목이 비어 있습니다."
 
 
+async def test_template_recurrence_needs_full_access(client, db, dbws):
+    """반복 템플릿을 켜는 것은 자동화를 만드는 일이라 전체 권한이 필요하다."""
+    d = await _db(client, dbws, rows=[{"title": "주간 회의", "template": True}])
+    tpl = d["rows"][0]
+    await set_fields(db, "collection", d["collection"], template_pages=[tpl])
+    await add_permissions(db, d["block"], {"type": "user_permission", "role": "read_and_write", "user_id": dbws["u2"]})
+    await as_user(client, "kim@example.com")
+    res = await call(client, "setTemplateRecurrence", {"templateId": tpl, "recurrence": {
+        "frequency": "day", "interval": 1, "start": "2026-01-05", "time_zone": "Asia/Seoul"}})
+    assert res.status_code == 403
+    assert res.json()["message"] == "반복 템플릿을 만들려면 이 데이터베이스의 전체 권한이 필요합니다."
+
+
+async def test_duplicate_database_copies_automations(client, db, dbws, test_engine, hooks):
+    """복제한 데이터베이스는 원본의 자동화를 복제한 사람의 것으로 가져온다."""
+    d = await _db(client, dbws)
+    aid = (await _save(client, d["collection"], edit_rule("note", "끝났어요"))).json()["automationId"]
+    res = await call(client, "duplicateBlock", {"blockId": d["block"]})
+    assert res.status_code == 200, res.text
+    nid = res.json()["blockId"]
+    assert await get_job(db, f"automation-copy:{nid}") is not None
+    await fire(test_engine, db, "automation-copy:")
+    ncol = (await get_record(db, "block", nid))["collection_id"]
+    copies = [a for a in await children_of(db, "automation", ncol) if a.get("alive")]
+    assert len(copies) == 1
+    c = copies[0]
+    assert c["id"] != aid and c["created_by_id"] == dbws["u1"] and c["status"] == "active"
+    assert c["properties"]["name"] == "완료 처리" and c["run_count"] == 0
+    # 원본은 그대로
+    assert (await get_record(db, "automation", aid))["parent_id"] == d["collection"]
+
+
 async def _button(client, ws, steps: list, v: int = 2) -> str:
     bid = new_id()
     r = await apply(client, tx(

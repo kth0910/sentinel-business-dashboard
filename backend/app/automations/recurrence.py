@@ -5,7 +5,7 @@ server api/modules/automations.ts의 cleanRecurrence.
 """
 import calendar
 import re
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, timedelta, timezone
 from typing import Any
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
@@ -122,8 +122,23 @@ def _days_in(y: int, m: int) -> int:
     return calendar.monthrange(y, m)[1]
 
 
+_EPOCH = datetime(1970, 1, 1, tzinfo=timezone.utc)
+
+
+def _local(ms: int, zone: ZoneInfo) -> datetime:
+    # datetime.fromtimestamp는 Windows에서 먼 미래(3000년 뒤)에 OSError를 낸다
+    return (_EPOCH + timedelta(milliseconds=ms)).astimezone(zone)
+
+
 def next_occurrence(r: dict, after: int, runs: int = 0) -> int | None:
-    """`after`(epoch ms) 뒤의 첫 실행 시각. 끝났으면 None(횟수 끝은 `runs`로 본다)."""
+    """`after`(epoch ms) 뒤의 첫 실행 시각. 끝났으면 None(횟수 끝은 `runs`로 본다). 9999년을 넘는 날짜도 None."""
+    try:
+        return _next_occurrence(r, after, runs)
+    except (ValueError, OverflowError, OSError):
+        return None
+
+
+def _next_occurrence(r: dict, after: int, runs: int) -> int | None:
     if not recurrence_valid(r):
         return None
     end = r.get("end") if isinstance(r.get("end"), dict) else {}
@@ -190,7 +205,7 @@ def next_occurrence(r: dict, after: int, runs: int = 0) -> int | None:
 
         k = 0
         if after > start_at:
-            a = datetime.fromtimestamp(after / 1000, zone)
+            a = _local(after, zone)
             months = (a.year - start.year) * 12 + (a.month - start.month)
             k = max(0, months // n - 1)
         for _ in range(_LIMIT):
@@ -208,7 +223,7 @@ def next_occurrence(r: dict, after: int, runs: int = 0) -> int | None:
         md = r.get("month_day")
         k = 0
         if after > start_at:
-            k = max(0, (datetime.fromtimestamp(after / 1000, zone).year - start.year) // n - 1)
+            k = max(0, (_local(after, zone).year - start.year) // n - 1)
         for _ in range(_LIMIT):
             y = start.year + k * n
             d = _days_in(y, month) if md == "last" else min(md if _is_int(md) else start.day, _days_in(y, month))
