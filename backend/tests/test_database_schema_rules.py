@@ -430,6 +430,20 @@ async def _own_page(client, w, title="내 페이지"):
     return pid
 
 
+async def _shared_page(client, db, w, role="read_and_write"):
+    """u1(로그인한 상태)의 개인 페이지 아래 하위 페이지, u2에게 `role`로 공유. 옮겨도 u2의 역할이 오르지 않는 자리."""
+    sp, pid = w["space"], new_id()
+    res = await _apply(
+        client,
+        op("block", pid, [], "set", {"id": pid, "type": "page", "properties": {"title": text("공유 페이지")},
+                                     "parent_id": w["private"], "parent_table": "block", "alive": True, "space_id": sp}, space_id=sp),
+        op("block", w["private"], ["content"], "listAfter", {"id": pid}, space_id=sp),
+    )
+    assert res.status_code == 200, res.text
+    await add_permissions(db, pid, {"type": "user_permission", "user_id": w["u2"], "role": role})
+    return pid
+
+
 def _move_under(w, bid, page):
     sp = w["space"]
     return [
@@ -444,6 +458,7 @@ async def test_row_cannot_leave_database_with_values_user_cannot_edit(client, db
     d = await _db(client, db, w, schema=_HIDDEN)
     r1, r2 = d["rows"]
     await set_fields(db, "block", r2, properties={"title": text("r2")})  # 제한 속성 값이 빈 행
+    shared = await _shared_page(client, db, w)
     await as_user(client, "kim@example.com")
     mine = await _own_page(client, w)
     res = await _apply(client, *_move_under(w, r1, mine))
@@ -453,8 +468,11 @@ async def test_row_cannot_leave_database_with_values_user_cannot_edit(client, db
     # 공간 직속으로 꺼내도 같다
     res = await _apply(client, op("block", r1, [], "update", {"parent_id": sp, "parent_table": "space"}, space_id=sp))
     assert res.status_code == 403, res.text
-    # 제한 속성 값이 비어 있는 행은 지금처럼 옮긴다
+    # 제한 속성 값이 비어 있는 행은 지금처럼 옮긴다(역할이 오르지 않는 자리로. 내 페이지로 옮겨 전체 권한을 얻는 것은
+    # 공유 규칙이 막는다)
     res = await _apply(client, *_move_under(w, r2, mine))
+    assert res.status_code == 403, res.text
+    res = await _apply(client, *_move_under(w, r2, shared))
     assert res.status_code == 200, res.text
     # 전체 권한자는 옮길 수 있다
     await as_user(client, "hong@example.com")
@@ -524,12 +542,18 @@ async def test_restricted_database_block_move_needs_full_access(client, db, dbws
     w = dbws
     d = await _db(client, db, w, schema=_HIDDEN, rows=1)
     plain = await _db(client, db, w, schema={"title": {"name": "이름", "type": "title"}}, rows=1)
+    shared = await _shared_page(client, db, w)
     await as_user(client, "kim@example.com")
     mine = await _own_page(client, w)
     res = await _apply(client, *_move_under(w, d["block"], mine))
     assert res.status_code == 403, res.text
     assert (await get_record(db, "block", d["block"]))["parent_id"] == w["private"]
+    res = await _apply(client, *_move_under(w, d["block"], shared))
+    assert res.status_code == 403, res.text  # 역할이 오르지 않아도 규칙 있는 데이터베이스는 전체 권한만
+    # 규칙 없는 데이터베이스는 데이터베이스 규칙에 막히지 않는다(내 페이지로 옮겨 전체 권한을 얻는 것은 공유 규칙이 막는다)
     res = await _apply(client, *_move_under(w, plain["block"], mine))
+    assert res.status_code == 403, res.text
+    res = await _apply(client, *_move_under(w, plain["block"], shared))
     assert res.status_code == 200, res.text
     await as_user(client, "hong@example.com")
     res = await _apply(client, *_move_under(w, d["block"], w["team_home"]))

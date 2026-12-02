@@ -9,10 +9,11 @@
     다른 레코드를 가리키는 포인터는 사용자가 읽을 수 있는 레코드여야 한다(남의 블록을 내 페이지로 "입양" 금지).
 함수들은 허락하지 않을 때 사유 문자열을 돌려준다(apply.py가 403으로 바꾼다).
 
+공유 정책(policy.ts의 공개 링크·게스트·새 블록에 실은 공유)과 옮겨서 권한 얻기 막기는 app/sharing/policy.py에 있다.
+
 옮기지 않은 것(이번 범위 밖): 데이터베이스 속성 접근·행 값 검사(dbaccess.ts의 스프린트 자동화만 남았다; 나머지는
-app/databases/dbaccess.py), 워크스페이스
-보안 정책(policy.ts — 단, 팀 사이드바 편집 제한 teamSidebarProblem은 팀 권한의 일부라 옮겼다), 데모, 검증
-(verification), 에이전트 접근 설정.
+app/databases/dbaccess.py), 워크스페이스 보안 정책의 나머지(policy.ts — 팀 사이드바 편집 제한 teamSidebarProblem은
+팀 권한의 일부라 옮겼다), 데모, 검증(verification), 에이전트 접근 설정.
 """
 import json
 import math
@@ -38,6 +39,12 @@ from app.records.permissions import (
 )
 from app.records.store import TABLES
 from app.records.suggest import is_suggestion_only_edit, suggestion_ids
+from app.sharing.policy import (
+    created_sharing_problem,
+    is_space_owner,
+    move_raises_role_problem,
+    permission_change_problem,
+)
 
 if TYPE_CHECKING:
     from app.records.apply import Change
@@ -300,19 +307,11 @@ def _membership(team: dict) -> list[dict]:
     return [m for m in _l(team.get("membership")) if isinstance(m, dict)]
 
 
-def _is_space_owner(space: dict | None, user_id: str) -> bool:
-    return any(
-        isinstance(p, dict) and p.get("type") == "user_permission" and p.get("user_id") == user_id
-        and p.get("role") == "owner"
-        for p in _l((space or {}).get("permissions"))
-    )
-
-
 def _space_settings_problem(before: dict, after: dict, keys: set[str], user_id: str) -> str | None:
     """원본 policy.ts spaceSettingsProblem: pages 말고 다른 공간 필드를 누가 바꿀 수 있는지."""
     if not is_space_admin(before, user_id):
         return "Only workspace owners and admins can change workspace settings"
-    owner = _is_space_owner(before, user_id)
+    owner = is_space_owner(before, user_id)
     for k in keys:
         if k == "pages":
             continue
@@ -525,8 +524,13 @@ class TxGuard:
                     return "Blocks cannot change workspace"
                 if "created_by_id" in keys or "created_time" in keys:
                     return "Authorship can't be changed"
-                if ("permissions" in keys or "permissions_unlinked" in keys) and not role_at_least(role, "editor"):
+                sharing_keys = ("permissions", "permissions_unlinked", "permissions_pre_unlink")
+                if any(k in keys for k in sharing_keys) and not role_at_least(role, "editor"):
                     return "Only people with full access can change sharing"
+                if "permissions" in keys:
+                    problem = await permission_change_problem(self, a, b.get("permissions"), a.get("permissions"))
+                    if problem:
+                        return problem
                 if "parent_id" in keys or "parent_table" in keys:
                     self.moved[key] = None
                 if keys == {"discussions"} and not role_at_least(role, "read_and_write"):
@@ -626,7 +630,7 @@ class TxGuard:
                     return "Not a member of this workspace"
                 if a.get("parent_table") != "space" or a.get("parent_id") != a.get("space_id"):
                     return "Teamspaces live in their workspace"
-                if _d((space or {}).get("settings")).get("limit_team_creation") and not _is_space_owner(space, uid):
+                if _d((space or {}).get("settings")).get("limit_team_creation") and not is_space_owner(space, uid):
                     return "Only workspace owners can create teamspaces"
                 members = _members(space)
                 membership = a.get("membership")
@@ -874,6 +878,14 @@ class TxGuard:
                     return f"{problem} ({key})"
             if key in self.created and ch.table in _ATTACHED and not await self._anchored(ch.table, r):
                 return f"Record is not attached to a page ({key})"
+            # 공유 정책: 새 블록에 실은 공유, 옮겨서 자기 역할을 올리기
+            if ch.table == "block":
+                problem = (
+                    await created_sharing_problem(self, ch.table, r) if key in self.created
+                    else await move_raises_role_problem(self, r)
+                )
+                if problem:
+                    return f"{problem} ({key})"
             if r.get("space_id"):
                 ch.space_id = r["space_id"]
         for key, ch in self.changed.items():
