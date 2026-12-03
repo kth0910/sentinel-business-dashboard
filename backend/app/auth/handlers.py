@@ -4,7 +4,7 @@ from sqlalchemy import select
 
 from app.auth.models import User
 from app.auth.sessions import clear_session_cookie, create_session, destroy_session, session_cookie
-from app.auth.users import find_user_by_email, normalize_email, provision_external_user
+from app.auth.users import fill_company_name, find_user_by_email, normalize_email, provision_external_user
 from app.config import get_settings
 from app.members.workspace import join_default_space
 from app.rpc.errors import UnauthorizedError
@@ -68,6 +68,7 @@ async def sign_in_with_email(ctx: RpcContext, body: dict[str, Any]) -> dict[str,
     if user is None:
         raise UnauthorizedError(SIGN_IN_FAILED)
 
+    await fill_company_name(ctx.db, user, identity.name)
     user_id = user.id
     if is_new:
         await join_default_space(ctx.db, user)

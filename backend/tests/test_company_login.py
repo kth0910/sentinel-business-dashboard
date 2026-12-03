@@ -8,7 +8,7 @@ import httpx
 import pytest
 from sqlalchemy import select
 
-from app.auth.company import UNREACHABLE_MESSAGE, CompanyLoginProvider, login_rejected, login_succeeded
+from app.auth.company import UNREACHABLE_MESSAGE, CompanyLoginProvider, login_rejected, login_succeeded, page_name
 from app.auth.models import User
 from app.auth.providers import get_auth_provider
 from app.auth.throttle import RATE_LIMITED_MESSAGE, LoginThrottle
@@ -31,13 +31,24 @@ SESSION_COOKIE = "JSESSIONID=FAKE123; Path=/sentimgr; Secure; HttpOnly"
 class FakeCompany:
     """사내 로그인 서버 흉내. 받은 폼을 기록하고, 정해 둔 아이디·비밀번호면 성공 모양으로 답한다."""
 
-    def __init__(self, accounts: dict[str, str] | None = None, error: Exception | None = None, on_call=None):
+    def __init__(self, accounts: dict[str, str] | None = None, error: Exception | None = None, on_call=None,
+                 names: dict[str, str] | None = None):
         self.accounts = accounts or {}
         self.error = error
         self.on_call = on_call
+        self.names = names or {}  # 로그인 뒤 화면 머리글에 보여 줄 이름(아이디 → 이름)
         self.forms: list[dict[str, list[str]]] = []
+        self.pages: list[str] = []
+        self.last_ok: str | None = None
 
     def __call__(self, request: httpx.Request) -> httpx.Response:
+        if request.method == "GET":  # 로그인 성공 뒤 첫 화면
+            self.pages.append(str(request.url))
+            assert "JSESSIONID=FAKE123" in request.headers.get("cookie", "")
+            name = self.names.get(self.last_ok or "")
+            body = (f'<div class="profileBox"><span onclick="MyPage_exec();" class="name  st-pointer st-color-link">'
+                    f'<i class="fas fa-user-circle fa-lg"></i> {name}</span></div>') if name else "<html></html>"
+            return httpx.Response(200, text=body)
         if self.on_call is not None:
             self.on_call()
         if self.error is not None:
@@ -48,6 +59,7 @@ class FakeCompany:
         self.forms.append(form)
         ok = self.accounts.get(form["id"][0]) == form["password"][0]
         if ok:
+            self.last_ok = form["id"][0]
             return httpx.Response(SUCCESS[0], headers=[("location", SUCCESS[1]), ("set-cookie", SESSION_COOKIE)])
         return httpx.Response(FAILURE[0], headers={"location": FAILURE[1]})
 
@@ -661,3 +673,47 @@ async def test_check_sign_in_methods_with_company_provider(client, use_auth_prov
     use_auth_provider(make_provider(FakeCompany()))
     r = await call(client, "checkSignInMethods", {"email": "anyone"})
     assert r.json() == {"hasAccount": True, "passwordSignIn": True, "mustReverify": False}
+
+
+def test_page_name_reads_profile_box():
+    page = ('<span class="name">아님</span><div class="profileBox">\n <span onclick="MyPage_exec();" '
+            'class="name  st-pointer st-color-link"><i class="fas fa-user-circle fa-lg"></i> 강&amp;태현 </span></div>')
+    assert page_name(page) == "강&태현"
+    assert page_name("<html></html>") is None
+
+
+async def test_name_comes_from_company_page_until_user_changes_it(client, db, use_auth_provider):
+    from app.records.seed import save
+    from app.records.store import get_record
+    fake = FakeCompany({"Park": GOOD_PASSWORD, "kim": GOOD_PASSWORD}, names={"Park": "박영수"})
+    use_auth_provider(make_provider(fake))
+    # 새 계정: 처음부터 사내 시스템의 이름. 첫 화면은 로그인이 보낸 주소를 같은 세션으로 읽는다
+    uid = (await sign_in(client, "Park", GOOD_PASSWORD)).json()["userId"]
+    assert fake.pages == ["https://company.invalid" + SUCCESS[1]]
+    data = (await call(client, "loadAccountData")).json()
+    assert data["recordMap"]["lit_user"][uid]["value"]["value"]["name"] == "박영수"
+    # 아이디 이름으로 이미 있던 계정: 다음 로그인 때 바뀐다(이름을 못 읽으면 그대로)
+    kid = (await sign_in(client, "kim", GOOD_PASSWORD)).json()["userId"]
+    await call(client, "loadAccountData")
+    assert (await get_record(db, "lit_user", kid))["name"] == "kim"
+    fake.names["kim"] = "김민지"
+    await sign_in(client, "kim", GOOD_PASSWORD)
+    lit = await get_record(db, "lit_user", kid)
+    assert lit["name"] == "김민지" and lit["given_name"] == "김민지"
+    # 사용자가 바꾼 이름은 그대로 둔다
+    await save(db, "lit_user", {**lit, "name": "민지"})
+    await db.commit()
+    fake.names["kim"] = "김민지2"
+    await sign_in(client, "kim", GOOD_PASSWORD)
+    assert (await get_record(db, "lit_user", kid))["name"] == "민지"
+
+
+async def test_name_page_failure_does_not_block_login(client, db, use_auth_provider):
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.method == "GET":
+            raise httpx.ConnectError("down")
+        return httpx.Response(SUCCESS[0], headers=[("location", SUCCESS[1]), ("set-cookie", SESSION_COOKIE)])
+    use_auth_provider(make_provider(handler))
+    res = await sign_in(client, "Park", GOOD_PASSWORD)
+    assert res.status_code == 200
+    assert (await find_company_user(db, "park")).name == "Park"

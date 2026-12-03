@@ -10,6 +10,7 @@
 """
 
 import asyncio
+import html
 import logging
 import re
 from datetime import datetime, timezone
@@ -157,6 +158,17 @@ def login_rejected(response: httpx.Response, login_url: str) -> bool:
     )
 
 
+# 로그인 뒤 화면 머리글의 이름(2026-12-03 확인): <div class="profileBox"><span ... class="name ..."><i ...></i> 강태현</span>
+_NAME_RE = re.compile(r'class="profileBox".*?<span[^>]*class="name\b[^"]*"[^>]*>(.*?)</span>', re.DOTALL)
+
+
+def page_name(page: str) -> str | None:
+    """사내 시스템 화면 HTML에서 로그인한 사람의 이름. 없으면 None."""
+    m = _NAME_RE.search(page)
+    name = html.unescape(re.sub(r"<[^>]+>", "", m[1])).strip() if m else ""
+    return name[:100] or None
+
+
 # ───────────────────────────────────────────────────────────────────────────
 
 
@@ -248,35 +260,37 @@ class CompanyLoginProvider:
         # 사내 서버를 기다리는 동안 DB 연결을 쥐고 있지 않게 요청의 트랜잭션을 끝낸다(이후 조회는 새로 연결).
         if db.in_transaction():
             await db.rollback()
-        if not await self._check_company_login(company_id, password):
+        ok, name = await self._check_company_login(company_id, password)
+        if not ok:
             return None
-        # 이름은 처음에 아이디로 둔다(사용자가 설정에서 바꿀 수 있다).
+        # 이름은 사내 시스템 머리글의 이름, 읽지 못하면 아이디(사용자가 설정에서 바꿀 수 있다).
         return Identity(
             email=company_email(company_id, self.email_domain),
-            name=company_id,
+            name=name or company_id,
             external_id=normalize_company_id(company_id),
         )
 
-    async def _check_company_login(self, company_id: str, password: str) -> bool:
+    async def _check_company_login(self, company_id: str, password: str) -> tuple[bool, str | None]:
+        """(성공 여부, 사내 시스템이 보여 주는 이름 또는 None)."""
         form = {"loginRedirect": "", "id": company_id, "password": password}
-        try:
-            async with asyncio.timeout(self.total_timeout):
-                async with self._slots:  # 동시 요청 상한. 빈 자리를 기다리는 시간도 전체 시간에 들어간다
-                    async with httpx.AsyncClient(
-                        timeout=self.timeout,
-                        follow_redirects=False,
-                        trust_env=False,
-                        transport=self._transport,
-                    ) as client:
+        async with httpx.AsyncClient(
+            timeout=self.timeout,
+            follow_redirects=False,
+            trust_env=False,
+            transport=self._transport,
+        ) as client:  # 로그인으로 받은 세션 쿠키를 이름 읽기에 그대로 쓴다
+            try:
+                async with asyncio.timeout(self.total_timeout):
+                    async with self._slots:  # 동시 요청 상한. 빈 자리를 기다리는 시간도 전체 시간에 들어간다
                         response = await client.post(self.login_url, data=form)
-        except (httpx.HTTPError, TimeoutError) as exc:
-            # 예외 문자열에는 요청 정보가 섞일 수 있어 종류만 남긴다.
-            logger.warning("사내 로그인 서버 요청 실패: %s", type(exc).__name__)
-            raise ServiceUnavailableError(UNREACHABLE_MESSAGE) from None
-        if login_succeeded(response, self.login_url):
-            return True
+            except (httpx.HTTPError, TimeoutError) as exc:
+                # 예외 문자열에는 요청 정보가 섞일 수 있어 종류만 남긴다.
+                logger.warning("사내 로그인 서버 요청 실패: %s", type(exc).__name__)
+                raise ServiceUnavailableError(UNREACHABLE_MESSAGE) from None
+            if login_succeeded(response, self.login_url):
+                return True, await self._read_name(client, response)
         if login_rejected(response, self.login_url):
-            return False
+            return False, None
         # 알아보지 못한 응답(5xx, 403·404·429, 2xx, 다른 출처, 쿠키 없는 성공 모양 등)은 틀림이 아니라 서버 문제로 본다.
         location = _location(response)
         logger.warning(
@@ -285,3 +299,18 @@ class CompanyLoginProvider:
             (location.path if location else "") or "-",
         )
         raise ServiceUnavailableError(UNREACHABLE_MESSAGE)
+
+    async def _read_name(self, client: httpx.AsyncClient, response: httpx.Response) -> str | None:
+        """로그인 성공 뒤 같은 세션으로 첫 화면을 읽어 머리글의 이름을 꺼낸다. 못 읽으면 None(로그인은 그대로 성공)."""
+        location = _location(response)
+        if location is None:
+            return None
+        try:
+            async with asyncio.timeout(self.timeout):
+                page = await client.get(str(httpx.URL(self.login_url).join(location.geturl())), follow_redirects=True)
+        except (httpx.HTTPError, TimeoutError) as exc:
+            logger.warning("사내 시스템 이름 읽기 실패: %s", type(exc).__name__)
+            return None
+        if page.status_code != 200 or not _same_origin(urlsplit(str(page.url)), self.login_url):
+            return None
+        return page_name(page.text)

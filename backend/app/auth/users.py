@@ -7,6 +7,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.auth.models import User
 from app.auth.passwords import hash_password
+from app.records.serverwrite import ServerWrite
+from app.records.store import get_record
 
 if TYPE_CHECKING:
     from app.auth.providers import Identity
@@ -168,3 +170,18 @@ async def provision_external_user(
     if user is None:
         raise ValueError("이미 등록된 계정입니다.")
     return user
+
+
+async def fill_company_name(db: AsyncSession, user: User, name: str) -> None:
+    """사내 계정의 표시 이름이 아직 아이디 그대로면 사내 시스템에서 읽은 이름으로 바꾼다(사용자가 바꾼 이름은 그대로)."""
+    if user.auth_source != COMPANY_SOURCE or not user.external_id or not name or name.lower() == user.external_id.lower():
+        return
+    lit = await get_record(db, "lit_user", user.id)
+    if str((lit or {}).get("name") or user.name).lower() != user.external_id.lower():
+        return
+    user.name = name
+    if lit is None:
+        await db.commit()  # lit_user는 아직 없다: 나중에 users.name으로 만들어진다
+        return
+    async with ServerWrite(db) as w:  # 다른 멤버 화면에도 바뀐 이름이 바로 보이게 방송한다
+        await w.save("lit_user", {**lit, "name": name, "given_name": name})
