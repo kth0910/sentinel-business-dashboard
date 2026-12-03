@@ -12,6 +12,16 @@ def test_password_hash_round_trip():
     assert h != "secret-123" and h.startswith("$argon2")
     assert verify_password(h, "secret-123") and not verify_password(h, "wrong")
 
+
+def test_production_hash_strength():
+    """conftest가 테스트에서만 해시를 가볍게 바꾸므로, 운영 설정은 모듈 파일을 새로 읽어 확인한다."""
+    import runpy
+
+    import app.auth.passwords as passwords
+    prod = runpy.run_path(passwords.__file__)["_hasher"]
+    assert prod.time_cost >= 3 and prod.memory_cost >= 65536 and prod.parallelism >= 4
+    assert passwords._hasher.memory_cost < prod.memory_cost  # 테스트에서는 가벼운 해시가 쓰인다
+
 def test_normalize_email():
     assert normalize_email("  Hong@Example.COM ") == "hong@example.com"
 

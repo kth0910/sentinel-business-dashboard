@@ -19,6 +19,13 @@ from app.config import get_settings
 from app.db import Base, get_db, make_engine
 from app.main import app
 
+# 테스트에서만 비밀번호 해시를 가볍게 한다(사용자를 만드는 테스트가 많아 전체 실행이 8분 47초→5분).
+# 운영 강도는 test_auth_store.test_production_hash_strength에서 확인한다.
+import app.auth.passwords as _passwords  # noqa: E402
+from argon2 import PasswordHasher  # noqa: E402
+
+_passwords._hasher = PasswordHasher(time_cost=1, memory_cost=8, parallelism=1)
+
 
 @pytest_asyncio.fixture(scope="session")
 async def test_engine():
