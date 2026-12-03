@@ -264,9 +264,10 @@ def test_html_table_keeps_widths_and_colors():
     files, root = export_tree(_table_snapshot(), "p1", Options(format="html"))
     doc = dict(files)[root].decode()
     # 칸 너비는 비율(300:120), 표는 원래 너비까지만
-    assert 'style="width:100%;max-width:420px"' in doc and '<col style="width:71.43%">' in doc
+    assert 'style="width:100%;max-width:420px;table-layout:fixed"' in doc and '<col style="width:71.43%">' in doc
     # 열 글자색 + 행 배경, 칸 배경이 행 배경을 덮는다
-    assert '<th class="color-gray">둘</th>' in doc
+    # 웹메일이 <col>을 지워도 되게 첫 행 칸에도 너비
+    assert '<th class="color-gray" style="width:28.57%">둘</th>' in doc
     assert '<td class="color-green_background">칸</td>' in doc
     assert '<td class="color-gray color-blue_background"></td>' in doc
     assert "📨" in doc and '<h1 class="page-title">보고</h1>' in doc
@@ -279,3 +280,21 @@ def test_mail_html_has_no_header_and_inline_styles():
     doc = dict(files)[root].decode()
     assert "<style" not in doc and "📨" not in doc and "page-title" not in doc
     assert "<body style=" in doc and "<td" in doc and "border: 1px solid" in doc
+
+
+def test_hang_lines_aligns_list_items_like_markdown():
+    from app.transfer.render import hang_lines
+
+    got = hang_lines("<b>[완료]</b><br>1) 첫째 일<br>    <b>12:00</b> 완료<br><br>10) 열째<br>끝")
+    assert got == (
+        '<p class="ln"><b>[완료]</b></p>'
+        # 항목 줄은 내어쓰기, 들여 쓴 다음 줄은 항목 글자 위치에서
+        '<p class="ln" style="margin:0 0 0 1.55em;text-indent:-1.55em">1) 첫째 일</p>'
+        '<p class="ln" style="margin:0 0 0 1.55em"><b>12:00</b> 완료</p>'
+        '<p class="ln">&nbsp;</p>'
+        '<p class="ln" style="margin:0 0 0 2.15em;text-indent:-2.15em">10) 열째</p>'
+        '<p class="ln">끝</p>'
+    )
+    # 항목이 없거나, 태그가 줄을 넘나들면 그대로 둔다
+    assert hang_lines("그냥 글<br>둘째 줄") is None
+    assert hang_lines("<b>1) 굵게<br>이어짐</b>") is None

@@ -387,6 +387,8 @@ async def test_button_mail(client, db, dbws, monkeypatch):
     # 보내는 사람은 누른 사람, 받는 사람은 페이지 권한과 상관없이 고른 사람 모두, 메시지는 이스케이프하고 페이지 내용을 붙인다
     assert m["sender_id"] == "hong" and m["to"] == ["kim@example.com", "lee@example.com"] and m["subject"] == f"주간 보고 {me.name} 수습사원"
     assert "&lt;확인&gt; 부탁" in m["html"] and '<article class="page"' in m["html"]
+    # 카드 틀(표 + bgcolor, Outlook용) 위에 제목, 페이지의 <style>은 남지 않는다
+    assert 'bgcolor="#ffffff"' in m["html"] and f"주간 보고 {me.name} 수습사원</div>" in m["html"] and "<style" not in m["html"]
 
 
 async def test_mail_rejected_in_automation(client, dbws):

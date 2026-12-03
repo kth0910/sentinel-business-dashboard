@@ -59,6 +59,52 @@ def enc_path(p: str) -> str:
     return "/".join(quote(x, safe="") for x in p.split("/"))
 
 
+# "1) ", "2. ", "(3) ", "- ", "• ", "가. " 같은 항목 머리
+_ITEM = re.compile(r"^((?:\s|&nbsp;)*)((?:\d{1,3}[.)]|\(\d{1,3}\)|[-•·▪■□○●※]|[가-힣][.)]))(?:\s|&nbsp;)+")
+_TAG = re.compile(r"<(/?)([a-zA-Z][a-zA-Z0-9]*)[^>]*?(/?)>")
+
+
+def _balanced(line: str) -> bool:
+    depth = 0
+    for close, name, selfclose in _TAG.findall(line):
+        if name.lower() == "br" or selfclose:
+            continue
+        depth += -1 if close else 1
+        if depth < 0:
+            return False
+    return depth == 0
+
+
+def _marker_em(marker: str) -> float:
+    """항목 머리와 뒤 공백의 대략 폭(em): 숫자·기호는 0.6em, 한글은 1em, 공백 0.35em."""
+    return sum(1.0 if "가" <= ch <= "힣" else 0.6 for ch in marker) + 0.35
+
+
+def hang_lines(inner: str) -> str | None:
+    """메일 본문: 줄마다 문단으로 나누고, 항목 줄은 내어쓰기(둘째 줄이 항목 글자 위치에서 시작),
+    항목 밑에 들여 쓴 줄은 그 글자 위치에 맞춘다(마크다운 목록처럼). 항목이 없으면 None.
+    shortcut: 머리 폭은 글자 수로 어림한다(글꼴마다 조금 어긋날 수 있다), 정확히 하려면 표로 짜야 한다."""
+    lines = re.split(r"<br\s*/?>", inner)
+    if not any(_ITEM.match(ln) for ln in lines) or not all(_balanced(ln) for ln in lines):
+        return None
+    out, text_at = [], None  # text_at: 바로 위 항목의 글자 시작 위치(em)
+    for ln in lines:
+        m = _ITEM.match(ln)
+        lead = bool(re.match(r"(?:\s|&nbsp;)+", ln))
+        body = re.sub(r"^(?:\s|&nbsp;)+", "", ln)
+        if m:
+            base = text_at if lead and text_at is not None else 0.0
+            h = _marker_em(m[2])
+            out.append(f'<p class="ln" style="margin:0 0 0 {base + h:.2f}em;text-indent:-{h:.2f}em">{body}</p>')
+            text_at = base + h
+        elif lead and body and text_at is not None:
+            out.append(f'<p class="ln" style="margin:0 0 0 {text_at:.2f}em">{body}</p>')
+        else:
+            text_at = None if body else text_at
+            out.append(f'<p class="ln">{body or "&nbsp;"}</p>')
+    return "".join(out)
+
+
 def esc(s: str) -> str:
     return s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace('"', "&quot;")
 
@@ -490,7 +536,8 @@ class Renderer:
             kids = self.s.children(b)
             inner = self.html(kids, child_dir, depth + 1) if kids else ""
             if btype == "text":
-                out.append(f"<p>{t or '<br>'}</p>" + (f'<div class="indented">{inner}</div>' if kids else ""))
+                para = (hang_lines(t) if self.o.mail else None) or f"<p>{t or '<br>'}</p>"
+                out.append(para + (f'<div class="indented">{inner}</div>' if kids else ""))
             elif btype in ("header", "sub_header", "sub_sub_header", "header_4"):
                 n = {"header": 1, "sub_header": 2, "sub_sub_header": 3, "header_4": 4}[btype]
                 out.append(f"<h{n}>{t}</h{n}>")
@@ -648,6 +695,7 @@ class Renderer:
             names = " ".join(f"color-{c}" for c in (text, bg) if c)
             return f' class="{names}"' if names else ""
 
+        total = sum(width(c) for c in order) or 1
         body = ""
         for ri, r in enumerate(k for k in kids if k.get("type") == "table_row"):
             rf = r.get("format") or {}
@@ -655,12 +703,13 @@ class Renderer:
             for ci, c in enumerate(order):
                 tag = "th" if (col_header and ri == 0) or (row_header and ci == 0) else "td"
                 cls = classes([of(col_fmt.get(c), "color"), rf.get("block_color"), of(of(rf.get("cell_format"), c), "color")])
-                cells += f"<{tag}{cls}>{self.inline_html((r.get('properties') or {}).get(c))}</{tag}>"
+                w = f' style="width:{width(c) / total * 100:.2f}%"' if ri == 0 else ""
+                text = self.inline_html((r.get('properties') or {}).get(c))
+                cells += f"<{tag}{cls}{w}>{(hang_lines(text) if self.o.mail else None) or text}</{tag}>"
             body += f"<tr>{cells}</tr>"
         # 좁은 화면(휴대폰 메일)에서는 줄어들도록 화면 너비까지만, 칸은 비율로
-        total = sum(width(c) for c in order) or 1
         cols = "".join(f'<col style="width:{width(c) / total * 100:.2f}%">' for c in order)
-        return (f'<table class="simple-table" style="width:100%;max-width:{total:g}px">'
+        return (f'<table class="simple-table" style="width:100%;max-width:{total:g}px;table-layout:fixed">'
                 f"<colgroup>{cols}</colgroup><tbody>{body}</tbody></table>")
 
     def article(self, b: dict, body: str) -> str:
@@ -770,7 +819,17 @@ details summary{cursor:pointer}
 """
 
 # 메일 본문은 받는 쪽 화면 폭에 맞춰 여백을 줄인다(Options.mail).
+# 웹메일은 <body> 스타일을 버리고 칸에 자기 글꼴(굴림 등)을 씌워서, 글꼴·색을 요소마다 직접 준다.
+# Pretendard: 받는 쪽에 설치돼 있거나 웹 글꼴을 받는 메일 프로그램에서만(Outlook PC는 설치돼 있어야), 아니면 맑은 고딕
+MAIL_FONT = '"Pretendard","Pretendard Variable","맑은 고딕","Malgun Gothic","Apple SD Gothic Neo",-apple-system,"Segoe UI",sans-serif'
+MAIL_FONT_CSS = "https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css"
 MAIL_CSS = """
-article.page{max-width:none;margin:0;padding:8px 4px 24px}
-body{font-size:15px}
-"""
+article.page{max-width:none;margin:0;padding:0;font-size:15px;line-height:1.65;color:rgb(55,53,47)}
+article.page p,article.page li,article.page td,article.page th,article.page div,article.page span,article.page strong,article.page h1,article.page h2,article.page h3{font-family:%(font)s}
+p,li{font-size:15px;line-height:1.65;color:rgb(55,53,47)}
+table{margin:10px 0 18px;border:1px solid rgb(218,217,214)}
+td,th{padding:9px 12px;border:1px solid rgb(218,217,214);font-size:14px;line-height:1.65;color:rgb(55,53,47)}
+th{background:rgb(240,242,245);font-weight:700;color:rgb(37,37,36);vertical-align:middle}
+.ln{margin:0;min-height:0}
+td .ln,th .ln{font-size:14px}
+""" % {"font": MAIL_FONT}

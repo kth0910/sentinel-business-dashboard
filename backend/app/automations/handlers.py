@@ -37,7 +37,7 @@ from app.records.store import new_id, now_ms
 from app.rpc.errors import NotFoundError, PayloadTooLargeError, PermissionDenied, ValidationError
 from app.rpc.registry import RpcContext, rpc
 from app.transfer.limits import run_heavy
-from app.transfer.render import Options, export_tree
+from app.transfer.render import MAIL_FONT, MAIL_FONT_CSS, Options, export_tree
 from app.transfer.snapshot import SnapshotTooLarge, collect
 
 NOT_FOUND = "데이터베이스를 찾을 수 없습니다."
@@ -430,6 +430,34 @@ async def _page_html(lookup: Lookup, uid: str, page_id: str, time_zone: str | No
     return data.decode("utf-8") if isinstance(data, bytes) else ""
 
 
+def _mail_document(subject: str, message: str, page_doc: str) -> str:
+    """연회색 바탕 가운데 흰 카드: 위에 제목(파란 띠), 메시지, 페이지 내용, 바닥글.
+    Outlook(워드 엔진)은 div 여백·max-width를 무시해서 틀은 표와 width·bgcolor 속성으로 짠다."""
+    font = html.escape(MAIL_FONT)
+    m = re.search(r"<body[^>]*>(.*)</body>", page_doc, re.S)
+    body = m[1] if m else ""
+    title = (f'<div style="font-family:{font};font-size:22px;line-height:1.45;font-weight:700;color:#1f1f1e">'
+             f"{html.escape(subject)}</div>") if subject else ""
+    note = (f'<div style="font-family:{font};font-size:15px;line-height:1.7;color:#37352f;white-space:pre-wrap;'
+            f'margin:0 0 20px;padding:14px 16px;background:#f6f8fc;border-left:3px solid #2f5fd0">{html.escape(message)}</div>'
+            if message.strip() else "")
+    return (
+        '<!doctype html>\n<html lang="ko"><head><meta charset="utf-8">'
+        '<meta name="viewport" content="width=device-width, initial-scale=1">'
+        f'<link rel="stylesheet" href="{MAIL_FONT_CSS}"></head>'
+        '<body style="margin:0;padding:0;background:#f3f2ee">'
+        '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="#f3f2ee" style="background:#f3f2ee">'
+        '<tr><td align="center" style="padding:28px 12px">'
+        '<table role="presentation" width="960" cellpadding="0" cellspacing="0" border="0" bgcolor="#ffffff"'
+        ' style="width:100%;max-width:960px;background:#ffffff;border:1px solid #e4e2dc;border-top:4px solid #2f5fd0">'
+        f'<tr><td style="padding:26px 32px 18px;border-bottom:1px solid #ecebe7">{title}</td></tr>'
+        f'<tr><td style="padding:22px 32px 30px">{note}{body}</td></tr>'
+        f'<tr><td style="padding:14px 32px;background:#faf9f7;border-top:1px solid #ecebe7;font-family:{font};'
+        'font-size:12px;line-height:1.6;color:#8a8984">CoolNotion!에서 보낸 메일입니다.</td></tr>'
+        '</table></td></tr></table></body></html>'
+    )
+
+
 async def _send_mail_step(ctx: RpcContext, lookup: Lookup, planner: Planner, step: dict, page: dict | None, uid: str) -> None:
     """누른 사람의 하이웍스 아이디(= 사내 아이디)로, 고른 받는 사람 모두에게 메시지와 페이지 내용을 보낸다.
     받는 사람의 페이지 권한은 보지 않는다(누른 사람이 골라 보내는 것이고, 내용은 누른 사람이 읽을 수 있는 범위)."""
@@ -446,13 +474,8 @@ async def _send_mail_step(ctx: RpcContext, lookup: Lookup, planner: Planner, ste
         raise AutomationError("받는 사람의 메일 주소를 찾을 수 없습니다.")
     subject = (await _refs_text(planner, step.get("subject") or [])).strip()
     message = await _refs_text(planner, step.get("message") or [])
-    note = (f'<div style="white-space:pre-wrap;font-size:15px;margin:8px 4px 16px;color:rgb(44,44,43)">{html.escape(message)}</div>'
-            if message.strip() else "")
-    content = await _page_html(lookup, uid, page_id, planner.time_zone) if page_id else ""
-    # 스타일을 태그마다 붙인 뒤라 <body style="…">다
-    content, found = re.subn(r"<body[^>]*>", lambda m: m[0] + note, content, count=1)
-    if not found:
-        content = note
+    page_doc = await _page_html(lookup, uid, page_id, planner.time_zone) if page_id else ""
+    content = _mail_document(subject, message, page_doc)
     try:
         await send_mail(sender_id=me.external_id, to=to, subject=subject[:200], html=content)
     except MailError as e:
