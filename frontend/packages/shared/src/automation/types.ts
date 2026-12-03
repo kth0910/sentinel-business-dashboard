@@ -145,8 +145,15 @@ export type AutomationAction =
   | { id: string; type: 'insert_blocks'; position: 'below' | 'above' | 'top' | 'bottom' }
   /** Send message to agent (buttons) */
   | { id: string; type: 'agent'; message: string }
-  /** connected actions that can't run yet (shown disabled): Send mail…, Send Slack notification to… */
-  | { id: string; type: 'mail' | 'slack' };
+  /** Send mail (buttons only): sent through Hiworks as the person who clicked, with the page content */
+  | {
+    id: string; type: 'mail';
+    target: { type: 'users'; user_ids: string[]; dynamic?: ContextKey[] } | { type: 'property'; property: string };
+    subject: ValueRef[];
+    message: ValueRef[];
+  }
+  /** connected action that can't run yet (shown disabled): Send Slack notification to… */
+  | { id: string; type: 'slack' };
 
 export type ActionType = AutomationAction['type'];
 

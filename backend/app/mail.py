@@ -1,0 +1,39 @@
+"""하이웍스 오피스 API로 메일 보내기(POST /office/v2/webmail/sendMail, form-data)."""
+
+import logging
+
+import httpx
+
+from app.config import get_settings
+
+log = logging.getLogger(__name__)
+
+
+class MailError(Exception):
+    def __init__(self, message: str):
+        super().__init__(message)
+        self.message = message
+
+
+async def send_mail(*, sender_id: str, to: list[str], subject: str, html: str) -> list[str]:
+    """`sender_id`(하이웍스 아이디) 이름으로 보낸다. 받은 주소 목록을 돌려준다. 실패하면 MailError(한국어)."""
+    s = get_settings()
+    if not s.hiworks_office_token:
+        raise MailError("메일 발송이 설정되지 않았습니다. 관리자에게 문의하세요.")
+    form = {"to": ",".join(to), "user_id": sender_id, "subject": subject or "(제목 없음)",
+            "content": html, "save_sent_mail": "Y"}
+    try:
+        async with httpx.AsyncClient(timeout=20) as client:
+            res = await client.post(f"{s.hiworks_api_url.rstrip('/')}/office/v2/webmail/sendMail",
+                                    data=form, headers={"Authorization": f"Bearer {s.hiworks_office_token}"})
+        body = res.json()
+    except (httpx.HTTPError, ValueError) as e:
+        log.warning("hiworks sendMail failed: %r", e)
+        raise MailError("메일 서버에 연결하지 못했습니다. 잠시 뒤 다시 시도하세요.") from None
+    result = body.get("result") if isinstance(body, dict) and isinstance(body.get("result"), dict) else {}
+    sent = [str(x) for x in result.get("successList") or []]
+    if res.status_code != 200 or body.get("code") != "SUC" or not sent:
+        log.warning("hiworks sendMail rejected: status=%s body=%s", res.status_code, str(body)[:500])
+        detail = body.get("message") if isinstance(body, dict) and isinstance(body.get("message"), str) else ""
+        raise MailError(f"메일을 보내지 못했습니다{': ' + detail if detail else '.'}")
+    return sent

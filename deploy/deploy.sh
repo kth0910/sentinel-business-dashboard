@@ -52,6 +52,7 @@ DB_URL="postgresql+psycopg://$(val DB_USER):$DB_PW_URL@127.0.0.1:5432/$(val DB_N
   echo "UPLOAD_DIR=/opt/sentinel/files"
   if grep -q '^LOCAL_LOGIN_EMAILS=' "$ENV_FILE"; then echo "LOCAL_LOGIN_EMAILS=$(val LOCAL_LOGIN_EMAILS)"; fi
   if [ -n "$(val DEFAULT_SPACE_ID)" ]; then echo "DEFAULT_SPACE_ID=$(val DEFAULT_SPACE_ID)"; fi
+  if [ -n "$(val HIWORKS_OFFICE_TOKEN)" ]; then echo "HIWORKS_OFFICE_TOKEN=$(val HIWORKS_OFFICE_TOKEN)"; fi
 } > "$TMP/backend.env"
 cat > "$TMP/db.sql" <<SQL
 SELECT 'CREATE ROLE "$(val DB_USER)" LOGIN' WHERE NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = '$(val DB_USER)') \gexec

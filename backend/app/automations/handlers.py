@@ -2,13 +2,19 @@
 
 자동화 레코드(`automation` 테이블, 부모는 데이터 소스)는 여기서만 쓴다(ServerWrite). 클라이언트는 레코드 맵과 실시간
 방송으로 읽는다. 쓰기마다 "워크스페이스 멤버 + 데이터베이스 전체 권한"을 확인하고 설정을 다시 검사한다.
-원본과 다른 점: 웹훅·메일·Slack·에이전트 단계와 수식·변수는 거절한다(webhooksAllowed는 늘 false). 감사 기록·요청 수
+원본과 다른 점: 웹훅·Slack·에이전트 단계와 수식·변수는 거절한다(webhooksAllowed는 늘 false). 메일은 버튼에서만,
+Gmail 대신 하이웍스로 누른 사람 이름으로 보낸다(자동화에서는 거절). 감사 기록·요청 수
 제한은 이 저장소에 없어 옮기지 않았다.
 """
+import html
 import json
 import re
 from typing import Any
 
+from sqlalchemy import select
+
+from app.auth.models import User
+from app.auth.users import COMPANY_SOURCE
 from app.automations.engine import job_key, schedule_recurrence
 from app.automations.model import (
     FILTER_MESSAGE, LIMITS, UNSUPPORTED_MESSAGES, WEBHOOK_MESSAGE, AutomationError, Look, automations_of, clean_actions, clean_trigger,
@@ -19,6 +25,7 @@ from app.automations.recurrence import clean_recurrence, recurrence_valid
 from app.automations.values import UnsupportedFilter, check_filter, view_filter
 from app.databases.common import require_user
 from app.databases.templates import _time_zone_of
+from app.mail import MailError, send_mail
 from app.notifications.notify import push_notification
 from app.notifications.scheduler import cancel_job
 from app.records.pages import page_id_of
@@ -29,6 +36,9 @@ from app.records.serverwrite import ServerWrite
 from app.records.store import new_id, now_ms
 from app.rpc.errors import NotFoundError, PayloadTooLargeError, PermissionDenied, ValidationError
 from app.rpc.registry import RpcContext, rpc
+from app.transfer.limits import run_heavy
+from app.transfer.render import Options, export_tree
+from app.transfer.snapshot import SnapshotTooLarge, collect
 
 NOT_FOUND = "데이터베이스를 찾을 수 없습니다."
 _SHORT_ID = re.compile(r"^[\w-]{1,64}$")
@@ -404,6 +414,47 @@ async def _button_source(lookup: Lookup, body: dict, uid: str) -> tuple[list[dic
     return button_property_steps(prop), row, row.get("space_id") or "", label
 
 
+async def _refs_text(planner: Planner, refs: list[dict]) -> str:
+    rich = await planner.message(refs or [])
+    return await planner.plain_of(planner.from_value({"kind": "text", "text": "", "rich": rich}))
+
+
+async def _page_html(lookup: Lookup, uid: str, page_id: str, time_zone: str | None) -> str:
+    """누른 사람이 읽을 수 있는 범위의 페이지 내용(내보내기 HTML과 같다, 하위 페이지·첨부 파일 제외)."""
+    try:
+        snap = await collect(lookup, uid, [page_id], include_subpages=False, include_files=False)
+    except SnapshotTooLarge:
+        raise AutomationError("페이지가 너무 커서 메일에 담을 수 없습니다.") from None
+    got = await run_heavy(export_tree, snap, page_id, Options(format="html", time_zone=time_zone))
+    data = dict(got[0]).get(got[1]) if got else None
+    return data.decode("utf-8") if isinstance(data, bytes) else ""
+
+
+async def _send_mail_step(ctx: RpcContext, lookup: Lookup, planner: Planner, step: dict, page: dict | None, uid: str) -> None:
+    """누른 사람의 하이웍스 아이디(= 사내 아이디)로, 받는 사람 중 페이지를 볼 수 있는 사람에게 메시지와 페이지 내용을 보낸다."""
+    targets = await planner.notify_targets(step)
+    if not targets:
+        raise AutomationError("받는 사람을 한 명 이상 고르세요.")
+    page_id = page["id"] if page else None
+    allowed = [t for t in targets if not page_id or await effective_role(lookup, page_id, t) != "none"]
+    users = {u.id: u for u in (await ctx.db.scalars(select(User).where(User.id.in_([uid, *allowed])))).all()}
+    me = users.get(uid)
+    if not me or me.auth_source != COMPANY_SOURCE or not me.external_id:
+        raise AutomationError("사내 계정으로 로그인한 사람만 메일을 보낼 수 있습니다.")
+    to = list(dict.fromkeys(users[t].email for t in allowed if t in users and users[t].email))
+    if not to:
+        raise AutomationError("받는 사람 중 이 페이지를 볼 수 있는 사람이 없습니다.")
+    subject = (await _refs_text(planner, step.get("subject") or [])).strip()
+    message = await _refs_text(planner, step.get("message") or [])
+    note = f'<div style="white-space:pre-wrap;font-size:15px;margin:16px">{html.escape(message)}</div>' if message.strip() else ""
+    content = await _page_html(lookup, uid, page_id, planner.time_zone) if page_id else ""
+    content = content.replace("<body>", f"<body>{note}<hr>", 1) if "<body>" in content else note
+    try:
+        await send_mail(sender_id=me.external_id, to=to, subject=subject[:200], html=content)
+    except MailError as e:
+        raise AutomationError(e.message) from None
+
+
 @rpc("runButtonServerSteps")
 async def run_button_server_steps(ctx: RpcContext, body: dict[str, Any]) -> dict[str, Any]:
     """버튼의 서버 단계(알림 보내기). 누른 사람이 버튼이 있는 페이지를 편집할 수 있어야 한다.
@@ -443,6 +494,9 @@ async def run_button_server_steps(ctx: RpcContext, body: dict[str, Any]) -> dict
                                           "message": text[:LIMITS["message_length"]], "message_rich": rich,
                                           "page_id": page_id},
                             )
+                results.append({"stepId": step["id"], "ok": True})
+            elif step["type"] == "mail":
+                await _send_mail_step(ctx, lookup, planner, step, page, uid)
                 results.append({"stepId": step["id"], "ok": True})
             elif step["type"] == "webhook":
                 raise AutomationError(WEBHOOK_MESSAGE)

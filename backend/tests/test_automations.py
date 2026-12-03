@@ -351,3 +351,39 @@ async def test_button_legacy_notify(client, db, dbws):
     assert res.json()["ok"] is True
     [n] = await notifications_of(db, dbws["u2"], dbws["space"])
     assert n["activity"]["message"].endswith(" 회의") and n["activity"]["message"][:4].isdigit()
+
+
+async def test_button_mail(client, db, dbws, monkeypatch):
+    from sqlalchemy import update
+
+    import app.automations.handlers as handlers
+    from app.auth.models import User
+    sent: list[dict] = []
+
+    async def fake_send(**kw):
+        sent.append(kw)
+        return kw["to"]
+    monkeypatch.setattr(handlers, "send_mail", fake_send)
+    await add_permissions(db, dbws["private"], {"type": "user_permission", "role": "reader", "user_id": dbws["u2"]})
+    bid = await _button(client, dbws, [
+        {"id": "m1", "type": "mail", "target": {"type": "users", "user_ids": [dbws["u2"], dbws["u3"]]},
+         "subject": [{"type": "text", "text": "주간 보고"}], "message": [{"type": "text", "text": "<확인> 부탁"}]}])
+    # 사내 계정이 아니면(로컬 계정) 보낼 수 없다
+    res = await call(client, "runButtonServerSteps", {"blockId": bid, "stepIds": ["m1"]})
+    assert res.json()["ok"] is False and "사내 계정" in res.json()["message"] and not sent
+    await db.execute(update(User).where(User.id == dbws["u1"]).values(auth_source="company", external_id="hong"))
+    await db.commit()
+    res = await call(client, "runButtonServerSteps", {"blockId": bid, "stepIds": ["m1"]})
+    assert res.json() == {"ok": True, "results": [{"stepId": "m1", "ok": True}]}, res.text
+    [m] = sent
+    # 보내는 사람은 누른 사람, 페이지를 못 여는 u3은 빠진다, 메시지는 이스케이프하고 페이지 내용을 붙인다
+    assert m["sender_id"] == "hong" and m["to"] == ["kim@example.com"] and m["subject"] == "주간 보고"
+    assert "&lt;확인&gt; 부탁" in m["html"] and '<article class="page"' in m["html"]
+
+
+async def test_mail_rejected_in_automation(client, dbws):
+    d = await _db(client, dbws)
+    rule = {**edit_rule("note", "x"), "actions": [{"id": "m1", "type": "mail", "target": {"type": "users", "user_ids": [dbws["u2"]]},
+                                                  "subject": [{"type": "text", "text": "a"}], "message": []}]}
+    res = await _save(client, d["collection"], rule)
+    assert res.status_code == 400 and "버튼에서만" in res.text

@@ -240,15 +240,18 @@ export function validateSteps(actions: AutomationAction[], trigger: AutomationTr
         st.steps.set(a.id, { type: 'array', of: { type: 'block', collection: col.id } } as FormulaType);
         break;
       }
-      case 'notify': {
+      case 'notify':
+      case 'mail': {
+        if (a.type === 'mail' && look.surface === 'automation') { issue('메일은 버튼에서만 보낼 수 있습니다', '이 단계를 삭제하세요'); break; }
+        if (a.type === 'mail' && !a.subject.length) issue('메일 제목을 추가하세요', '버튼을 쓰려면 제목을 추가하거나 이 단계를 삭제하세요');
         if (a.target.type === 'users') {
           if (!a.target.user_ids.length && !(a.target.dynamic?.length)) issue('받는 사람을 한 명 이상 선택하세요', '이 자동화를 켜려면 받는 사람을 추가하거나 이 단계를 삭제하세요');
           if (a.target.user_ids.length > LIMITS.notifyUsers) issue('받는 사람을 한 명 이상 선택하세요', `최대 ${LIMITS.notifyUsers}명까지 선택하세요`);
         } else if (!look.schema?.[a.target.property] || look.schema[a.target.property].type !== 'person') {
           issue('대상 속성이 없습니다', '다른 대상 속성을 선택하거나 이 단계를 삭제하세요');
         }
-        if (!a.message.length) issue('알림 메시지를 추가하세요', '이 자동화를 켜려면 메시지를 추가하거나 이 단계를 삭제하세요');
-        const p = refsProblem(a.message, seen, st);
+        if (a.type === 'notify' && !a.message.length) issue('알림 메시지를 추가하세요', '이 자동화를 켜려면 메시지를 추가하거나 이 단계를 삭제하세요');
+        const p = refsProblem(a.message, seen, st) ?? (a.type === 'mail' ? refsProblem(a.subject, seen, st) : null);
         if (p) issue(p);
         break;
       }
@@ -289,9 +292,6 @@ export function validateSteps(actions: AutomationAction[], trigger: AutomationTr
         break;
       case 'agent':
         if (!a.message.trim()) issue('저장하기 전에 메시지를 수정하세요');
-        break;
-      case 'mail':
-        issue('보내는 계정을 선택하거나 이 단계를 삭제하세요');
         break;
       case 'slack':
         issue('이 단계를 쓰려면 먼저 Slack을 연결하세요');

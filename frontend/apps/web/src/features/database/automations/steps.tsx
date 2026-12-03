@@ -58,13 +58,14 @@ export function newStep(type: ActionType, opts: { collectionId?: string; propId?
     case 'add_page': return { id, type, collection_id: undefined, template_id: null, edits: [] };
     case 'edit_pages': return { id, type, collection_id: undefined, filter: null, edits: [] };
     case 'notify': return { id, type, target: { type: 'users', user_ids: [] }, message: [] };
+    case 'mail': return { id, type, target: { type: 'users', user_ids: [] }, subject: [], message: [] };
     case 'webhook': return { id, type, url: '', headers: [], properties: 'all' };
     case 'define_variables': return { id, type, variables: [{ id: newId(), name: '변수 1', formula: '' }] };
     case 'confirm': return { id, type, message: '' };
     case 'open': return { id, type, target: null, peek: 'side_peek' };
     case 'insert_blocks': return { id, type, position: 'below' };
     case 'agent': return { id, type, message: '' };
-    default: return { id, type: type as 'mail' | 'slack' };
+    default: return { id, type: 'slack' };
   }
 }
 
@@ -83,10 +84,10 @@ export function openActionMenu(anchor: HTMLElement, props: { surface: Surface; c
       continue;
     }
     const webhookCount = props.steps.filter((s) => s.type === 'webhook').length;
-    const disabled = type === 'mail' || type === 'slack' || (type === 'webhook' && (props.webhooksAllowed === false || webhookCount >= LIMITS.webhookActions));
+    const disabled = (type === 'mail' && props.surface === 'automation') || type === 'slack' || (type === 'webhook' && (props.webhooksAllowed === false || webhookCount >= LIMITS.webhookActions));
     items.push({
-      id: type, label: meta.label, icon: meta.icon, badge: type === 'mail' ? '신규' : undefined, disabled,
-      description: type === 'mail' ? '메일을 보내려면 Gmail 계정을 연결하세요' : type === 'slack' ? '이 작업을 사용하려면 Slack을 연결하세요' : type === 'webhook' && props.webhooksAllowed === false ? '워크스페이스에서 이 기능이 꺼져 있습니다' : type === 'webhook' && webhookCount >= LIMITS.webhookActions ? `웹후크 작업은 최대 ${LIMITS.webhookActions}개까지 추가할 수 있습니다` : undefined,
+      id: type, label: meta.label, icon: meta.icon, badge: undefined, disabled,
+      description: type === 'mail' ? (props.surface === 'automation' ? '메일은 버튼에서만 보낼 수 있습니다' : '누른 사람 이름으로 페이지 내용을 메일로 보냅니다') : type === 'slack' ? '이 작업을 사용하려면 Slack을 연결하세요' : type === 'webhook' && props.webhooksAllowed === false ? '워크스페이스에서 이 기능이 꺼져 있습니다' : type === 'webhook' && webhookCount >= LIMITS.webhookActions ? `웹후크 작업은 최대 ${LIMITS.webhookActions}개까지 추가할 수 있습니다` : undefined,
       onSelect: () => props.onPick(newStep(type, { collectionId: props.collectionId })),
     });
   }
@@ -369,15 +370,17 @@ function StepBody({ step, c, onChange, readOnly, props }: { step: AutomationActi
         body: (step.collection_id || step.source) ? <EditRows c={c} collectionId={step.source ? sourceDatabase(step.source, c.steps) ?? props.collectionId : step.collection_id} edits={step.edits} readOnly={readOnly} onChange={(edits) => onChange({ ...step, edits })} /> : null,
       };
     }
-    case 'notify': {
+    case 'notify':
+    case 'mail': {
       const t = step.target;
+      const mail = step.type === 'mail';
       const people = props.collectionId ? Object.entries(records.get<CollectionRecord>('collection', props.collectionId)?.schema ?? {}).filter(([, p]) => p.type === 'person') : [];
       const blockButton = c.surface === 'button_block';
       return {
         title: (
           <>
-            <b>알림 보내기</b>
-            <span>대상:</span>
+            <b>{mail ? '이메일 보내기' : '알림 보내기'}</b>
+            <span>{mail ? '받는 사람:' : '대상:'}</span>
             {blockButton ? <span>특정 사람</span> : (
               <Pill disabled={readOnly} onClick={(e) => openKeepMenu(e.currentTarget, { width: 200, sections: [{ items: [
                 { id: 'users', label: '사람', checked: t.type === 'users', onSelect: () => onChange({ ...step, target: { type: 'users', user_ids: [] } }) },
@@ -400,7 +403,7 @@ function StepBody({ step, c, onChange, readOnly, props }: { step: AutomationActi
                       width: 280, search: `최대 ${LIMITS.notifyUsers}명 선택…`,
                       sections: [
                         { title: c.surface === 'automation' ? '이 워크플로에서' : '이 버튼에서', items: (['actor', ...(c.surface === 'automation' ? ['page_creator'] : [])] as ('actor' | 'page_creator')[]).map((k) => ({ id: k, label: contextLabel(k, ctxSurface(c)), icon: 'person', checked: (t.dynamic ?? []).includes(k), onSelect: () => { const d = t.dynamic ?? []; onChange({ ...step, target: { ...t, dynamic: d.includes(k) ? d.filter((x) => x !== k) : [...d, k] } }); } })) },
-                        { title: '알림 받을 사람', items: workspaceMembers().map((u) => ({ id: u.id, label: u.name || u.email, text: `${u.name} ${u.email}`, icon: <UserAvatar userId={u.id} size={20} />, checked: t.user_ids.includes(u.id), onSelect: () => onChange({ ...step, target: { ...t, user_ids: t.user_ids.includes(u.id) ? t.user_ids.filter((x) => x !== u.id) : [...t.user_ids, u.id].slice(0, LIMITS.notifyUsers) } }) })) },
+                        { title: mail ? '메일 받을 사람' : '알림 받을 사람', items: workspaceMembers().map((u) => ({ id: u.id, label: u.name || u.email, text: `${u.name} ${u.email}`, icon: <UserAvatar userId={u.id} size={20} />, checked: t.user_ids.includes(u.id), onSelect: () => onChange({ ...step, target: { ...t, user_ids: t.user_ids.includes(u.id) ? t.user_ids.filter((x) => x !== u.id) : [...t.user_ids, u.id].slice(0, LIMITS.notifyUsers) } }) })) },
                       ],
                     }, { placement: 'bottom-start', parent: overlayIdOf(e.currentTarget), backdrop: 'transparent' })}>
                       <span>{t.user_ids.length + (t.dynamic?.length ?? 0) ? '편집' : `최대 ${LIMITS.notifyUsers}명 선택…`}</span>
@@ -417,8 +420,15 @@ function StepBody({ step, c, onChange, readOnly, props }: { step: AutomationActi
                 </div>
               </div>
             )}
+            {step.type === 'mail' && (
+              <>
+                <div className="nc-auto-field-label">제목</div>
+                <RefsField c={c} value={step.subject} onChange={(subject) => onChange({ ...step, subject })} placeholder="메일 제목" ariaLabel="제목" />
+              </>
+            )}
             <div className="nc-auto-field-label">메시지</div>
-            <RefsField c={c} value={step.message} onChange={(message) => onChange({ ...step, message })} placeholder="메시지 입력, @로 언급" multiline ariaLabel="메시지" />
+            <RefsField c={c} value={step.message} onChange={(message) => onChange({ ...step, message })} placeholder={mail ? '본문 위에 붙일 메시지(선택)' : '메시지 입력, @로 언급'} multiline ariaLabel="메시지" />
+            {mail && <div className="nc-auto-hint">누른 사람의 하이웍스 계정으로 보내고, 이 페이지 내용을 본문에 담습니다. 페이지를 볼 수 있는 사람에게만 갑니다.</div>}
           </>
         ),
       };
@@ -551,7 +561,7 @@ function StepBody({ step, c, onChange, readOnly, props }: { step: AutomationActi
         ),
       };
     default:
-      return { title: <b>{meta.title}</b>, body: <div className="nc-auto-hint">{step.type === 'mail' ? '메일을 보내려면 설정 › 연결에서 Gmail 계정을 연결하세요.' : 'Slack 알림을 보내려면 설정 › 연결에서 Slack을 연결하세요.'}</div> };
+      return { title: <b>{meta.title}</b>, body: <div className="nc-auto-hint">Slack 알림을 보내려면 설정 › 연결에서 Slack을 연결하세요.</div> };
   }
 }
 

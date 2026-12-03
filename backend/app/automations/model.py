@@ -39,7 +39,7 @@ FILTER_MESSAGE = "이 필터 조건은 자동화에서 아직 쓸 수 없습니�
 UNSUPPORTED_MESSAGES = {
     "webhook": WEBHOOK_MESSAGE,
     "define_variables": FORMULA_MESSAGE,
-    "mail": "메일 보내기는 아직 쓸 수 없습니다.",
+    "mail": "메일은 버튼에서만 보낼 수 있습니다.",
     "slack": "Slack 알림은 쓸 수 없습니다.",
     "agent": "에이전트 단계는 쓸 수 없습니다.",
 }
@@ -208,7 +208,7 @@ def clean_actions(items: Any) -> list[dict]:
                 source = {"type": "variable", "step": src["step"], "variable": src["variable"]}
             out.append({"id": aid, "type": t, "collection_id": a["collection_id"] if is_id(a.get("collection_id")) else None,
                         "filter": clean_filter(a.get("filter")), "source": source, "edits": clean_edits(a.get("edits"))})
-        elif t == "notify":
+        elif t in ("notify", "mail"):
             tg = a.get("target") if isinstance(a.get("target"), dict) else {}
             if tg.get("type") == "property" and isinstance(tg.get("property"), str):
                 target: dict = {"type": "property", "property": _str(tg["property"], 100)}
@@ -217,8 +217,11 @@ def clean_actions(items: Any) -> list[dict]:
                         if isinstance(x, str) and _SHORT_ID.match(x)][:LIMITS["notify_users"]]
                 dyn = [k for k in (tg.get("dynamic") if isinstance(tg.get("dynamic"), list) else []) if k in CONTEXT_KEYS][:3]
                 target = {"type": "users", "user_ids": uids, "dynamic": dyn}
-            out.append({"id": aid, "type": t, "target": target, "message": clean_refs(a.get("message"))})
-        elif t in ("webhook", "define_variables", "mail", "slack", "agent", "open", "confirm", "insert_blocks"):
+            step = {"id": aid, "type": t, "target": target, "message": clean_refs(a.get("message"))}
+            if t == "mail":
+                step["subject"] = clean_refs(a.get("subject"))
+            out.append(step)
+        elif t in ("webhook", "define_variables", "slack", "agent", "open", "confirm", "insert_blocks"):
             # 저장은 하되(화면이 보낸 단계를 알리기 위해) 검사에서 거절된다
             out.append({"id": aid, "type": t})
     return out

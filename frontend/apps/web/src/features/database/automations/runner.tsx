@@ -143,10 +143,10 @@ export async function runButtonSteps(r: ButtonRun): Promise<void> {
         case 'edit_pages': planner.editPages(step); break;
         case 'define_variables': planner.defineVariables(step); break;
         case 'insert_blocks': if (r.block) planner.insertBlocks(step, records.get<BlockRecord>('block', r.block.id) ?? r.block); break;
-        case 'notify': case 'webhook': serverSteps.push(step.id); break;
+        case 'notify': case 'mail': case 'webhook': serverSteps.push(step.id); break;
         case 'open': later.push(() => openTarget(step, planner, r)); break;
         case 'agent': later.push(() => window.dispatchEvent(new CustomEvent('nc:ask-ai', { detail: { pageId: r.page?.id, prompt: step.message } }))); break;
-        default: throw new AutomationError(step.type === 'mail' ? '메일을 보내려면 Gmail 계정을 연결하세요' : 'Slack 알림을 보내려면 인증이 필요합니다.');
+        default: throw new AutomationError('Slack 알림을 보내려면 인증이 필요합니다.');
       }
     }
   } catch (e) {

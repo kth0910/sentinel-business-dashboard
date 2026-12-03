@@ -1,0 +1,44 @@
+"""하이웍스 메일 보내기(app/mail.py): 요청 형식과 응답 판정."""
+import httpx
+import pytest
+
+import app.mail as mail
+from app.config import get_settings
+
+
+@pytest.fixture
+def hiworks(monkeypatch):
+    seen: list[httpx.Request] = []
+    reply: dict = {}
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.append(request)
+        return httpx.Response(reply.get("status", 200), json=reply["body"])
+    real = httpx.AsyncClient
+    monkeypatch.setattr(mail.httpx, "AsyncClient", lambda **kw: real(transport=httpx.MockTransport(handler), **kw))
+    monkeypatch.setattr(get_settings(), "hiworks_office_token", "tok")
+    return seen, reply
+
+
+async def test_send_ok(hiworks):
+    seen, reply = hiworks
+    reply["body"] = {"code": "SUC", "message": "", "result": {"successList": ["a@x.com"], "dupList": [], "wrongList": []}}
+    assert await mail.send_mail(sender_id="hong", to=["a@x.com", "b@x.com"], subject="", html="<p>x</p>") == ["a@x.com"]
+    [r] = seen
+    assert str(r.url) == "https://api.hiworks.com/office/v2/webmail/sendMail"
+    assert r.headers["authorization"] == "Bearer tok"
+    form = dict(httpx.QueryParams(r.content.decode()))
+    assert form == {"to": "a@x.com,b@x.com", "user_id": "hong", "subject": "(제목 없음)", "content": "<p>x</p>", "save_sent_mail": "Y"}
+
+
+async def test_send_rejected(hiworks):
+    _, reply = hiworks
+    reply.update(status=401, body={"code": "ERR", "message": "invalid token"})
+    with pytest.raises(mail.MailError, match="invalid token"):
+        await mail.send_mail(sender_id="hong", to=["a@x.com"], subject="s", html="h")
+
+
+async def test_no_token(monkeypatch):
+    monkeypatch.setattr(get_settings(), "hiworks_office_token", None)
+    with pytest.raises(mail.MailError, match="설정되지"):
+        await mail.send_mail(sender_id="hong", to=["a@x.com"], subject="s", html="h")

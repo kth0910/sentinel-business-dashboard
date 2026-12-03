@@ -52,6 +52,10 @@ class Settings(BaseSettings):
     link_preview_enabled: bool = True
     # 링크 미리보기가 루프백 주소(127.0.0.1 등)를 가져오게 할지. 개발에서만 효과가 있고 운영에서는 무시한다.
     link_fetch_allow_loopback: bool = False
+    # 하이웍스 오피스 API(메일 보내기). 토큰은 관리자 [오피스 관리 > 오피스 API]에서 발급(scope office.mail.send).
+    # 비워 두면 버튼의 "이메일 보내기"가 꺼진다. 하이웍스가 IP로 막아 두어 운영 서버에서만 보낼 수 있다.
+    hiworks_office_token: str | None = None
+    hiworks_api_url: str = "https://api.hiworks.com"
 
     def local_login_email_set(self) -> frozenset[str]:
         raw = self.local_login_emails
