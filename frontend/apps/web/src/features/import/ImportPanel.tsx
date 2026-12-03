@@ -3,7 +3,7 @@
 // 24px icons, grid minmax(240px,1fr) gap 4px 20px; dashed blue drop zone radius 8 padding 32).
 // Every tile imports files: CSV (+ TSV / Excel, with a column-mapping step), PDF, Text & Markdown, HTML, Word (docx);
 // third-party tiles take supported provider export files; account-based migration isn't available.
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { Icon } from '../../components/Icon.tsx';
 import { api, uploadFile } from '../../lib/api.ts';
 import { records } from '../../lib/store/records.ts';
@@ -254,6 +254,12 @@ export function ImportPanel({ onDone, parentPageId, afterBlockId, initialKind }:
             <div
               className={`nc-import-drop ${dragOver ? 'over' : ''} ${status.state}`}
               data-state={status.state}
+              // 비어 있을 때(처음·오류)는 영역 어디를 눌러도 파일 선택 창
+              {...(status.state === 'idle' || status.state === 'error' ? {
+                role: 'button', tabIndex: 0, style: { cursor: 'pointer' },
+                onClick: () => pick(),
+                onKeyDown: (e: KeyboardEvent<HTMLDivElement>) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); pick(); } },
+              } : {})}
               onDragOver={(e) => {
                 e.preventDefault();
                 setDragOver(true);
@@ -302,7 +308,7 @@ export function ImportPanel({ onDone, parentPageId, afterBlockId, initialKind }:
                   <div className="nc-import-drop-title">{t('lp.import.import_content_into_litpage', 'Import content into CoolNotion!')}</div>
                   <div className="nc-import-drop-line">
                     <span>{t('lp.import.drop_html_markdown_text_pdf_csv', 'Drop HTML, markdown, text, PDF, CSV, or ZIP files here, or')}</span>
-                    <span role="button" className="nc-import-choose" onClick={() => pick()}>{t('lp.import.select_a_file', 'select a file')}</span>
+                    <span className="nc-import-choose">{t('lp.import.select_a_file', 'select a file')}</span>
                   </div>
                   <div className="nc-import-drop-note">{t('lp.import.zip_files_must_be_5gb_or', 'ZIP files must be 5GB or smaller')}</div>
                   {status.state === 'error' && (
