@@ -283,18 +283,19 @@ def test_mail_html_has_no_header_and_inline_styles():
 
 
 def test_hang_lines_aligns_list_items_like_markdown():
+    import re
+
     from app.transfer.render import hang_lines
 
     got = hang_lines("<b>[완료]</b><br>1) 첫째 일<br>    <b>12:00</b> 완료<br><br>10) 열째<br>끝")
-    assert got == (
-        '<p class="ln"><b>[완료]</b></p>'
-        # 항목 줄은 내어쓰기, 들여 쓴 다음 줄은 항목 글자 위치에서
-        '<p class="ln" style="margin:0 0 0 1.55em;text-indent:-1.55em">1) 첫째 일</p>'
-        '<p class="ln" style="margin:0 0 0 1.55em"><b>12:00</b> 완료</p>'
-        '<p class="ln">&nbsp;</p>'
-        '<p class="ln" style="margin:0 0 0 2.15em;text-indent:-2.15em">10) 열째</p>'
-        '<p class="ln">끝</p>'
-    )
+    # 항목 머리와 글은 표의 두 칸: 줄이 바뀌어도, 들여 쓴 다음 줄도 글 칸 안에서 같은 위치에 선다
+    items = re.findall(r'<table role="presentation" class="li".*?<td[^>]*>(.*?)</td><td[^>]*>(.*?)</td></tr></table>', got)
+    assert [m for m, _ in items] == ["1)", "10)"]
+    assert "첫째 일" in items[0][1] and "<b>12:00</b> 완료" in items[0][1]
+    assert got.startswith('<p class="ln" style="margin:0;font-size:14px"><b>[완료]</b></p>')
+    assert got.endswith('<p class="ln" style="margin:0;font-size:14px">끝</p>') and "&nbsp;" in got
+    # 둘레 표의 테두리·여백이 안쪽 칸에 번지지 않게 0으로 준다
+    assert "padding:0;border:0;height:auto" in got
     # 항목이 없거나, 태그가 줄을 넘나들면 그대로 둔다
     assert hang_lines("그냥 글<br>둘째 줄") is None
     assert hang_lines("<b>1) 굵게<br>이어짐</b>") is None

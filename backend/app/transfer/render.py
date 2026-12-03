@@ -75,33 +75,46 @@ def _balanced(line: str) -> bool:
     return depth == 0
 
 
-def _marker_em(marker: str) -> float:
-    """항목 머리와 뒤 공백의 대략 폭(em): 숫자·기호는 0.6em, 한글은 1em, 공백 0.35em."""
-    return sum(1.0 if "가" <= ch <= "힣" else 0.6 for ch in marker) + 0.35
+def _ln(body: str, size: int) -> str:
+    return f'<p class="ln" style="margin:0;font-size:{size}px">{body or "&nbsp;"}</p>'
 
 
-def hang_lines(inner: str) -> str | None:
-    """메일 본문: 줄마다 문단으로 나누고, 항목 줄은 내어쓰기(둘째 줄이 항목 글자 위치에서 시작),
-    항목 밑에 들여 쓴 줄은 그 글자 위치에 맞춘다(마크다운 목록처럼). 항목이 없으면 None.
-    shortcut: 머리 폭은 글자 수로 어림한다(글꼴마다 조금 어긋날 수 있다), 정확히 하려면 표로 짜야 한다."""
+def _item(marker: str, lines: list[str], size: int) -> str:
+    """항목 하나: 머리 칸(줄바꿈 없이 글자 폭만큼) + 글 칸. 글 칸 안의 줄은 모두 같은 위치에서 시작한다.
+    둘레 표·칸 스타일(테두리·여백·높이)이 인라인으로 덮이지 않게 직접 0으로 준다."""
+    text = hang_lines("<br>".join(lines), size) or "".join(_ln(x, size) for x in lines)
+    cell = f"padding:0;border:0;height:auto;background:none;vertical-align:top;font-size:{size}px;line-height:1.65"
+    return (f'<table role="presentation" class="li" cellpadding="0" cellspacing="0" border="0"'
+            f' style="border-collapse:collapse;border:0;margin:0;width:100%"><tr>'
+            f'<td valign="top" style="{cell};white-space:nowrap;width:1%;padding-right:0.3em">{marker}</td>'
+            f'<td valign="top" style="{cell}">{text}</td></tr></table>')
+
+
+def hang_lines(inner: str, size: int = 14) -> str | None:
+    """메일 본문: 줄마다 문단으로 나누고, "1) " 같은 항목은 머리와 글을 표의 두 칸으로 나눠
+    줄이 바뀌어도 글이 같은 위치에서 시작하게 한다. 항목 밑에 들여 쓴 줄은 그 항목의 글 칸으로 들어가고,
+    그 안의 항목은 한 단계 안쪽 항목이 된다(마크다운 목록처럼). 항목이 없으면 None."""
     lines = re.split(r"<br\s*/?>", inner)
     if not any(_ITEM.match(ln) for ln in lines) or not all(_balanced(ln) for ln in lines):
         return None
-    out, text_at = [], None  # text_at: 바로 위 항목의 글자 시작 위치(em)
+    out: list[str] = []
+    item: tuple[str, list[str]] | None = None  # (머리, 글 줄들)
     for ln in lines:
         m = _ITEM.match(ln)
         lead = bool(re.match(r"(?:\s|&nbsp;)+", ln))
         body = re.sub(r"^(?:\s|&nbsp;)+", "", ln)
+        if item and lead and body:
+            item[1].append(body)
+            continue
+        if item:
+            out.append(_item(*item, size))
+            item = None
         if m:
-            base = text_at if lead and text_at is not None else 0.0
-            h = _marker_em(m[2])
-            out.append(f'<p class="ln" style="margin:0 0 0 {base + h:.2f}em;text-indent:-{h:.2f}em">{body}</p>')
-            text_at = base + h
-        elif lead and body and text_at is not None:
-            out.append(f'<p class="ln" style="margin:0 0 0 {text_at:.2f}em">{body}</p>')
+            item = (m[2], [ln[m.end():]])
         else:
-            text_at = None if body else text_at
-            out.append(f'<p class="ln">{body or "&nbsp;"}</p>')
+            out.append(_ln(body, size))
+    if item:
+        out.append(_item(*item, size))
     return "".join(out)
 
 
@@ -536,7 +549,7 @@ class Renderer:
             kids = self.s.children(b)
             inner = self.html(kids, child_dir, depth + 1) if kids else ""
             if btype == "text":
-                para = (hang_lines(t) if self.o.mail else None) or f"<p>{t or '<br>'}</p>"
+                para = (hang_lines(t, 15) if self.o.mail else None) or f"<p>{t or '<br>'}</p>"
                 out.append(para + (f'<div class="indented">{inner}</div>' if kids else ""))
             elif btype in ("header", "sub_header", "sub_sub_header", "header_4"):
                 n = {"header": 1, "sub_header": 2, "sub_sub_header": 3, "header_4": 4}[btype]
