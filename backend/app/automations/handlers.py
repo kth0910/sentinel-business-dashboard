@@ -431,19 +431,19 @@ async def _page_html(lookup: Lookup, uid: str, page_id: str, time_zone: str | No
 
 
 async def _send_mail_step(ctx: RpcContext, lookup: Lookup, planner: Planner, step: dict, page: dict | None, uid: str) -> None:
-    """누른 사람의 하이웍스 아이디(= 사내 아이디)로, 받는 사람 중 페이지를 볼 수 있는 사람에게 메시지와 페이지 내용을 보낸다."""
+    """누른 사람의 하이웍스 아이디(= 사내 아이디)로, 고른 받는 사람 모두에게 메시지와 페이지 내용을 보낸다.
+    받는 사람의 페이지 권한은 보지 않는다(누른 사람이 골라 보내는 것이고, 내용은 누른 사람이 읽을 수 있는 범위)."""
     targets = await planner.notify_targets(step)
     if not targets:
         raise AutomationError("받는 사람을 한 명 이상 고르세요.")
     page_id = page["id"] if page else None
-    allowed = [t for t in targets if not page_id or await effective_role(lookup, page_id, t) != "none"]
-    users = {u.id: u for u in (await ctx.db.scalars(select(User).where(User.id.in_([uid, *allowed])))).all()}
+    users = {u.id: u for u in (await ctx.db.scalars(select(User).where(User.id.in_([uid, *targets])))).all()}
     me = users.get(uid)
     if not me or me.auth_source != COMPANY_SOURCE or not me.external_id:
         raise AutomationError("사내 계정으로 로그인한 사람만 메일을 보낼 수 있습니다.")
-    to = list(dict.fromkeys(users[t].email for t in allowed if t in users and users[t].email))
+    to = list(dict.fromkeys(users[t].email for t in targets if t in users and users[t].email))
     if not to:
-        raise AutomationError("받는 사람 중 이 페이지를 볼 수 있는 사람이 없습니다.")
+        raise AutomationError("받는 사람의 메일 주소를 찾을 수 없습니다.")
     subject = (await _refs_text(planner, step.get("subject") or [])).strip()
     message = await _refs_text(planner, step.get("message") or [])
     note = f'<div style="white-space:pre-wrap;font-size:15px;margin:16px">{html.escape(message)}</div>' if message.strip() else ""

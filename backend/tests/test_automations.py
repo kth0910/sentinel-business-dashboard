@@ -364,7 +364,6 @@ async def test_button_mail(client, db, dbws, monkeypatch):
         sent.append(kw)
         return kw["to"]
     monkeypatch.setattr(handlers, "send_mail", fake_send)
-    await add_permissions(db, dbws["private"], {"type": "user_permission", "role": "reader", "user_id": dbws["u2"]})
     bid = await _button(client, dbws, [
         {"id": "m1", "type": "mail", "target": {"type": "users", "user_ids": [dbws["u2"], dbws["u3"]]},
          "subject": [{"type": "text", "text": "주간 보고"}], "message": [{"type": "text", "text": "<확인> 부탁"}]}])
@@ -376,8 +375,8 @@ async def test_button_mail(client, db, dbws, monkeypatch):
     res = await call(client, "runButtonServerSteps", {"blockId": bid, "stepIds": ["m1"]})
     assert res.json() == {"ok": True, "results": [{"stepId": "m1", "ok": True}]}, res.text
     [m] = sent
-    # 보내는 사람은 누른 사람, 페이지를 못 여는 u3은 빠진다, 메시지는 이스케이프하고 페이지 내용을 붙인다
-    assert m["sender_id"] == "hong" and m["to"] == ["kim@example.com"] and m["subject"] == "주간 보고"
+    # 보내는 사람은 누른 사람, 받는 사람은 페이지 권한과 상관없이 고른 사람 모두, 메시지는 이스케이프하고 페이지 내용을 붙인다
+    assert m["sender_id"] == "hong" and m["to"] == ["kim@example.com", "lee@example.com"] and m["subject"] == "주간 보고"
     assert "&lt;확인&gt; 부탁" in m["html"] and '<article class="page"' in m["html"]
 
 
