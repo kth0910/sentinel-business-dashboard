@@ -404,13 +404,15 @@ async def test_button_mail(client, db, dbws, monkeypatch):
     assert re.search(r"부탁 \d{8}\D", m["html"]) and not re.search(r"부탁 \d{4}-", m["html"]) and '<article class="page"' in m["html"]
     # 카드 틀(표 + bgcolor, Outlook용) 위에 제목, 페이지의 <style>은 남지 않는다
     assert 'bgcolor="#ffffff"' in m["html"] and f"주간 보고 {me.name} 수습사원</div>" in m["html"] and "<style" not in m["html"]
-    # 확인 창에서 이번 한 번만 고친 제목(재보고): 줄바꿈은 한 줄로, 빈 제목은 설정한 제목, 버튼 설정은 그대로
+    # 확인 창에서 이번 한 번만 고친 제목·메시지(재보고): 제목 줄바꿈은 한 줄로, 빈 제목은 설정한 제목, 버튼 설정은 그대로
     sent.clear()
     for given, want in (("주간 보고\n재보고(1차) 件", "주간 보고 재보고(1차) 件"), ("  ", f"주간 보고 {me.name} 수습사원")):
-        res = await call(client, "runButtonServerSteps", {"blockId": bid, "stepIds": ["m1"], "subjects": {"m1": given}})
+        res = await call(client, "runButtonServerSteps", {"blockId": bid, "stepIds": ["m1"], "edits": {"m1": {"subject": given, "message": "<수정> 다시 보냅니다"}}})
         assert res.json()["ok"] is True, res.text
-        assert sent.pop()["subject"] == want
-    assert (await call(client, "previewButtonMail", {"blockId": bid, "stepId": "m1"})).json()["subject"] == f"주간 보고 {me.name} 수습사원"
+        m = sent.pop()
+        assert m["subject"] == want and "&lt;수정&gt; 다시 보냅니다" in m["html"] and "부탁" not in m["html"]
+    pv = (await call(client, "previewButtonMail", {"blockId": bid, "stepId": "m1"})).json()
+    assert pv["subject"] == f"주간 보고 {me.name} 수습사원" and "김 팀장님 <확인> 부탁" in pv["body"]
 
 
 async def test_mail_rejected_in_automation(client, dbws):

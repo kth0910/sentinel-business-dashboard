@@ -466,12 +466,22 @@ function StepBody({ step, c, onChange, readOnly, props }: { step: AutomationActi
                 <UserPicks c={c} value={step.cc ?? { user_ids: [] }} readOnly={readOnly} title="참조할 사람" onChange={(cc) => onChange({ ...step, cc })} names={step.names} onRename={(id, n) => onChange({ ...step, names: renamed(step.names, id, n) })} />
                 <div className="nc-auto-field-label">숨은참조</div>
                 <UserPicks c={c} value={step.bcc ?? { user_ids: [] }} readOnly={readOnly} title="숨은참조할 사람" onChange={(bcc) => onChange({ ...step, bcc })} names={step.names} onRename={(id, n) => onChange({ ...step, names: renamed(step.names, id, n) })} />
-                <div className="nc-auto-field-label">제목</div>
-                <RefsField c={c} value={step.subject} onChange={(subject) => onChange({ ...step, subject })} placeholder="메일 제목" ariaLabel="제목" />
+                {/* 제목·메시지는 기본값: 보낼 때 확인 창에서 이번 한 번만 고친다 */}
+                <details className="nc-auto-defaults">
+                  <summary className="nc-auto-field-label">기본 제목·메시지</summary>
+                  <div className="nc-auto-field-label">제목</div>
+                  <RefsField c={c} value={step.subject} onChange={(subject) => onChange({ ...step, subject })} placeholder="메일 제목" ariaLabel="제목" />
+                  <div className="nc-auto-field-label">메시지</div>
+                  <RefsField c={c} value={step.message} onChange={(message) => onChange({ ...step, message })} placeholder="본문 위에 붙일 메시지(선택)" multiline ariaLabel="메시지" />
+                </details>
               </>
             )}
-            <div className="nc-auto-field-label">메시지</div>
-            <RefsField c={c} value={step.message} onChange={(message) => onChange({ ...step, message })} placeholder={mail ? '본문 위에 붙일 메시지(선택)' : '메시지 입력, @로 언급'} multiline ariaLabel="메시지" />
+            {!mail && (
+              <>
+                <div className="nc-auto-field-label">메시지</div>
+                <RefsField c={c} value={step.message} onChange={(message) => onChange({ ...step, message })} placeholder="메시지 입력, @로 언급" multiline ariaLabel="메시지" />
+              </>
+            )}
           </>
         ),
       };
