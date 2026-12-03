@@ -8,7 +8,9 @@ import httpx
 import pytest
 from sqlalchemy import select
 
-from app.auth.company import UNREACHABLE_MESSAGE, CompanyLoginProvider, login_rejected, login_succeeded, page_name
+from app.auth.company import (
+    UNREACHABLE_MESSAGE, CompanyLoginProvider, login_rejected, login_succeeded, page_job, page_name,
+)
 from app.auth.models import User
 from app.auth.providers import get_auth_provider
 from app.auth.throttle import RATE_LIMITED_MESSAGE, LoginThrottle
@@ -32,11 +34,12 @@ class FakeCompany:
     """사내 로그인 서버 흉내. 받은 폼을 기록하고, 정해 둔 아이디·비밀번호면 성공 모양으로 답한다."""
 
     def __init__(self, accounts: dict[str, str] | None = None, error: Exception | None = None, on_call=None,
-                 names: dict[str, str] | None = None):
+                 names: dict[str, str] | None = None, titles: dict[str, tuple[str, str]] | None = None):
         self.accounts = accounts or {}
         self.error = error
         self.on_call = on_call
         self.names = names or {}  # 로그인 뒤 화면 머리글에 보여 줄 이름(아이디 → 이름)
+        self.titles = titles or {}  # 첫 화면 주석의 로그인 정보(아이디 → (part, emp_position))
         self.forms: list[dict[str, list[str]]] = []
         self.pages: list[str] = []
         self.last_ok: str | None = None
@@ -48,6 +51,9 @@ class FakeCompany:
             name = self.names.get(self.last_ok or "")
             body = (f'<div class="profileBox"><span onclick="MyPage_exec();" class="name  st-pointer st-color-link">'
                     f'<i class="fas fa-user-circle fa-lg"></i> {name}</span></div>') if name else "<html></html>"
+            if (title := self.titles.get(self.last_ok or "")) is not None:
+                body += (f"<!-- Login [seq=7, name={name}, id={self.last_ok}, pwd=SECRETHASH, part={title[0]}, lv=5, "
+                         f"display=Y, emp_position={title[1]}] -->")
             return httpx.Response(200, text=body)
         if self.on_call is not None:
             self.on_call()
@@ -706,6 +712,41 @@ async def test_name_comes_from_company_page_until_user_changes_it(client, db, us
     fake.names["kim"] = "김민지2"
     await sign_in(client, "kim", GOOD_PASSWORD)
     assert (await get_record(db, "lit_user", kid))["name"] == "민지"
+
+
+def test_page_job_reads_department_and_position_from_login_comment():
+    page = ("<html><!-- Login [seq=1, name=강태현, id=consult35, pwd=SECRETHASH, part=컨설팅팀, lv=5, "
+            "display=Y, job_order=22, emp_color=#cd8886, emp_position=강태현 수습사원] --></html>")
+    assert page_job(page, "강태현") == ("컨설팅팀", "수습사원")
+    assert "SECRETHASH" not in str(page_job(page, None))
+    assert page_job(page.replace("part=컨설팅팀", "part=null"), "강태현") == (None, "수습사원")
+    assert page_job(page.replace("emp_position=강태현 수습사원", "emp_position="), "강태현") == ("컨설팅팀", None)
+    assert page_job("<html></html>", "강태현") == (None, None)
+
+
+async def test_department_and_job_title_come_from_company_page(client, db, use_auth_provider):
+    from app.members.people import profile_of
+    from app.records.permissions import Lookup as RecordLookup
+    from app.records.store import get_record
+    fake = FakeCompany({"Park": GOOD_PASSWORD}, names={"Park": "박영수"}, titles={"Park": ("컨설팅팀", "박영수 수습사원")})
+    use_auth_provider(make_provider(fake))
+    # 첫 로그인(새 계정)부터 팀명과 직급을 따로 저장한다
+    uid = (await sign_in(client, "Park", GOOD_PASSWORD)).json()["userId"]
+    settings = (await get_record(db, "user_settings", uid))["settings"]
+    assert (settings["department"], settings["job_title"]) == ("컨설팅팀", "수습사원")
+    assert settings["time_zone"] == "Asia/Seoul"  # 기본 설정은 그대로 만든다
+    # 직급이 바뀌면 다음 로그인 때 따라간다
+    fake.titles["Park"] = ("컨설팅팀", "박영수 사원")
+    await sign_in(client, "Park", GOOD_PASSWORD)
+    assert (await get_record(db, "user_settings", uid))["settings"]["job_title"] == "사원"
+    # 주석이 사라지면 있던 값을 지우지 않는다
+    del fake.titles["Park"]
+    await sign_in(client, "Park", GOOD_PASSWORD)
+    settings = (await get_record(db, "user_settings", uid))["settings"]
+    assert (settings["department"], settings["job_title"]) == ("컨설팅팀", "사원")
+    # 사람 카드의 직함은 '<팀명> <직급>'
+    space = {"id": "s1", "permissions": [{"type": "user_permission", "role": "editor", "user_id": uid}]}
+    assert (await profile_of(RecordLookup(db), space, uid, uid))["title"] == "컨설팅팀 사원"
 
 
 async def test_name_page_failure_does_not_block_login(client, db, use_auth_provider):

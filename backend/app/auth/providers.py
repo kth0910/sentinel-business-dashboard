@@ -19,6 +19,9 @@ class Identity:
     external_id: str | None = None
     # 이미 있는 계정을 로컬 비밀번호로 확인했으면 그 계정 ID. 계정을 새로 만들거나 연결하지 않고 그 계정으로 로그인한다.
     user_id: str | None = None
+    # 사내 시스템이 알려 준 팀명(예: 컨설팅팀)과 직급(예: 수습사원). 모르면 None.
+    department: str | None = None
+    job_title: str | None = None
 
 
 class AuthProvider(Protocol):

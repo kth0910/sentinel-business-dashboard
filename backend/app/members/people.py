@@ -80,7 +80,10 @@ async def profile_of(lookup: Lookup, space: dict, viewer_id: str, user_id: str) 
     ]
     settings_rec = await lookup.get("user_settings", user_id) or {}
     prefs = settings_rec.get("settings") if isinstance(settings_rec.get("settings"), dict) else {}
-    title = prefs.get("profile_title")
+    # 직함이 따로 없으면 사내 로그인이 채운 '<팀명> <직급>'
+    title = prefs.get("profile_title") or " ".join(
+        v for v in (prefs.get("department"), prefs.get("job_title")) if isinstance(v, str) and v
+    )
     return {
         "userId": user_id, "role": role, "teams": teams,
         # 같은 워크스페이스 멤버에게만 현지 시간을 보여 준다

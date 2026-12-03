@@ -7,6 +7,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.auth.models import User
 from app.auth.passwords import hash_password
+from app.records.seed import ensure_user_records
 from app.records.serverwrite import ServerWrite
 from app.records.store import get_record
 
@@ -185,3 +186,17 @@ async def fill_company_name(db: AsyncSession, user: User, name: str) -> None:
         return
     async with ServerWrite(db) as w:  # 다른 멤버 화면에도 바뀐 이름이 바로 보이게 방송한다
         await w.save("lit_user", {**lit, "name": name, "given_name": name})
+
+
+async def fill_company_job(db: AsyncSession, user: User, department: str | None, job_title: str | None) -> None:
+    """사내 계정의 팀명·직급을 user_settings.settings의 department·job_title에 따로 저장한다.
+    화면에서 고치는 곳이 없어 로그인 때마다 사내 시스템 값으로 덮어쓴다. 못 읽은 값(None)은 있던 값을 그대로 둔다."""
+    found = {k: v for k, v in (("department", department), ("job_title", job_title)) if v}
+    if user.auth_source != COMPANY_SOURCE or not found:
+        return
+    async with ServerWrite(db) as w:
+        await ensure_user_records(w.db, user)  # 첫 로그인이면 기본 설정과 함께 만든다
+        rec = await w.get("user_settings", user.id) or {"id": user.id}
+        prefs = rec.get("settings") if isinstance(rec.get("settings"), dict) else {}
+        if any(prefs.get(k) != v for k, v in found.items()):
+            await w.save("user_settings", {**rec, "settings": {**prefs, **found}})
