@@ -20,7 +20,7 @@ import { saveSpaceViewSetting } from '../userSettings.ts';
 import { useSettingsFocus } from '../searchIndex.ts';
 import { canCreateTeamspace, planAtLeast, policyTooltip, retentionDurationLabel, saveSpace, saveSpaceSettings, spaceApi, spaceSetting, useSpaceAccess, type PlanType } from '../spaceSettings.ts';
 import { PUBLIC_WEB_ENABLED } from '../../page/publicWeb.ts';
-import { WORKSPACE_DELETION_ENABLED, WORKSPACE_EXPORT_ENABLED } from '../accountFeatures.ts';
+import { WORKSPACE_DELETION_ENABLED, WORKSPACE_EXPORT_ENABLED, SUPPORT_ACCESS_ENABLED } from '../accountFeatures.ts';
 import { PLANS_ENABLED, RETAINED_PAGES_ENABLED, UNENFORCED_SECURITY_ROWS } from '../adminFeatures.ts';
 import { purgeRetentionDays, trashRetentionDays } from '@nc/shared/retention.ts';
 
@@ -820,14 +820,14 @@ export function SecuritySection() {
             description={t('lp.settings.stop_members_from_creating_moving_reorde', 'Stop members from creating, moving, reordering, or deleting top-level workspace pages.')}
             control={<span data-tooltip={ent ? undefined : entTip}><Switch label="멤버의 워크스페이스 섹션 편집 막기" disabled={!ent} checked={!!spaceSetting(space, 'disable_space_page_edits', false)} onChange={(v) => set({ disable_space_page_edits: v })} /></span>}
           />}
-          <Row
+          {SUPPORT_ACCESS_ENABLED && <Row
             id="workspace-support-access"
             label={t('lp.settings.open_this_workspace_to_litpage_support', 'Open this workspace to CoolNotion! support')}
             description={supportOn && supportSince
               ? `${t('lp.settings.allow_litpage_to_inspect_this_workspace', 'Allow CoolNotion! to inspect this workspace’s data while troubleshooting. Access ends automatically.')} ${t('lp.settings.active_until', 'Active until {date}', { date: fmtDate(supportSince + 28 * 86_400_000) })}`
               : t('lp.settings.allow_litpage_to_inspect_this_workspace', 'Allow CoolNotion! to inspect this workspace’s data while troubleshooting. Access ends automatically.')}
             control={<span data-tooltip={t('lp.settings.give_litpage_support_short_term_access', 'Give CoolNotion! support short-term access so they can diagnose and fix problems in your workspace. It ends automatically after {days} days.', { days: 28 })}><Switch label="워크스페이스 지원팀 액세스" checked={supportOn} onChange={(v) => set({ support_access: v, support_access_granted_time: v ? Date.now() : null })} /></span>}
-          />
+          />}
           <GateHint plan={plan} min="enterprise" text={msg('lp.settings.upgrade_to_enterprise_to_disable_publish', '<highlight>Upgrade</highlight> to Enterprise to disable publishing, duplicating and exporting')} />
         </Group>
       )}

@@ -62,7 +62,7 @@ function allNavGroups(): { title: string; items: NavItem[] }[] {
     {
       title: t('lp.settings.account', 'Account'),
       items: [
-        { key: 'account', label: '', icon: 'avatar', keywords: ['account', 'profile', 'name', 'photo', 'email', 'password', 'passkey', 'two-factor', 'devices', 'log out', 'close account', 'support access', 'user id'] },
+        { key: 'account', label: '', icon: 'avatar', keywords: ['account', 'profile', 'name', 'photo', 'email', 'password', 'passkey', 'two-factor', 'devices', 'log out', 'close account', 'user id'] },
         { key: 'preferences', label: t('lp.settings.preferences', 'Preferences'), icon: 'sliders', keywords: ['theme', 'dark', 'light', 'appearance', 'contrast', 'language', 'number format', 'date format', 'time zone', 'week starts monday', 'launch at startup', 'start page', 'cookie', 'view history', 'desktop app', 'enter'] },
         { key: 'notifications', label: t('lp.settings.notifications', 'Notifications'), icon: 'bell', keywords: ['email', 'slack', 'discord', 'teams', 'digest', 'meeting'] },
         { key: 'mail-calendar', label: t('lp.settings.mail_calendar', 'Mail & Calendar'), icon: 'envelope', keywords: ['mail', 'calendar', 'email'] },
@@ -81,7 +81,7 @@ function allNavGroups(): { title: string; items: NavItem[] }[] {
     {
       title: t('lp.settings.admin', 'Admin'),
       items: [
-        { key: 'security', label: t('lp.settings.security', 'Security'), icon: 'shield', owner: true, keywords: ['publishing', 'export', 'guests', 'support access', 'data retention'] },
+        { key: 'security', label: t('lp.settings.security', 'Security'), icon: 'shield', owner: true, keywords: ['publishing', 'export', 'guests', 'data retention'] },
         { key: 'identity', label: t('lp.settings.identity', 'Identity'), icon: 'idCard', owner: true, keywords: ['saml', 'sso', 'scim', 'domains'] },
         { key: 'analytics', label: t('lp.settings.analytics', 'Analytics'), icon: 'chartLine', admin: true, enterpriseMembers: true, keywords: ['workspace analytics', 'page views', 'search'] },
         { key: 'audit-log', label: t('lp.settings.audit_log', 'Audit log'), icon: 'auditLog', owner: true, keywords: ['audit', 'events', 'log'] },

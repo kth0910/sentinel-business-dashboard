@@ -16,7 +16,7 @@ import {
 } from './accountSecurity.tsx';
 import { addPasskeyFlow, loadPasskeys, openManagePasskeys, type PasskeyInfo } from '../passkeys.tsx';
 import {
-  ACCOUNT_DELETION_ENABLED, ADD_PASSWORD_ENABLED, COMPANY_PASSWORD_NOTICE, PASSKEYS_ENABLED, REMOVE_PASSWORD_ENABLED, SECONDARY_EMAILS_ENABLED,
+  ACCOUNT_DELETION_ENABLED, SUPPORT_ACCESS_ENABLED, ADD_PASSWORD_ENABLED, COMPANY_PASSWORD_NOTICE, PASSKEYS_ENABLED, REMOVE_PASSWORD_ENABLED, SECONDARY_EMAILS_ENABLED,
   TWO_STEP_ENABLED,
 } from '../accountFeatures.ts';
 
@@ -158,13 +158,13 @@ export function AccountSection() {
         />
       </Group>
 
-      <Group title={t('lp.settings.support', 'Support')}>
-        <Row
+      {(SUPPORT_ACCESS_ENABLED || ACCOUNT_DELETION_ENABLED) && <Group title={t('lp.settings.support', 'Support')}>
+        {SUPPORT_ACCESS_ENABLED && <Row
           id="support-access"
           label={t('lp.settings.support_access', 'Support access')}
           description={t('lp.settings.give_litpage_support_temporary_account_a', 'Give CoolNotion! support temporary account access to troubleshoot issues or recover content for you. You can revoke access at any time.')}
           control={<Switch label="지원팀 액세스" checked={prefValue(prefs, 'support_access')} onChange={(v) => savePrefs({ support_access: v, support_access_granted_time: v ? Date.now() : null })} />}
-        />
+        />}
         {ACCOUNT_DELETION_ENABLED && (
           <Row
             id="delete-account"
@@ -173,7 +173,7 @@ export function AccountSection() {
             control={<Button variant="danger" onClick={() => void startDeleteAccount(user)}>{t('lp.settings.delete_account', 'Delete account')}</Button>}
           />
         )}
-      </Group>
+      </Group>}
 
       <Group title={t('lp.settings.devices', 'Devices')} help={t('lp.settings.this_can_take_several_hours', 'This can take several hours.')}>
         <DevicesBlock />

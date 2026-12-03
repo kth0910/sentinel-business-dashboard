@@ -8,7 +8,7 @@ import { PUBLIC_WEB_ENABLED } from '../page/publicWeb.ts';
 import { DOMAIN_JOIN_ENABLED } from './memberFeatures.ts';
 import { hiddenAdminSection, PLANS_ENABLED, RETAINED_PAGES_ENABLED, UNENFORCED_SECURITY_ROWS } from './adminFeatures.ts';
 import {
-  ACCOUNT_DELETION_ENABLED, PASSKEYS_ENABLED, SECONDARY_EMAILS_ENABLED, TWO_STEP_ENABLED, WORKSPACE_DELETION_ENABLED, WORKSPACE_EXPORT_ENABLED,
+  ACCOUNT_DELETION_ENABLED, SUPPORT_ACCESS_ENABLED, PASSKEYS_ENABLED, SECONDARY_EMAILS_ENABLED, TWO_STEP_ENABLED, WORKSPACE_DELETION_ENABLED, WORKSPACE_EXPORT_ENABLED,
 } from './accountFeatures.ts';
 
 export interface SettingsHit {
@@ -41,6 +41,7 @@ export function settingsIndex(): SettingsHit[] {
     .filter((h) => h.section !== 'account' || !HIDDEN_ACCOUNT_ROWS.includes(h.id ?? ''))
     .filter((h) => h.section !== 'general' || !HIDDEN_GENERAL_ROWS.includes(h.id ?? ''))
     .filter((h) => RETAINED_PAGES_ENABLED || h.id !== 'purge-retention')
+    .filter((h) => SUPPORT_ACCESS_ENABLED || h.id !== 'workspace-support-access')
     .filter((h) => h.section !== 'security' || !UNENFORCED_SECURITY_ROWS.includes(h.id ?? ''))
     .map((h) => (PLANS_ENABLED || !h.keywords ? h : { ...h, keywords: h.keywords.filter((k) => !/upgrade/i.test(k)) }));
 }
@@ -53,7 +54,7 @@ const HIDDEN_GENERAL_ROWS: readonly string[] = [
 /** 꺼진 계정 기능의 설정 행(accountFeatures.ts). */
 const HIDDEN_ACCOUNT_ROWS: readonly string[] = [
   ...(PASSKEYS_ENABLED ? [] : ['passkeys']), ...(TWO_STEP_ENABLED ? [] : ['two-step']), ...(SECONDARY_EMAILS_ENABLED ? [] : ['emails']),
-  ...(ACCOUNT_DELETION_ENABLED ? [] : ['delete-account']),
+  ...(ACCOUNT_DELETION_ENABLED ? [] : ['delete-account']), ...(SUPPORT_ACCESS_ENABLED ? [] : ['support-access']),
 ];
 
 function allSettingsIndex(): SettingsHit[] {
