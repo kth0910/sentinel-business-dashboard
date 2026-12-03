@@ -1,3 +1,4 @@
+import { AI_ENABLED } from '../../ai/enabled.ts';
 import type { SpaceRecord } from '@nc/shared/records.ts';
 import { useUI } from '../../../lib/store/ui.ts';
 import { Icon } from '../../../components/Icon.tsx';
@@ -110,7 +111,7 @@ export function PlansSection() {
             <div className="tagline">{current.tagline}</div>
             {owner && spaceSetting(space, 'plan_changed_time', 0) > 0 && <div className="since">{t('lp.settings.since', 'Since {date}', { date: fmtDate(spaceSetting(space, 'plan_changed_time', 0)) })}</div>}
           </div>
-          <div className="nc-set-plan-ai">
+          {AI_ENABLED && <div className="nc-set-plan-ai">
             <div className="txt">
               <div className="ttl"><span className="ai-face"><Icon name="aiFace" size={14} /></span>{t('lp.settings.litpage_ai', 'CoolNotion! AI')}</div>
               <div className="desc">{t('lp.settings.ai_search_meeting_notes_and_image', 'AI search, meeting notes, and image generation are available at the Business level')}</div>
@@ -124,7 +125,7 @@ export function PlansSection() {
             ) : (
               <Button small onClick={() => void requestUpgrade(space.id, 'lit_ai')}>{t('lp.settings.request', 'Request')}</Button>
             )}
-          </div>
+          </div>}
         </div>
       </Group>
 

@@ -1,3 +1,4 @@
+import { AI_ENABLED } from '../../ai/enabled.ts';
 import { HELP_URL } from '@nc/shared/brand.ts';
 // View settings panel (290px, sliders icon): main page (Layout, Property visibility, Filter, Sort, Group,
 // Sub-group, Conditional color, Copy link to layout / data source settings) and its sub-pages.
@@ -190,10 +191,10 @@ function MainPage({ ctx, view, collection, go, close }: { ctx: Ctx; view: Collec
             <SourceRow block={ctx.block} view={view} collection={collection} readOnly={ro} />
             <Row icon="bulletedList" label="속성 편집" onClick={() => go('properties')} />
             <Row icon="dbLightning" label="자동화" onClick={() => void automationsEntry(collection, () => go('automations'))} />
-            <Row icon="magicWand" label="AI 자동 채우기" onClick={(e) => pick(e.currentTarget, [
+            {AI_ENABLED && <Row icon="magicWand" label="AI 자동 채우기" onClick={(e) => pick(e.currentTarget, [
               { id: 'basic', label: '기본', icon: 'magicWand', description: '이 워크스페이스에서는 사용할 수 없습니다', disabled: true },
               { id: 'agent', label: '맞춤 에이전트', icon: 'aiFace', badge: '신규', description: '고급 모델이 웹 검색과 연결된 워크스페이스를 바탕으로 속성을 채웁니다.', disabled: true },
-            ], 260)} />
+            ], 260)} />}
             {!ro && <Row icon="dbTurnInto" label="전환" onClick={(e) => pick(e.currentTarget, turnIntoItems(collection, close))} />}
             <Row icon="archiveBoxSmall" label={archivedOn ? '보관 보기 나가기' : '보관된 항목 표시'} chevron={false} onClick={() => { useArchivedViews.getState().set(ctx.block.id, !archivedOn); close(); }} />
             <Row icon="ellipsis" label="설정 더 보기" onClick={(e) => pick(e.currentTarget, moreSettingsItems({ collection, view, block: ctx.block, go: (p) => go(p as Page), close }))} />

@@ -46,6 +46,16 @@ const GATED = [
   'lib/router.ts',
   'features/search/SearchModal.tsx',
   'features/search/quickNav.tsx',
+  'features/database/chrome/ViewSettings.tsx',
+  'features/database/views/dashboard/DashboardView.view.tsx',
+  'features/database/chrome/NewDatabasePanel.tsx',
+  'features/editor/blocks/html.block.tsx',
+  'features/database/automations/steps.tsx',
+  'features/settings/sections/admin.tsx',
+  'features/settings/sections/connections.tsx',
+  'features/shell/InboxPanel.tsx',
+  'features/settings/sections/plans.tsx',
+  'features/database/sources/ManageSources.tsx',
 ];
 
 describe('AI 기능 숨기기', () => {

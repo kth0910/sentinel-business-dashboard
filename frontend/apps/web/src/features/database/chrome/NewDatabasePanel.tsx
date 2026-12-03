@@ -1,6 +1,7 @@
 // "New database" setup panel for a fresh full-page database (05-database-.3, /):
 // AI box (disabled), New blank dataset, Import CSV, Suggested templates (Tasks Tracker, Projects, Skills),
 // More templates, Link an existing dataset (search + list).
+import { AI_ENABLED } from '../../ai/enabled.ts';
 import { useEffect, useRef, useState } from 'react';
 import type { BlockRecord, CollectionRecord, CollectionViewRecord, PropertySchema } from '@nc/shared/records.ts';
 import { toPlainText } from '@nc/shared/richtext.ts';
@@ -112,7 +113,7 @@ export function NewDatabasePanel({ block, collection, view, onClose }: { block: 
         <span role="button" className="nc-panel-close" aria-label="닫기" data-testid="collection-settings-menu-close-button" onClick={onClose}><Icon name="xMarkSmall" size={14} /></span>
       </div>
       <div className="lit-scroller vertical nc-new-db-scroll">
-        <div className="nc-new-db-ai">
+        {AI_ENABLED && <div className="nc-new-db-ai">
           {/* Build with AI: AI designs this database. */}
           <form
             className="nc-new-db-ai-box"
@@ -128,7 +129,7 @@ export function NewDatabasePanel({ block, collection, view, onClose }: { block: 
             <input name="prompt" className="nc-new-db-ai-text" placeholder="만들고 싶은 것을 설명해 주세요" aria-label="만들고 싶은 것을 설명해 주세요" autoComplete="off" style={{ border: 'none', outline: 'none', background: 'transparent', font: 'inherit', color: 'inherit', flex: 1, minWidth: 0 }} />
             <button type="submit" className="nc-new-db-ai-submit" aria-label="CoolNotion! AI에 프롬프트 보내기" style={{ border: 'none', cursor: 'pointer' }}><Icon name="arrowUp" size={14} /></button>
           </form>
-        </div>
+        </div>}
         <div className="nc-menu-section">
           <div role="menuitem" className="nc-menu-item nc-new-db-row tall" onClick={() => { onClose(); setTimeout(() => document.querySelector<HTMLElement>('.nc-db-page-title')?.focus(), 30); }}>
             <div className="nc-menu-item-inner"><span className="nc-new-db-tile"><Icon name="plusSmall" size={16} /></span><div className="nc-menu-label">새 빈 데이터 소스</div></div>
@@ -156,7 +157,7 @@ export function NewDatabasePanel({ block, collection, view, onClose }: { block: 
             { id: 'tasks', label: '작업 트래커', icon: 'checkmarkSquare', tile: 'green' },
             { id: 'projects', label: '프로젝트', icon: 'refresh', tile: 'blue' },
             { id: 'skills', label: '스킬', icon: 'magicWand', tile: 'gray' },
-          ] as const).map((t) => (
+          ] as const).filter((t) => AI_ENABLED || t.id !== 'skills').map((t) => (
             <div key={t.id} role="menuitem" className="nc-menu-item nc-new-db-row tall" onClick={() => { applyTemplate(block, collection, t.id); onClose(); }}>
               <div className="nc-menu-item-inner"><span className={`nc-new-db-tile tile-${t.tile}`}><Icon name={t.icon} size={16} /></span><div className="nc-menu-label">{t.label}</div></div>
             </div>

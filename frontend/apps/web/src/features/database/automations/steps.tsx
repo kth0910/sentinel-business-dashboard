@@ -1,3 +1,4 @@
+import { AI_ENABLED } from '../../ai/enabled.ts';
 import { HELP_URL } from '@nc/shared/brand.ts';
 // Step cards of automations, button blocks and button properties ("Do" section): action menu per surface
 //, one card per step with its
@@ -73,6 +74,7 @@ export function newStep(type: ActionType, opts: { collectionId?: string; propId?
 export function openActionMenu(anchor: HTMLElement, props: { surface: Surface; collectionId?: string; noTriggerPage?: boolean; webhooksAllowed?: boolean; steps: AutomationAction[]; onPick: (s: AutomationAction) => void }) {
   const items: MenuItemDef[] = [];
   for (const type of ACTION_ORDER[props.surface]) {
+    if (!AI_ENABLED && type === 'agent') continue; // 에이전트에게 메시지 보내기
     const meta = ACTION_META[type];
     if (type === 'edit_property') {
       if (props.noTriggerPage) continue;

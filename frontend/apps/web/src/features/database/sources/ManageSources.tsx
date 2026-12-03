@@ -1,3 +1,4 @@
+import { AI_ENABLED } from '../../ai/enabled.ts';
 import { HELP_URL } from '@nc/shared/brand.ts';
 // View settings › Manage datasets:
 // Source — the data sources this database owns: name · "N views" · ••• (Move to, Copy dataset ID, Delete)
@@ -47,7 +48,7 @@ function AddSourceMenu({ block, close, onCreated, fileInput }: { block: BlockRec
     { id: 'tasks', label: '작업 트래커', icon: 'checkmarkSquare', tile: 'green' },
     { id: 'projects', label: '프로젝트', icon: 'refresh', tile: 'blue' },
     { id: 'skills', label: '스킬', icon: 'magicWand', tile: 'gray' },
-  ] as const).filter((t) => !q || t.label.toLowerCase().includes(q.toLowerCase()));
+  ] as const).filter((t) => (AI_ENABLED || t.id !== 'skills') && (!q || t.label.toLowerCase().includes(q.toLowerCase())));
   const fromTemplate = (t: Template) => {
     const tpl = templateSchema(t);
     close();

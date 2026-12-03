@@ -1,3 +1,4 @@
+import { AI_ENABLED } from '../../ai/enabled.ts';
 import { HELP_URL } from '@nc/shared/brand.ts';
 // Settings › Admin: Analytics, Audit log and Content search, Enterprise tools for
 // workspace owners (Analytics › Content is open to every member of an Enterprise workspace). Data comes from
@@ -165,14 +166,14 @@ export function AnalyticsSection() {
       <div className="nc-set-column wide">
         {header}
         <EnterpriseUpsell
-          title={t('lp.settings.track_litpage_and_ai_use', 'Track CoolNotion! and AI use')}
-          description={t('lp.settings.upgrade_to_enterprise_to_see_workspace', 'Upgrade to Enterprise to see workspace engagement, adoption patterns, and AI usage')}
+          title={AI_ENABLED ? t('lp.settings.track_litpage_and_ai_use', 'Track CoolNotion! and AI use') : 'CoolNotion! 사용 현황 보기'}
+          description={AI_ENABLED ? t('lp.settings.upgrade_to_enterprise_to_see_workspace', 'Upgrade to Enterprise to see workspace engagement, adoption patterns, and AI usage') : 'Enterprise로 업그레이드하면 워크스페이스 참여도와 사용 패턴을 볼 수 있습니다'}
           points={[
             t('lp.settings.workspace_adoption_data', 'Workspace adoption data'),
             t('lp.settings.content_engagement_over_time', 'Content engagement over time'),
             t('lp.settings.insights_by_page', 'Insights by page'),
             t('lp.settings.search_insights', 'Search insights'),
-            t('lp.settings.ai_adoption_overview', 'AI adoption overview'),
+            ...(AI_ENABLED ? [t('lp.settings.ai_adoption_overview', 'AI adoption overview')] : []),
           ]}
         />
       </div>
@@ -195,7 +196,7 @@ export function AnalyticsSection() {
       { value: 'overview', label: t('lp.settings.overview', 'Overview') },
       { value: 'members', label: t('lp.settings.members', 'Members') },
       { value: 'content', label: t('lp.settings.content', 'Content') },
-      { value: 'ai', label: t('lp.settings.ai', 'AI') },
+      ...(AI_ENABLED ? [{ value: 'ai' as AnalyticsTab, label: t('lp.settings.ai', 'AI') }] : []),
       { value: 'search', label: t('lp.settings.search', 'Search') },
     ];
   return (

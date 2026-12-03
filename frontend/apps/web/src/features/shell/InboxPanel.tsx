@@ -5,6 +5,7 @@
 // item (inbox/grouping.ts: "A, B commented in Page", "N discussions"); request items carry Approve / Deny
 // (inbox/rows.tsx). Items: 24px avatar, 14px text (bold actor + page mention), date + blue unread dot, hover action
 // bar (notification settings / mark read / archive).
+import { AI_ENABLED } from '../ai/enabled.ts';
 import { useEffect, useMemo, useState } from 'react';
 import type { BlockRecord, NotificationRecord, UserRecord } from '@nc/shared/records.ts';
 import { api } from '../../lib/api.ts';
@@ -236,7 +237,7 @@ export function InboxPanel() {
             <div className="nc-inbox-head-actions">
               {headerBtn(pinned ? t('lp.shell.unpin', 'Unpin') : t('lp.shell.pin', 'Pin'), pinned ? 'pinSlash' : 'pin', () => useInboxState.getState().set({ pinned: !pinned }), pinned ? 'on' : '')}
               {headerBtn(t('lp.shell.close', 'Close'), 'arrowChevronDoubleBackward', close)}
-              {headerBtn(t('lp.shell.use_ai_to_prioritize', 'Use AI to prioritize'), 'aiFace', () => prioritizeWithAi())}
+              {AI_ENABLED && headerBtn(t('lp.shell.use_ai_to_prioritize', 'Use AI to prioritize'), 'aiFace', () => prioritizeWithAi())}
               {headerBtn(t('lp.shell.filter_notifications', 'Filter notifications'), 'filter', (el) => openFilterMenu(el), status !== 'all' || types.length !== ALL_TYPES.length ? 'on' : '')}
               {headerBtn(t('lp.shell.more_actions', 'More actions'), 'ellipsis', (el) => openMoreMenu(el, spaceId))}
             </div>

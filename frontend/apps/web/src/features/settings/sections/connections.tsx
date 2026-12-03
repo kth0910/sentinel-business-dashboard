@@ -1,4 +1,5 @@
 // Settings › Connections: a small, searchable catalog of services and the workspace connection controls.
+import { AI_ENABLED } from '../../ai/enabled.ts';
 import { useEffect, useMemo, useState } from 'react';
 import type { SpaceRecord, UserRecord } from '@nc/shared/records.ts';
 import { api } from '../../../lib/api.ts';
@@ -218,7 +219,7 @@ export function ConnectionsSection() {
               <section key={c.key} className="nc-set-conn-cat" aria-label={title}>
                 <h2 className="nc-set-cat-title">{title}</h2>
                 <div className="nc-set-cgrid">{cards.map((x) => card(x, `${c.key}:${x.name}`))}</div>
-                {c.key === 'featured' && (
+                {AI_ENABLED && c.key === 'featured' && (
                   <div className="nc-set-cmore-row">
                     <div className="nc-set-mcp-hint">
                       <span>{t('lp.settings.use_litpage_with_your_ai_tools', 'Use CoolNotion! with your AI tools through a custom MCP connection:')}</span>
@@ -379,12 +380,12 @@ function ManageConnections({ space }: { space: SpaceRecord }) {
           )}
           control={<Switch label="자동화에서 웹훅 허용" checked={webhooksOn} disabled={!enterprise} onChange={(v) => saveSpaceSettings(space.id, { disallow_webhook_automation_action: !v })} />}
         />
-        <Row
+        {AI_ENABLED && <Row
           id="custom-mcp-servers"
           label={t('lp.settings.turn_on_custom_mcp_servers', 'Turn on custom MCP servers')}
           description={t('lp.settings.members_can_link_agents_to_custom', 'Members can link agents to custom MCP servers not reviewed by CoolNotion!. Through those servers, agents can send content outside, pull in external data, and act in other systems.')}
           control={<Switch label="사용자 지정 MCP 서버 사용 설정" checked={customMcp} onChange={(v) => saveSpaceSettings(space.id, { ai_custom_mcp: v })} />}
-        />
+        />}
       </Group>
     </div>
   );

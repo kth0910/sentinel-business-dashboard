@@ -160,7 +160,7 @@ function PropertyAccess({ collectionId, propId, close }: { collectionId: string;
 
       <div className="nc-pa-heading">기본 액세스 권한</div>
       <div className="nc-pa-row">
-        <div className="who"><span>모든 사람</span><span className="sub">모든 사람, 에이전트, 연결에 적용됩니다</span></div>
+        <div className="who"><span>모든 사람</span><span className="sub">모든 사람과 연결에 적용됩니다</span></div>
         <div role="button" data-testid="pa-default" className={`nc-pa-select ${disabled ? 'disabled' : ''}`} onClick={(e) => !disabled && setDefault(e.currentTarget)}>
           <span>{DEFAULT_ACCESS_OPTIONS.find((o) => o.id === draft.default_access)?.label}</span><Icon name="chevronDown" size={14} />
         </div>

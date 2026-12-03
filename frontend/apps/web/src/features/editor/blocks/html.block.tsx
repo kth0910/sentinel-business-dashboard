@@ -5,6 +5,7 @@
 // sandboxed iframe (scripts allowed, no same-origin). "Edit HTML" opens a source editor with live preview; saving
 // uploads a new.html file. AI tiles/prompt dispatch `nc:html-ai` (handled by the AI feature); unhandled, they open
 // the editor with a starter document.
+import { AI_ENABLED } from '../../ai/enabled.ts';
 import { useEffect, useRef, useState } from 'react';
 import type { BlockRecord } from '@nc/shared/records.ts';
 import { toPlainText } from '@nc/shared/richtext.ts';
@@ -128,6 +129,7 @@ function HtmlPicker({ blockId, close }: { blockId: string; close: () => void }) 
           <div className="t2">또는 여기에 파일을 끌어 놓으세요</div>
           <input ref={fileRef} type="file" accept=".html,.htm,text/html" hidden onChange={(e) => void onFile(e.target.files?.[0])} />
         </div>
+        {AI_ENABLED && <>
         <div className="nc-html-ai-title">AI로 만들기</div>
         <div className="nc-html-tiles">
           {TILES.map((t) => (
@@ -153,6 +155,7 @@ function HtmlPicker({ blockId, close }: { blockId: string; close: () => void }) 
           />
           <span className="beta">베타</span>
         </div>
+        </>}
       </div>
     </PopoverSurface>
   );

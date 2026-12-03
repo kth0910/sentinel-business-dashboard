@@ -396,9 +396,9 @@ function OptionsFlyout({ collectionId, propId, prop }: { collectionId: string; p
         {options.map(row)}
         {!options.length && adding === null && <div className="nc-options-empty">옵션 없음</div>}
       </div>
-      <div className="nc-menu-section with-divider">
+      {AI_ENABLED && <div className="nc-menu-section with-divider">
         <div role="menuitem" className="nc-menu-item disabled"><div className="nc-menu-item-inner"><div className="nc-menu-icon"><Icon name="aiFace" size={20} /></div><div className="nc-menu-label">AI로 생성</div></div></div>
-      </div>
+      </div>}
     </>
   );
 }
