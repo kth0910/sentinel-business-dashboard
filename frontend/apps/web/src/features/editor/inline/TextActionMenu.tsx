@@ -24,7 +24,6 @@ import { openLinkPopup } from './LinkPopups.tsx';
 import { convertSelectionToEquation } from './EquationEditor.tsx';
 import { openEmojiPopover } from './EmojiMenu.tsx';
 import { turnIntoItems, blockTypeLabel } from './turnInto.ts';
-import { isMac } from '../textHandlers.ts';
 import { useSkills } from '../../ai/aiStores.ts';
 import { AI_ENABLED } from '../../ai/enabled.ts';
 import { openPage } from '../../../lib/router.ts';
@@ -238,10 +237,10 @@ export function installTextMenuWatcher(): () => void {
 }
 
 const SKILLS = ['Improve writing', 'Proofread', 'Explain', 'Reformat'];
-const mod = isMac ? '⌘' : 'Ctrl+';
-const alt = isMac ? '⌥' : 'Alt+';
-const shift = isMac ? '⇧' : 'Shift+';
-const ctrl = isMac ? '⌃' : 'Ctrl+';
+const mod = 'Ctrl+';
+const alt = 'Alt+';
+const shift = 'Shift+';
+const ctrl = 'Ctrl+';
 
 export function askAI(r: TextRange, extra?: { prompt?: string; skill?: string; skillId?: string }) {
   hideTextMenu();
@@ -494,7 +493,7 @@ export function TextActionMenu({ readOnly }: { readOnly: boolean }) {
                 }
               }}
             />
-            <div className="nc-tam-ai-hint">{isMac ? '⌘⌃E' : `${ctrl}${alt}E`}</div>
+            <div className="nc-tam-ai-hint">{`${ctrl}${alt}E`}</div>
           </div>
           </>)}
         </div>

@@ -68,7 +68,7 @@ if (typeof window !== 'undefined') {
   });
 }
 
-export const DEVELOPER_BAR_SHORTCUT = /Mac|iPhone|iPad/.test(typeof navigator !== 'undefined' ? navigator.platform : '') ? '⌘⌥⇧D' : 'Ctrl+Alt+Shift+D';
+export const DEVELOPER_BAR_SHORTCUT = 'Ctrl+Alt+Shift+D';
 
 export function developerModeOn(): boolean {
   return useDeveloperMode.getState().on;

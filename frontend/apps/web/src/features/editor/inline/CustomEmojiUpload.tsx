@@ -13,7 +13,6 @@ import { useSession } from '../../../lib/store/session.ts';
 import { getCustomEmojis, type CustomEmoji } from '../../settings/customEmoji.ts';
 
 const NAME_RE = /^[a-z0-9_-]{1,49}$/;
-const isMac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform);
 
 export function openCustomEmojiUpload(anchor: Anchor, opts?: { onAdded?: (e: CustomEmoji) => void }) {
   return openOverlay((close) => <CustomEmojiUpload close={close} onAdded={opts?.onAdded} />, { anchor, placement: 'bottom-start', offset: 6 });
@@ -138,7 +137,7 @@ function CustomEmojiUpload({ close, onAdded }: { close: () => void; onAdded?: (e
                 onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); takeLink(link); } }}
               />
             </div>
-            <div className="nc-cemoji-hint">또는 {isMac ? '⌘V' : 'Ctrl+V'}로 이미지나 링크 붙여 넣기</div>
+            <div className="nc-cemoji-hint">또는 Ctrl+V로 이미지나 링크 붙여 넣기</div>
             {err && <div className="nc-cemoji-err" role="alert">{err}</div>}
             {link.trim() && <div role="button" className="nc-cemoji-btn" onClick={() => takeLink(link)}>다음</div>}
           </>

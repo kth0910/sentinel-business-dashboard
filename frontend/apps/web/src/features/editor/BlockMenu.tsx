@@ -118,7 +118,7 @@ export function blockActionMenu(ids: string[]): MenuDef {
   const { words, chars } = selectionCounts(ids);
   const countable = ids.some((id) => { const x = getBlock(id); return !!x && (TEXT_BLOCKS.has(x.type) || x.type === 'page' || !!x.content?.length); });
   const actions: MenuItemDef[] = [
-    { label: '블록 링크 복사', icon: 'link', shortcut: '⌘⌃L', onSelect: () => copyPageLink(pageIdOfBlock(b.id) ?? b.id, b.id) },
+    { label: '블록 링크 복사', icon: 'link', shortcut: 'Alt+Shift+L', onSelect: () => copyPageLink(pageIdOfBlock(b.id) ?? b.id, b.id) },
     blockDuplicateItem({ ids, block: b }) ?? { label: '복제', icon: 'duplicate', shortcut: '⌘D', onSelect: () => { duplicateBlocks(ids); } },
     { label: '옮기기', icon: 'arrowTurnUpRight', shortcut: '⌘⇧P', onSelect: () => openMoveToDialog(ids, document.querySelector(`[data-block-id="${b.id}"]`) as HTMLElement) },
     { label: '삭제', icon: 'trash', shortcut: 'Del', onSelect: () => deleteBlocks(ids) },

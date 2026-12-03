@@ -2,6 +2,7 @@
 // optional "Search actions…" filter, keyboard navigation and hover-opened submenus.
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Icon } from './Icon.tsx';
+import { shortcutText } from './shortcutText.ts';
 import { openOverlay, PopoverSurface, useOverlays, type Anchor, type Placement } from './overlay.tsx';
 import './menu.css';
 
@@ -112,7 +113,7 @@ export function MenuRow({ item, active, onHover, onLeave, onClick, role = 'optio
             {item.description && <div className="nc-menu-desc">{item.description}</div>}
           </div>
           {item.right}
-          {item.shortcut && <span className="nc-menu-shortcut">{item.shortcut}</span>}
+          {item.shortcut && <span className="nc-menu-shortcut">{shortcutText(item.shortcut)}</span>}
           {item.checked && <Icon name="check" size={16} style={{ color: 'var(--lp-icon-primary)' }} />}
           {item.submenu && <Icon name="arrowChevronSingleRightSmall" size={16} style={{ color: 'var(--lp-icon-secondary)' }} />}
         </div>

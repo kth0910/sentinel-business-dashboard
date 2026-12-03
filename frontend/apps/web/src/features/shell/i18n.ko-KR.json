@@ -2306,7 +2306,7 @@
   "lp.settings.image": "이미지",
   "lp.settings.image_generation": "이미지 생성",
   "lp.settings.import": "가져오기",
-  "lp.settings.in_chat_comments_and_similar_text": "채팅, 댓글 등의 텍스트 상자에서 <bold>Cmd</bold>/<bold>Ctrl</bold> + <bold>Enter</bold>를 누르면 메시지를 보냅니다.",
+  "lp.settings.in_chat_comments_and_similar_text": "채팅, 댓글 등의 텍스트 상자에서 <bold>Ctrl</bold> + <bold>Enter</bold>를 누르면 메시지를 보냅니다.",
   "lp.settings.in_trash": "휴지통에 있음",
   "lp.settings.in_went_from_to": "{teamName}에서 {memberNameAndEmail} 님의 역할이 {oldTeamRole}에서 {newTeamRole}(으)로 변경되었습니다",
   "lp.settings.includes": "포함 기능",

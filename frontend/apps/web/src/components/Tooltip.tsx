@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import './tooltip.css';
+import { shortcutText } from './shortcutText.ts';
 
 interface Tip {
   text: string;
@@ -68,7 +69,7 @@ export function TooltipLayer() {
       }}
     >
       <div>{tip.text}</div>
-      {tip.sub && <div className="nc-tooltip-sub">{tip.sub}</div>}
+      {tip.sub && <div className="nc-tooltip-sub">{shortcutText(tip.sub)}</div>}
     </div>
   );
 }

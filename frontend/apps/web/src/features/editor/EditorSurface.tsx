@@ -718,7 +718,7 @@ export function EditorSurface({ pageId, readOnly, children, scroller }: { pageId
           <div role="button" className={`nc-block-handle nc-gutter-btn ${menuFor === gutter.blockId ? 'pressed' : ''}`} aria-label="끌어서 옮기기, 클릭하여 옵션 보기" data-tooltip="끌어서 옮기기" data-tooltip-sub="클릭하거나 ⌘/를 눌러 메뉴 열기" onPointerDown={(e) => { e.preventDefault(); startDrag(e, gutter.blockId); }}>
             <Icon name="dragHandle" size={14} />
           </div>
-          <div role="button" className="lit-block-add-button nc-gutter-btn" aria-label="클릭하여 아래에 추가. Option 키를 누른 채 클릭하면 위에 추가" data-tooltip="클릭하여 아래에 추가" data-tooltip-sub="Option 키를 누른 채 클릭하면 위에 추가" onMouseDown={(e) => e.preventDefault()} onClick={(e) => plusClick(e, gutter.blockId)}>
+          <div role="button" className="lit-block-add-button nc-gutter-btn" aria-label="클릭하여 아래에 추가. Alt 키를 누른 채 클릭하면 위에 추가" data-tooltip="클릭하여 아래에 추가" data-tooltip-sub="Alt 키를 누른 채 클릭하면 위에 추가" onMouseDown={(e) => e.preventDefault()} onClick={(e) => plusClick(e, gutter.blockId)}>
             <Plus size={16} aria-hidden className="nc-gutter-plus" />
           </div>
         </div>

@@ -485,9 +485,9 @@ function TableRow({ row, columns, collection, view, readOnly, minWidth, vertical
             <div
               role="button"
               className="nc-row-add"
-              aria-label="아래에 행 추가 (Option 클릭 시 위에 추가)"
+              aria-label="아래에 행 추가 (Alt 클릭 시 위에 추가)"
               data-tooltip="클릭해서 아래에 추가"
-              data-tooltip-sub="Option 클릭으로 위에 블록 추가"
+              data-tooltip-sub="Alt 클릭으로 위에 블록 추가"
               onMouseDown={(e) => e.preventDefault()}
               onClick={(e) => db?.addRow(e.altKey ? { before: row.id, editTitle: true } : { after: row.id, editTitle: true })}
             >

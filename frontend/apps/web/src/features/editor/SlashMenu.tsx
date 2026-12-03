@@ -8,6 +8,7 @@ import { deleteRange, insertRich, length, MENTION_CHAR, toPlainText } from '@nc/
 import { openOverlay, useOverlays, type Placement } from '../../components/overlay.tsx';
 import { Menu, type MenuDef, type MenuItemDef } from '../../components/Menu.tsx';
 import { Icon } from '../../components/Icon.tsx';
+import { shortcutText } from '../../components/shortcutText.ts';
 import { useEditor, type SlashState } from './editorState.ts';
 import { slashCatalog, type SlashItem } from './slashItems.ts';
 import { rectsForRange, caretRect } from './richTextDom.ts';
@@ -230,7 +231,7 @@ function SlashCommandMenu({ q }: { q: string }) {
         ),
         text: it.label, icon: it.icon, keywords: it.keywords,
         checked: !filtered && turnIntoItem && !!cur && it.turnType === cur.type && !!it.turnToggleable === !!cur.format?.toggleable,
-        right: (it.shortcut ?? it.hint) && it.section !== 'Suggested' && !turnIntoItem ? <span className="nc-menu-shortcut nc-slash-hint">{it.shortcut ?? it.hint}</span> : undefined,
+        right: (it.shortcut ?? it.hint) && it.section !== 'Suggested' && !turnIntoItem ? <span className="nc-menu-shortcut nc-slash-hint">{shortcutText(it.shortcut ?? it.hint ?? '')}</span> : undefined,
         onSelect: () => {
           const s = useEditor.getState().slash;
           const anchorEl = s ? leafFor(s.blockId, s.property) : null;

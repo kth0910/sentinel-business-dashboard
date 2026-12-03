@@ -280,7 +280,7 @@ export function slashCatalog(): SlashItem[] {
       keywords: ['turn into', 'turninto', 'turn', 'convert', '전환', en.toLowerCase(), `turn into ${en.toLowerCase()}`, ...turnAliases(en)],
     })),
 
-    t('copy-link', 'Copy block link', 'Actions', 'link', (ctx) => copyPageLink(pageIdOfBlock(ctx.blockId) ?? ctx.blockId, ctx.blockId), { shortcut: '⌘⌃L', keywords: ['copy link', 'link', 'url', 'anchor'] }),
+    t('copy-link', 'Copy block link', 'Actions', 'link', (ctx) => copyPageLink(pageIdOfBlock(ctx.blockId) ?? ctx.blockId, ctx.blockId), { shortcut: 'Alt+Shift+L', keywords: ['copy link', 'link', 'url', 'anchor'] }),
     t('duplicate', 'Duplicate', 'Actions', 'duplicate', (ctx) => duplicateBlocks([ctx.blockId]), { shortcut: '⌘D', keywords: ['copy', 'clone', 'dup'] }),
     t('move-to', 'Move to', 'Actions', 'arrowTurnUpRight', (ctx) => openMoveToDialog([ctx.blockId], ctx.anchor), { shortcut: '⌘⇧P', keywords: ['moveto', 'move', 'move block'] }),
     t('delete', 'Delete', 'Actions', 'trash', (ctx) => deleteBlocks([ctx.blockId]), { shortcut: 'Del', keywords: ['remove', 'trash'] }),

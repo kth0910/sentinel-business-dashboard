@@ -203,10 +203,7 @@ const SECTIONS: Section[] = [
 const TAB_ICON_WIDTH: Record<string, number> = { popular: 15.2, create: 11.62, edit: 15.51, markdown: 17.46, commands: 13.75 };
 const PRIMARY_TABS = ['popular', 'create', 'edit', 'markdown', 'commands'];
 
-const isMac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform);
-
 function keyLabel(k: string): string {
-  if (isMac) return k;
   if (k === 'Cmd') return 'Ctrl';
   if (k === 'Option') return 'Alt';
   return k;

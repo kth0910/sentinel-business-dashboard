@@ -139,7 +139,7 @@ export function PreferencesSection() {
         <Row
           id="enter"
           label={t('lp.settings.enter_key_inserts_a_line_break', 'Enter key inserts a line break')}
-          description={rich(msg('lp.settings.in_chat_comments_and_similar_text', 'In chat, comments, and similar text boxes, <bold>Cmd</bold>/<bold>Ctrl</bold> + <bold>Enter</bold> sends your message.'), {}, { bold: (c) => <strong>{c}</strong> })}
+          description={rich(msg('lp.settings.in_chat_comments_and_similar_text', 'In chat, comments, and similar text boxes, <bold>Ctrl</bold> + <bold>Enter</bold> sends your message.'), {}, { bold: (c) => <strong>{c}</strong> })}
           control={<Switch label="Enter 키로 줄바꿈" checked={prefValue(prefs, 'enter_new_line')} onChange={(v) => savePref('enter_new_line', v)} />}
         />
       </Group>
