@@ -227,6 +227,9 @@ def clean_actions(items: Any) -> list[dict]:
                 for k in ("cc", "bcc"):  # 참조·숨은참조(사람만)
                     if isinstance(a.get(k), dict):
                         step[k] = _clean_users(a[k])
+                names = a.get("names") if isinstance(a.get("names"), dict) else {}  # 이 메일에서 부를 이름(예: "홍길동 팀장님")
+                step["names"] = dict(list({k: v.strip()[:100] for k, v in names.items()
+                                           if isinstance(k, str) and _SHORT_ID.match(k) and isinstance(v, str) and v.strip()}.items())[:100])
             out.append(step)
         elif t in ("webhook", "define_variables", "slack", "agent", "open", "confirm", "insert_blocks"):
             # 저장은 하되(화면이 보낸 단계를 알리기 위해) 검사에서 거절된다

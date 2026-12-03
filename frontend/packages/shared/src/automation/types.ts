@@ -154,6 +154,8 @@ export type AutomationAction =
     /** 참조·숨은참조(사람만) */
     cc?: { user_ids: string[]; dynamic?: ContextKey[] };
     bcc?: { user_ids: string[]; dynamic?: ContextKey[] };
+    /** 이 메일에서 부를 이름(사람 ID → "홍길동 팀장님"): 제목·메시지의 @사람에 쓴다 */
+    names?: Record<string, string>;
   }
   /** connected action that can't run yet (shown disabled): Send Slack notification to… */
   | { id: string; type: 'slack' };

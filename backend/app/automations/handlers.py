@@ -414,9 +414,9 @@ async def _button_source(lookup: Lookup, body: dict, uid: str) -> tuple[list[dic
     return button_property_steps(prop), row, row.get("space_id") or "", label
 
 
-async def _refs_text(planner: Planner, refs: list[dict]) -> str:
+async def _refs_text(planner: Planner, refs: list[dict], names: dict | None = None) -> str:
     rich = await planner.message(refs or [])
-    return await planner.plain_of(planner.from_value({"kind": "text", "text": "", "rich": rich}), mail=True)
+    return await planner.plain_of(planner.from_value({"kind": "text", "text": "", "rich": rich}), mail=True, names=names)
 
 
 async def _page_html(lookup: Lookup, uid: str, page_id: str, time_zone: str | None) -> str:
@@ -480,8 +480,9 @@ async def _send_mail_step(ctx: RpcContext, lookup: Lookup, planner: Planner, ste
         raise AutomationError("받는 사람의 메일 주소를 찾을 수 없습니다.")
     cc = emails(cc_ids, to)  # 받는 사람과 겹치면 한 번만
     bcc = emails(bcc_ids, to + cc)
-    subject = (await _refs_text(planner, step.get("subject") or [])).strip()
-    message = await _refs_text(planner, step.get("message") or [])
+    names = step.get("names") or {}
+    subject = (await _refs_text(planner, step.get("subject") or [], names)).strip()
+    message = await _refs_text(planner, step.get("message") or [], names)
     page_doc = await _page_html(lookup, uid, page_id, planner.time_zone) if page_id else ""
     content = _mail_document(subject, message, page_doc)
     try:

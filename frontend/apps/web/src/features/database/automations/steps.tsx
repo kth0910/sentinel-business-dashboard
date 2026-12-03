@@ -319,13 +319,42 @@ const INSERT_LABELS: Record<string, [string, string]> = {
 
 type UserPick = { user_ids: string[]; dynamic?: ContextKey[] };
 
-/** 사람 고르기 줄(받는 사람·참조·숨은참조): 이 버튼/워크플로의 사람(누른 사람 등)과 워크스페이스 멤버 */
-function UserPicks({ c, value: t, onChange, readOnly, title }: { c: EditorCtx; value: UserPick; onChange: (v: UserPick) => void; readOnly?: boolean; title: string }) {
+function renamed(names: Record<string, string> | undefined, id: string, name: string): Record<string, string> {
+  const { [id]: _, ...rest } = names ?? {};
+  return name ? { ...rest, [id]: name } : rest;
+}
+
+/** 메일에서 부를 이름 고치기(비우면 원래대로 "이름 직급") */
+function openMailName(anchor: HTMLElement, current: string, original: string, onSave: (name: string) => void) {
+  let name = current;
+  return openOverlay((close) => (
+    <PopoverSurface width={260} className="nc-rename-view">
+      <div className="nc-rename-view-body" data-menu-keys="ignore">
+        <div className="nc-input focused">
+          <input autoFocus defaultValue={current} placeholder={`${original} (메일에서 부를 이름)`} aria-label="메일에서 부를 이름" onFocus={(e) => e.currentTarget.select()} onChange={(e) => (name = e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter' && !e.nativeEvent.isComposing) close(); }} />
+        </div>
+      </div>
+    </PopoverSurface>
+  ), { anchor, placement: 'bottom-start', offset: 4, parent: overlayIdOf(anchor), onClose: () => { if (name.trim() !== current) onSave(name.trim()); } });
+}
+
+/** 사람 고르기 줄(받는 사람·참조·숨은참조): 이 버튼/워크플로의 사람(누른 사람 등)과 워크스페이스 멤버.
+ * names가 있으면(메일) 사람 이름을 눌러 이 메일에서 부를 이름을 고친다. */
+function UserPicks({ c, value: t, onChange, readOnly, title, names, onRename }: { c: EditorCtx; value: UserPick; onChange: (v: UserPick) => void; readOnly?: boolean; title: string; names?: Record<string, string>; onRename?: (id: string, name: string) => void }) {
   return (
     <div className="nc-auto-row">
       <div className="nc-auto-row-value">
         {(t.dynamic ?? []).map((k) => <span key={k} className="nc-auto-chip"><Icon name="person" size={12} />{contextLabel(k, ctxSurface(c))}</span>)}
-        {t.user_ids.map((id) => <span key={id} className="nc-auto-pill static"><UserAvatar userId={id} size={18} /><span>{records.get<any>('lit_user', id)?.name ?? '알 수 없음'}</span></span>)}
+        {t.user_ids.map((id) => {
+          const original = records.get<any>('lit_user', id)?.name ?? '알 수 없음';
+          const renamable = onRename && !readOnly;
+          return (
+            <span key={id} className={`nc-auto-pill${renamable ? '' : ' static'}`} role={renamable ? 'button' : undefined} title={renamable ? '눌러서 메일에서 부를 이름 고치기' : undefined}
+              onClick={renamable ? (e) => openMailName(e.currentTarget, names?.[id] ?? '', original, (n) => onRename(id, n)) : undefined}>
+              <UserAvatar userId={id} size={18} /><span>{names?.[id] || original}</span>
+            </span>
+          );
+        })}
         {!readOnly && (
           <span role="button" className="nc-auto-pill placeholder" onClick={(e) => openKeepMenu(e.currentTarget, {
             width: 280, search: `최대 ${LIMITS.notifyUsers}명 선택…`,
@@ -419,7 +448,7 @@ function StepBody({ step, c, onChange, readOnly, props }: { step: AutomationActi
         body: (
           <>
             {t.type === 'users' ? (
-              <UserPicks c={c} value={t} readOnly={readOnly} title={mail ? '메일 받을 사람' : '알림 받을 사람'} onChange={(v) => onChange({ ...step, target: { ...t, ...v } })} />
+              <UserPicks c={c} value={t} readOnly={readOnly} title={mail ? '메일 받을 사람' : '알림 받을 사람'} onChange={(v) => onChange({ ...step, target: { ...t, ...v } })} {...(step.type === 'mail' ? { names: step.names, onRename: (id: string, n: string) => onChange({ ...step, names: renamed(step.names, id, n) }) } : {})} />
             ) : (
               <div className="nc-auto-row">
                 <div className="nc-auto-row-value">
@@ -432,16 +461,16 @@ function StepBody({ step, c, onChange, readOnly, props }: { step: AutomationActi
             {step.type === 'mail' && (
               <>
                 <div className="nc-auto-field-label">참조</div>
-                <UserPicks c={c} value={step.cc ?? { user_ids: [] }} readOnly={readOnly} title="참조할 사람" onChange={(cc) => onChange({ ...step, cc })} />
+                <UserPicks c={c} value={step.cc ?? { user_ids: [] }} readOnly={readOnly} title="참조할 사람" onChange={(cc) => onChange({ ...step, cc })} names={step.names} onRename={(id, n) => onChange({ ...step, names: renamed(step.names, id, n) })} />
                 <div className="nc-auto-field-label">숨은참조</div>
-                <UserPicks c={c} value={step.bcc ?? { user_ids: [] }} readOnly={readOnly} title="숨은참조할 사람" onChange={(bcc) => onChange({ ...step, bcc })} />
+                <UserPicks c={c} value={step.bcc ?? { user_ids: [] }} readOnly={readOnly} title="숨은참조할 사람" onChange={(bcc) => onChange({ ...step, bcc })} names={step.names} onRename={(id, n) => onChange({ ...step, names: renamed(step.names, id, n) })} />
                 <div className="nc-auto-field-label">제목</div>
                 <RefsField c={c} value={step.subject} onChange={(subject) => onChange({ ...step, subject })} placeholder="메일 제목" ariaLabel="제목" />
               </>
             )}
             <div className="nc-auto-field-label">메시지</div>
             <RefsField c={c} value={step.message} onChange={(message) => onChange({ ...step, message })} placeholder={mail ? '본문 위에 붙일 메시지(선택)' : '메시지 입력, @로 언급'} multiline ariaLabel="메시지" />
-            {mail && <div className="nc-auto-hint">누른 사람의 하이웍스 계정으로 보내고, 이 페이지 내용을 본문에 담습니다. 페이지 권한과 상관없이 고른 사람 모두에게 갑니다. 제목·메시지에 @로 넣은 사람은 “이름 직급”으로 들어갑니다.</div>}
+            {mail && <div className="nc-auto-hint">누른 사람의 하이웍스 계정으로 보내고, 이 페이지 내용을 본문에 담습니다. 페이지 권한과 상관없이 고른 사람 모두에게 갑니다. 제목·메시지에 @로 넣은 사람은 “이름 직급”으로 들어갑니다. 받는 사람·참조에서 이름을 누르면 이 메일에서 부를 이름(예: 홍길동 팀장님)으로 고칠 수 있습니다.</div>}
           </>
         ),
       };
