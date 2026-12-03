@@ -25,7 +25,8 @@ async def send_mail(*, sender_id: str, to: list[str], subject: str, html: str) -
     try:
         async with httpx.AsyncClient(timeout=20) as client:
             res = await client.post(f"{s.hiworks_api_url.rstrip('/')}/office/v2/webmail/sendMail",
-                                    data=form, headers={"Authorization": f"Bearer {s.hiworks_office_token}"})
+                                    # 하이웍스는 multipart/form-data만 받는다(urlencoded면 "content-type 오류")
+                                    files={k: (None, v) for k, v in form.items()}, headers={"Authorization": f"Bearer {s.hiworks_office_token}"})
         body = res.json()
     except (httpx.HTTPError, ValueError) as e:
         log.warning("hiworks sendMail failed: %r", e)

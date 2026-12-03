@@ -27,8 +27,10 @@ async def test_send_ok(hiworks):
     [r] = seen
     assert str(r.url) == "https://api.hiworks.com/office/v2/webmail/sendMail"
     assert r.headers["authorization"] == "Bearer tok"
-    form = dict(httpx.QueryParams(r.content.decode()))
-    assert form == {"to": "a@x.com,b@x.com", "user_id": "hong", "subject": "(제목 없음)", "content": "<p>x</p>", "save_sent_mail": "Y"}
+    assert r.headers["content-type"].startswith("multipart/form-data")
+    body = r.content.decode()
+    for k, v in {"to": "a@x.com,b@x.com", "user_id": "hong", "subject": "(제목 없음)", "content": "<p>x</p>", "save_sent_mail": "Y"}.items():
+        assert f'name="{k}"\r\n\r\n{v}\r\n' in body
 
 
 async def test_send_rejected(hiworks):
