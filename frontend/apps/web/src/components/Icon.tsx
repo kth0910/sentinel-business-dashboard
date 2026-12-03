@@ -4,6 +4,14 @@ import * as L from 'lucide-react';
 type LucideProps = { size?: number; strokeWidth?: number; className?: string; style?: CSSProperties; fill?: string };
 type LucideComp = (p: LucideProps) => ReactNode;
 const filled = (Comp: LucideComp): LucideComp => (p) => <Comp {...p} fill="currentColor" />;
+// Lucide Lock's shackle is an open arc, so filled(L.Lock) turns it into a solid dome: fill the body only.
+const LockFill: LucideComp = ({ size = 24, strokeWidth = 2, className, style }) => (
+  <svg xmlns="http://www.w3.org/2000/svg" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor"
+    strokeWidth={strokeWidth} strokeLinecap="round" strokeLinejoin="round" className={`lucide lucide-lock ${className ?? ''}`} style={style} aria-hidden="true">
+    <rect width="18" height="11" x="3" y="11" rx="2" ry="2" fill="currentColor" />
+    <path d="M7 11V7a5 5 0 0 1 10 0v4" />
+  </svg>
+);
 
 const lucide: Record<string, LucideComp> = {
   sidebarLeft: L.PanelLeft, inbox: L.Inbox, compose: L.SquarePen, home: L.House, chat: L.MessageCircle, chatBubble: L.MessageCircle,
@@ -52,7 +60,7 @@ const lucide: Record<string, LucideComp> = {
   // Lucide fallbacks for names previously represented by custom drawings.
   xMarkCircleFill: L.CircleX,
   litpage: L.FileText,
-  lockFill: filled(L.Lock),
+  lockFill: LockFill,
   arrowChevronSingleDownFill: L.ChevronDown,
   litAiFace: L.Sparkles,
 
