@@ -17,6 +17,8 @@ from pathlib import Path
 from urllib.parse import quote
 from zoneinfo import ZoneInfo
 
+import css_inline
+
 from app.transfer.parsectx import safe_href
 from app.transfer.snapshot import MEDIA_TYPES, Snapshot, media_source
 from app.transfer.table import to_csv
@@ -41,6 +43,7 @@ class Options:
     database_view: str = "current"  # current | default
     current_views: dict[str, str] = field(default_factory=dict)
     time_zone: str | None = None
+    mail: bool = False  # 메일 본문: 아이콘·제목·커버 없이, 스타일은 태그마다(웹메일이 <style>을 지운다)
 
 
 def safe_name(title: str) -> str:
@@ -521,15 +524,7 @@ class Renderer:
                 if target:
                     out.append(f'<figure class="bookmark"><a href="{esc(target)}">{esc(plain(props.get("caption")) or raw)}</a></figure>')
             elif btype == "table":
-                order = [c for c in (b.get("format") or {}).get("table_block_column_order") or [] if isinstance(c, str)]
-                header = bool((b.get("format") or {}).get("table_block_column_header"))
-                rows = [r for r in kids if r.get("type") == "table_row"]
-                body = "".join(
-                    "<tr>" + "".join(
-                        (f"<th>{self.inline_html((r.get('properties') or {}).get(c))}</th>" if header and ri == 0
-                         else f"<td>{self.inline_html((r.get('properties') or {}).get(c))}</td>") for c in order) + "</tr>"
-                    for ri, r in enumerate(rows))
-                out.append(f'<table class="simple-table"><tbody>{body}</tbody></table>')
+                out.append(self.simple_table(b, kids))
             elif btype == "column_list":
                 cols = "".join(f'<div class="column">{self.html(self.s.children(c), child_dir, depth + 1)}</div>' for c in kids)
                 out.append(f'<div class="column-list">{cols}</div>')
@@ -628,7 +623,49 @@ class Renderer:
         html = self.discussions(b.get("discussions"))
         return f'<aside class="block-comments">{html}</aside>' if html else ""
 
+    def simple_table(self, b: dict, kids: list[dict]) -> str:
+        """표 블록: 칸 너비와 열·행·칸 색(뒤가 앞을 덮는다, 글자색·배경색 따로)을 화면처럼 옮긴다."""
+        fmt = b.get("format") or {}
+        order = [c for c in fmt.get("table_block_column_order") or [] if isinstance(c, str)]
+        col_header, row_header = bool(fmt.get("table_block_column_header")), bool(fmt.get("table_block_row_header"))
+        col_fmt = fmt.get("table_block_column_format") if isinstance(fmt.get("table_block_column_format"), dict) else {}
+
+        def of(d, key: str):
+            return d.get(key) if isinstance(d, dict) else None
+
+        def width(c: str) -> float:
+            w = of(col_fmt.get(c), "width")
+            return w if isinstance(w, (int, float)) and 0 < w < 5000 else 120
+
+        def classes(colors: list) -> str:
+            text = bg = None
+            for c in colors:
+                if isinstance(c, str) and c != "default" and re.fullmatch(r"[a-z]+(_background)?", c):
+                    if c.endswith("_background"):
+                        bg = c
+                    else:
+                        text = c
+            names = " ".join(f"color-{c}" for c in (text, bg) if c)
+            return f' class="{names}"' if names else ""
+
+        body = ""
+        for ri, r in enumerate(k for k in kids if k.get("type") == "table_row"):
+            rf = r.get("format") or {}
+            cells = ""
+            for ci, c in enumerate(order):
+                tag = "th" if (col_header and ri == 0) or (row_header and ci == 0) else "td"
+                cls = classes([of(col_fmt.get(c), "color"), rf.get("block_color"), of(of(rf.get("cell_format"), c), "color")])
+                cells += f"<{tag}{cls}>{self.inline_html((r.get('properties') or {}).get(c))}</{tag}>"
+            body += f"<tr>{cells}</tr>"
+        # 좁은 화면(휴대폰 메일)에서는 줄어들도록 화면 너비까지만, 칸은 비율로
+        total = sum(width(c) for c in order) or 1
+        cols = "".join(f'<col style="width:{width(c) / total * 100:.2f}%">' for c in order)
+        return (f'<table class="simple-table" style="width:100%;max-width:{total:g}px">'
+                f"<colgroup>{cols}</colgroup><tbody>{body}</tbody></table>")
+
     def article(self, b: dict, body: str) -> str:
+        if self.o.mail:
+            return f'<article class="page" id="{esc(b["id"])}"><div class="page-body">{body}</div></article>'
         fmt = b.get("format") or {}
         icon = str(fmt.get("page_icon") or "")
         cover = str(fmt.get("page_cover") or "")
@@ -642,10 +679,11 @@ class Renderer:
         return (f'{cover_html}<article class="page" id="{esc(b["id"])}"><header>{icon_html}<h1 class="page-title">{esc(self.title(b))}</h1>'
                 f'</header>{comments_html}<div class="page-body">{body}</div></article>')
 
-    @staticmethod
-    def document(title: str, articles: str) -> str:
-        return (f'<!doctype html>\n<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">'
-                f"<title>{esc(title)}</title><style>{EXPORT_CSS}</style></head>\n<body>{articles}</body></html>\n")
+    def document(self, title: str, articles: str) -> str:
+        css = EXPORT_CSS + MAIL_CSS if self.o.mail else EXPORT_CSS
+        doc = (f'<!doctype html>\n<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">'
+               f"<title>{esc(title)}</title><style>{css}</style></head>\n<body>{articles}</body></html>\n")
+        return css_inline.inline(doc) if self.o.mail else doc
 
 
 def flatten_paths(files: list[tuple[str, bytes | Path]]) -> list[tuple[str, bytes | Path]]:
@@ -705,7 +743,7 @@ hr{border:none;border-top:1px solid rgba(55,53,47,.16);margin:12px 0}
 img{max-width:100%}
 figcaption{font-size:14px;color:rgba(55,53,47,.65);margin-top:6px}
 table{border-collapse:collapse;margin:8px 0}
-td,th{border:1px solid rgb(233,233,231);padding:6px 8px;text-align:left;vertical-align:top;font-size:14px}
+td,th{border:1px solid rgb(233,233,231);padding:6px 8px;text-align:left;vertical-align:top;font-size:14px;height:21px}
 th{background:rgb(247,246,243);font-weight:500}
 .collection-title{margin:16px 0 6px}
 .column-list{display:flex;gap:46px}.column{flex:1;min-width:0}
@@ -718,6 +756,7 @@ details summary{cursor:pointer}
 .color-gray{color:rgb(120,119,116)}.color-brown{color:rgb(159,107,83)}.color-orange{color:rgb(217,115,13)}.color-yellow{color:rgb(203,145,47)}.color-green{color:rgb(68,131,97)}.color-blue{color:rgb(51,126,169)}.color-purple{color:rgb(144,101,176)}.color-pink{color:rgb(193,76,138)}.color-red{color:rgb(212,76,71)}
 [class$="_background"]{border-radius:3px}
 .color-yellow_background{background:rgb(251,243,219)}.color-gray_background{background:rgb(241,241,239)}.color-blue_background{background:rgb(231,243,248)}.color-red_background{background:rgb(253,235,236)}.color-green_background{background:rgb(237,243,236)}
+.color-brown_background{background:rgb(244,238,238)}.color-orange_background{background:rgb(251,236,221)}.color-purple_background{background:rgb(244,240,247)}.color-pink_background{background:rgb(249,238,243)}
 @media print{article.page{padding:0;max-width:none}.page-cover{height:160px}a{text-decoration:none}}
 .page-comments{margin:0 0 20px}
 .block-comments{margin:4px 0 10px 0;padding:8px 12px;border-left:2px solid rgba(255,203,0,.8);background:rgba(255,203,0,.08);border-radius:4px;font-size:14px}
@@ -728,4 +767,10 @@ details summary{cursor:pointer}
 .comment-time{color:rgba(55,53,47,.5);font-size:12px;margin-left:6px}
 .comment-body{white-space:pre-wrap}
 .discussion-resolved{color:rgba(55,53,47,.5);font-size:12px;margin-top:4px}
+"""
+
+# 메일 본문은 받는 쪽 화면 폭에 맞춰 여백을 줄인다(Options.mail).
+MAIL_CSS = """
+article.page{max-width:none;margin:0;padding:8px 4px 24px}
+body{font-size:15px}
 """

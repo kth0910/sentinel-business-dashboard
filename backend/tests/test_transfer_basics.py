@@ -239,3 +239,43 @@ def test_hit_window():
     assert limits.hit("k", 3, 60_000)
     assert not limits.hit("k", 3, 60_000)
     limits.reset_limits()
+
+
+def _table_snapshot():
+    from app.transfer.snapshot import Snapshot
+
+    page = {"id": "p1", "type": "page", "alive": True, "properties": {"title": [["보고"]]},
+            "format": {"page_icon": "📨"}, "content": ["t1"]}
+    table = {"id": "t1", "type": "table", "alive": True, "parent_id": "p1", "parent_table": "block", "content": ["r1", "r2"],
+             "format": {"table_block_column_order": ["a", "b"], "table_block_column_header": True,
+                        "table_block_column_format": {"a": {"width": 300}, "b": {"color": "gray"}}}}
+    r1 = {"id": "r1", "type": "table_row", "alive": True, "parent_id": "t1", "parent_table": "block",
+          "properties": {"a": [["머리"]], "b": [["둘"]]}}
+    r2 = {"id": "r2", "type": "table_row", "alive": True, "parent_id": "t1", "parent_table": "block",
+          "properties": {"a": [["칸"]]}, "format": {"block_color": "green_background", "cell_format": {"b": {"color": "blue_background"}}}}
+    snap = Snapshot(user_id="u", records={"block": {b["id"]: b for b in (page, table, r1, r2)}})
+    snap.index()
+    return snap
+
+
+def test_html_table_keeps_widths_and_colors():
+    from app.transfer.render import Options, export_tree
+
+    files, root = export_tree(_table_snapshot(), "p1", Options(format="html"))
+    doc = dict(files)[root].decode()
+    # 칸 너비는 비율(300:120), 표는 원래 너비까지만
+    assert 'style="width:100%;max-width:420px"' in doc and '<col style="width:71.43%">' in doc
+    # 열 글자색 + 행 배경, 칸 배경이 행 배경을 덮는다
+    assert '<th class="color-gray">둘</th>' in doc
+    assert '<td class="color-green_background">칸</td>' in doc
+    assert '<td class="color-gray color-blue_background"></td>' in doc
+    assert "📨" in doc and '<h1 class="page-title">보고</h1>' in doc
+
+
+def test_mail_html_has_no_header_and_inline_styles():
+    from app.transfer.render import Options, export_tree
+
+    files, root = export_tree(_table_snapshot(), "p1", Options(format="html", mail=True))
+    doc = dict(files)[root].decode()
+    assert "<style" not in doc and "📨" not in doc and "page-title" not in doc
+    assert "<body style=" in doc and "<td" in doc and "border: 1px solid" in doc

@@ -420,12 +420,12 @@ async def _refs_text(planner: Planner, refs: list[dict]) -> str:
 
 
 async def _page_html(lookup: Lookup, uid: str, page_id: str, time_zone: str | None) -> str:
-    """누른 사람이 읽을 수 있는 범위의 페이지 내용(내보내기 HTML과 같다, 하위 페이지·첨부 파일 제외)."""
+    """누른 사람이 읽을 수 있는 범위의 페이지 내용(메일용 HTML 내보내기: 제목 머리 없이 스타일을 태그마다, 하위 페이지·첨부 파일 제외)."""
     try:
         snap = await collect(lookup, uid, [page_id], include_subpages=False, include_files=False)
     except SnapshotTooLarge:
         raise AutomationError("페이지가 너무 커서 메일에 담을 수 없습니다.") from None
-    got = await run_heavy(export_tree, snap, page_id, Options(format="html", time_zone=time_zone))
+    got = await run_heavy(export_tree, snap, page_id, Options(format="html", time_zone=time_zone, mail=True))
     data = dict(got[0]).get(got[1]) if got else None
     return data.decode("utf-8") if isinstance(data, bytes) else ""
 
@@ -446,9 +446,13 @@ async def _send_mail_step(ctx: RpcContext, lookup: Lookup, planner: Planner, ste
         raise AutomationError("받는 사람의 메일 주소를 찾을 수 없습니다.")
     subject = (await _refs_text(planner, step.get("subject") or [])).strip()
     message = await _refs_text(planner, step.get("message") or [])
-    note = f'<div style="white-space:pre-wrap;font-size:15px;margin:16px">{html.escape(message)}</div>' if message.strip() else ""
+    note = (f'<div style="white-space:pre-wrap;font-size:15px;margin:8px 4px 16px;color:rgb(44,44,43)">{html.escape(message)}</div>'
+            if message.strip() else "")
     content = await _page_html(lookup, uid, page_id, planner.time_zone) if page_id else ""
-    content = content.replace("<body>", f"<body>{note}<hr>", 1) if "<body>" in content else note
+    # 스타일을 태그마다 붙인 뒤라 <body style="…">다
+    content, found = re.subn(r"<body[^>]*>", lambda m: m[0] + note, content, count=1)
+    if not found:
+        content = note
     try:
         await send_mail(sender_id=me.external_id, to=to, subject=subject[:200], html=content)
     except MailError as e:
