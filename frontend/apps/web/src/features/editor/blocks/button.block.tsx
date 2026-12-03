@@ -93,10 +93,23 @@ function ConfigPanel({ block, onDone }: { block: BlockRecord; onDone: () => void
     nameRef.current?.focus();
     nameRef.current?.select();
   }, []);
+  // 바깥을 누르면 닫는다(설정 창에서 띄운 메뉴·팝업과 그 바탕은 바깥으로 치지 않는다)
+  const panelRef = useRef<HTMLDivElement>(null);
+  const doneRef = useRef(onDone);
+  doneRef.current = onDone;
+  useEffect(() => {
+    const on = (e: PointerEvent) => {
+      const t = e.target as Element | null;
+      if (!t?.isConnected || panelRef.current?.contains(t) || t.closest('.lit-overlay-container')) return;
+      doneRef.current();
+    };
+    document.addEventListener('pointerdown', on, true);
+    return () => document.removeEventListener('pointerdown', on, true);
+  }, []);
   const saveName = (v: string) => run('button.rename', (tx) => setTitle(tx, block.id, v ? [[v]] : []), { coalesceKey: `button-name:${block.id}` });
   const setSteps = (actions: AutomationAction[]) => run('button.setActions', (tx) => setFormat(tx, block.id, { button_automation: { trigger: 'button_clicked', v: 2, actions } }), { coalesceKey: `button-steps:${block.id}` });
   return (
-    <div className="nc-button-config" onMouseDown={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()} data-menu-keys="ignore">
+    <div ref={panelRef} className="nc-button-config" onMouseDown={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()} data-menu-keys="ignore">
       <div className="nc-button-config-head">
         <div role="button" className="nc-button-config-icon" aria-label="버튼 아이콘 바꾸기" onClick={(e) => openIconPicker(e.currentTarget, { current: icon, onPick: (v) => run('button.setIcon', (tx) => setFormat(tx, block.id, { page_icon: v ?? undefined })) })}>
           {icon ? <PageIcon icon={icon} size={22} fallback={null} /> : <Icon name="smileFace" size={20} />}
