@@ -132,6 +132,8 @@ User=sentinel
 WorkingDirectory=/opt/sentinel/app/backend
 # 워커 하나로 운영(로그인 시도 제한·실시간 방송이 프로세스 메모리 기준)
 ExecStart=/opt/sentinel/app/backend/.venv/bin/uvicorn app.main:app --host 0.0.0.0 --port $APP_PORT
+# 80번처럼 1024 아래 포트(APP_PORT=80)를 root 없이 쓰게 한다
+AmbientCapabilities=CAP_NET_BIND_SERVICE
 Restart=on-failure
 
 [Install]
