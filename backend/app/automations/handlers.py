@@ -486,14 +486,18 @@ async def _mail_people(ctx: RpcContext, planner: Planner, step: dict, uid: str) 
     return me, to, cc, bcc
 
 
-async def _send_mail_step(ctx: RpcContext, lookup: Lookup, planner: Planner, step: dict, page: dict | None, uid: str) -> None:
+async def _send_mail_step(ctx: RpcContext, lookup: Lookup, planner: Planner, step: dict, page: dict | None, uid: str,
+                          subject_override: Any = None) -> None:
     """누른 사람의 하이웍스 아이디(= 사내 아이디)로, 고른 받는 사람 모두에게 메시지와 페이지 내용을 보낸다.
-    받는 사람의 페이지 권한은 보지 않는다(누른 사람이 골라 보내는 것이고, 내용은 누른 사람이 읽을 수 있는 범위)."""
+    받는 사람의 페이지 권한은 보지 않는다(누른 사람이 골라 보내는 것이고, 내용은 누른 사람이 읽을 수 있는 범위).
+    subject_override: 보내기 전 확인 창에서 이번 한 번만 고친 제목(재보고 등). 비었으면 설정한 제목."""
     me, to_u, cc_u, bcc_u = await _mail_people(ctx, planner, step, uid)
     to, cc, bcc = ([u.email for u in us] for us in (to_u, cc_u, bcc_u))
     page_id = page["id"] if page else None
     names = step.get("names") or {}
     subject = (await _refs_text(planner, step.get("subject") or [], names)).strip()
+    if isinstance(subject_override, str) and subject_override.strip():
+        subject = " ".join(subject_override.split())  # 줄바꿈이 섞여 와도 한 줄로
     message = await _refs_text(planner, step.get("message") or [], names)
     page_doc = await _page_html(lookup, uid, page_id, planner.time_zone) if page_id else ""
     content = _mail_document(subject, message, page_doc)
@@ -519,7 +523,8 @@ async def preview_button_mail(ctx: RpcContext, body: dict[str, Any]) -> dict[str
     except AutomationError as e:
         return {"ok": False, "message": e.message}
     names = step.get("names") or {}
-    return {"ok": True, **{k: [await planner.mail_name(u.id, names) or u.email for u in us]
+    subject = (await _refs_text(planner, step.get("subject") or [], names)).strip()
+    return {"ok": True, "subject": subject, **{k: [await planner.mail_name(u.id, names) or u.email for u in us]
                            for k, us in (("to", to), ("cc", cc), ("bcc", bcc))}}
 
 
@@ -534,6 +539,7 @@ async def run_button_server_steps(ctx: RpcContext, body: dict[str, Any]) -> dict
     planner = Planner(lookup, run_as=uid, actor_id=uid, page=page, now=now_ms(),
                       time_zone=await _time_zone_of(lookup, uid), space_id=space_id)
     context = body.get("context") if isinstance(body.get("context"), dict) else {}
+    subjects = body.get("subjects") if isinstance(body.get("subjects"), dict) else {}
     step_pages = context.get("pages") if isinstance(context.get("pages"), dict) else {}
     results: list[dict] = []
     for step in steps:
@@ -564,7 +570,7 @@ async def run_button_server_steps(ctx: RpcContext, body: dict[str, Any]) -> dict
                             )
                 results.append({"stepId": step["id"], "ok": True})
             elif step["type"] == "mail":
-                await _send_mail_step(ctx, lookup, planner, step, page, uid)
+                await _send_mail_step(ctx, lookup, planner, step, page, uid, subjects.get(step["id"]))
                 results.append({"stepId": step["id"], "ok": True})
             elif step["type"] == "webhook":
                 raise AutomationError(WEBHOOK_MESSAGE)

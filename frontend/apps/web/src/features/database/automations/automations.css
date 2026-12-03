@@ -158,5 +158,8 @@
 
 
 .nc-auto-confirm { padding: 14px; display: flex; flex-direction: column; gap: 12px; font-size: 14px; }
+.nc-auto-confirm-field { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--lp-text-secondary); }
+.nc-auto-confirm-field .nc-input { box-shadow: 0 0 0 1px var(--lp-border-primary-transparent); font-size: 14px; color: var(--lp-text-primary); }
+.nc-auto-confirm-field .nc-input:focus-within { box-shadow: var(--lp-input-focus-ring); }
 .nc-auto-confirm-btns { display: flex; flex-direction: column; gap: 6px; }
 .nc-auto-confirm-btns .nc-btn { height: 32px; justify-content: center; }

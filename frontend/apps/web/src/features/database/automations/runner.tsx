@@ -62,21 +62,45 @@ function confirmPopup(step: Extract<AutomationAction, { type: 'confirm' }>, anch
   });
 }
 
-type MailPreview = { ok: boolean; message?: string; to?: string[]; cc?: string[]; bcc?: string[] };
+type MailPreview = { ok: boolean; message?: string; subject?: string; to?: string[]; cc?: string[]; bcc?: string[] };
 
-/** 메일 보내기 전 확인: "메일을 OOO님께 전송하시겠습니까?" + 참조·숨은참조(서버가 실제로 보낼 사람과 부를 이름을 알려 준다) */
-async function mailConfirm(source: Record<string, unknown>, stepId: string, anchor: HTMLElement | null): Promise<boolean> {
+/** 메일 보내기 전 확인: "메일을 OOO님께 전송하시겠습니까?" + 참조·숨은참조(서버가 실제로 보낼 사람과 부를 이름을 알려 준다).
+ *  제목은 이번 한 번만 고칠 수 있다(재보고 등). 취소하면 null, 보내면 고친 제목(안 고쳤으면 undefined). */
+async function mailConfirm(source: Record<string, unknown>, stepId: string, anchor: HTMLElement | null): Promise<{ subject?: string } | null> {
   const pv = await api<MailPreview>('previewButtonMail', { ...source, stepId });
   if (!pv.ok) throw new AutomationError(pv.message ?? '메일 받는 사람을 확인하지 못했습니다.');
   const honor = (n: string) => (n.endsWith('님') ? n : `${n}님`);
-  return confirmPopup({
-    id: stepId, type: 'confirm', continue_label: '확인',
-    message: [
-      `메일을 ${(pv.to ?? []).map(honor).join(', ')}께 전송하시겠습니까?`,
-      ...(pv.cc?.length ? [`참조 : ${pv.cc.join(', ')}`] : []),
-      ...(pv.bcc?.length ? [`숨은참조 : ${pv.bcc.join(', ')}`] : []),
-    ].join('\n'),
-  }, anchor, 320);
+  const message = [
+    `메일을 ${(pv.to ?? []).map(honor).join(', ')}께 전송하시겠습니까?`,
+    ...(pv.cc?.length ? [`참조 : ${pv.cc.join(', ')}`] : []),
+    ...(pv.bcc?.length ? [`숨은참조 : ${pv.bcc.join(', ')}`] : []),
+  ].join('\n');
+  const original = pv.subject ?? '';
+  let subject = original;
+  return new Promise((resolve) => {
+    let answered = false;
+    const answer = (close: () => void, ok: boolean) => {
+      answered = true;
+      close();
+      const s = subject.trim();
+      resolve(ok ? { subject: s && s !== original ? s : undefined } : null);
+    };
+    openOverlay((close) => (
+      <PopoverSurface width={420}>
+        <div className="nc-auto-confirm" role="alertdialog" aria-label="메일 보내기 확인">
+          <div style={{ whiteSpace: 'pre-line' }}>{message}</div>
+          <label className="nc-auto-confirm-field">
+            <span>제목</span>
+            <div className="nc-input"><input defaultValue={original} onChange={(e) => { subject = e.target.value; }} /></div>
+          </label>
+          <div className="nc-auto-confirm-btns">
+            <button className="nc-btn primary" autoFocus onClick={() => answer(close, true)}>확인</button>
+            <button className="nc-btn outline" onClick={() => answer(close, false)}>취소</button>
+          </div>
+        </div>
+      </PopoverSurface>
+    ), { anchor: anchor ?? undefined, placement: anchor ? 'bottom-start' : 'center', offset: 6, onClose: () => { if (!answered) resolve(null); } });
+  });
 }
 
 function lookups(surface: ButtonRun['surface'], collectionId: string | undefined) {
@@ -149,6 +173,7 @@ export async function runButtonSteps(r: ButtonRun): Promise<void> {
   const serverSteps: string[] = [];
   const source = r.surface === 'button_block' ? { blockId: r.block?.id } : { rowId: r.page?.id, propertyId: r.propertyId };
   let mailed = false;
+  const subjects: Record<string, string> = {}; // 확인 창에서 이번 한 번만 고친 메일 제목
   const later: (() => void)[] = [];
   try {
     for (const step of r.steps) {
@@ -164,7 +189,11 @@ export async function runButtonSteps(r: ButtonRun): Promise<void> {
         case 'insert_blocks': if (r.block) planner.insertBlocks(step, records.get<BlockRecord>('block', r.block.id) ?? r.block); break;
         case 'mail':
           // 취소하면 아무것도 하지 않는다(앞 단계도 반영하지 않음)
-          if (!(await mailConfirm(source, step.id, r.anchor))) return;
+          {
+            const ok = await mailConfirm(source, step.id, r.anchor);
+            if (!ok) return;
+            if (ok.subject) subjects[step.id] = ok.subject;
+          }
           serverSteps.push(step.id);
           mailed = true;
           break;
@@ -193,7 +222,7 @@ export async function runButtonSteps(r: ButtonRun): Promise<void> {
     const pages: Record<string, string[]> = {};
     for (const [k, v] of planner.stepPages) pages[k] = v.ids;
     try {
-      const res = await api<{ ok: boolean; message?: string }>('runButtonServerSteps', { ...source, stepIds: serverSteps, context: { pages } });
+      const res = await api<{ ok: boolean; message?: string }>('runButtonServerSteps', { ...source, stepIds: serverSteps, subjects, context: { pages } });
       if (!res.ok) toast(res.message ? `버튼을 실행하지 못했습니다: ${res.message}` : '버튼을 실행하지 못했습니다');
       else if (mailed) toast('전송되었습니다');
     } catch (e) {

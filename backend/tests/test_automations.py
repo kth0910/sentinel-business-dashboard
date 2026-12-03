@@ -389,6 +389,7 @@ async def test_button_mail(client, db, dbws, monkeypatch):
     pv = (await call(client, "previewButtonMail", {"blockId": bid, "stepId": "m1"})).json()
     assert pv["ok"] is True and len(pv["to"]) == 2 and pv["to"][0] == "김 팀장님", pv
     assert pv["cc"] == [f"{me.name} 수습사원"] and pv["bcc"] == [] and not sent
+    assert pv["subject"] == f"주간 보고 {me.name} 수습사원"
     assert (await call(client, "previewButtonMail", {"blockId": bid, "stepId": "nope"})).json()["ok"] is False
     res = await call(client, "runButtonServerSteps", {"blockId": bid, "stepIds": ["m1"]})
     assert res.json()["ok"] is True, res.text
@@ -403,6 +404,13 @@ async def test_button_mail(client, db, dbws, monkeypatch):
     assert re.search(r"부탁 \d{8}\D", m["html"]) and not re.search(r"부탁 \d{4}-", m["html"]) and '<article class="page"' in m["html"]
     # 카드 틀(표 + bgcolor, Outlook용) 위에 제목, 페이지의 <style>은 남지 않는다
     assert 'bgcolor="#ffffff"' in m["html"] and f"주간 보고 {me.name} 수습사원</div>" in m["html"] and "<style" not in m["html"]
+    # 확인 창에서 이번 한 번만 고친 제목(재보고): 줄바꿈은 한 줄로, 빈 제목은 설정한 제목, 버튼 설정은 그대로
+    sent.clear()
+    for given, want in (("주간 보고\n재보고(1차) 件", "주간 보고 재보고(1차) 件"), ("  ", f"주간 보고 {me.name} 수습사원")):
+        res = await call(client, "runButtonServerSteps", {"blockId": bid, "stepIds": ["m1"], "subjects": {"m1": given}})
+        assert res.json()["ok"] is True, res.text
+        assert sent.pop()["subject"] == want
+    assert (await call(client, "previewButtonMail", {"blockId": bid, "stepId": "m1"})).json()["subject"] == f"주간 보고 {me.name} 수습사원"
 
 
 async def test_mail_rejected_in_automation(client, dbws):
