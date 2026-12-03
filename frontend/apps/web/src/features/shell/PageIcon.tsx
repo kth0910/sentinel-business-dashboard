@@ -35,7 +35,8 @@ export function PageIcon({ block, icon, size = 20, fallback = 'page', className 
     );
   }
   return (
-    <div className={`lit-record-icon notranslate ${className ?? ''}`} style={{ width: size, height: size }}>
+    // 이모지 글꼴(Segoe UI Emoji 등)은 글자 폭·높이가 상자보다 커서 왼쪽 위에 붙으면 오른쪽 아래로 밀려 보인다 → 가운데 정렬
+    <div className={`lit-record-icon notranslate ${className ?? ''}`} style={{ width: size, height: size, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
       <span role="img" style={{ fontSize: size * 0.9, lineHeight: 1, fontFamily: '"Apple Color Emoji", "Segoe UI Emoji", NotoColorEmoji, "Noto Color Emoji", "Segoe UI Symbol", "Android Emoji", EmojiSymbols' }}>
         {value}
       </span>
