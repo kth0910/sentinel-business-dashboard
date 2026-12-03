@@ -13,7 +13,7 @@ import { COLOR_LABELS, COLOR_NAMES } from '@nc/shared/colors.ts';
 import { length, toPlainText, type RichText } from '@nc/shared/richtext.ts';
 import { registerBlock, type BlockProps } from '../Block.tsx';
 import { RichTextEditable, type LeafApi } from '../RichTextEditable.tsx';
-import { commitText, toggleMark } from '../textHandlers.ts';
+import { commitText, insertTextAtSelection, toggleMark } from '../textHandlers.ts';
 import { openMenu, type MenuDef, type MenuItemDef } from '../../../components/Menu.tsx';
 import { Icon } from '../../../components/Icon.tsx';
 import { useRecords } from '../../../lib/hooks.ts';
@@ -404,11 +404,8 @@ function TableCell({ table, row, col, r, c, readOnly, onEscape, onNavigate }: { 
         e.preventDefault();
         const plain = e.clipboardData.getData('text/plain').replace(/\r\n?/g, '\n').replace(/\t/g, ' ');
         if (!plain) return;
-        const sel = api.selection() ?? { start: 0, end: 0 };
-        const cur = toPlainText(api.value());
-        const nextText = cur.slice(0, sel.start) + plain + cur.slice(sel.end);
-        commitText(row.id, col, nextText ? [[nextText]] : [], sel.start + plain.length, { coalesce: false, action: 'paste' });
-        useEditor.getState().requestFocus(row.id, sel.start + plain.length, { property: col });
+        // 칸의 나머지 글은 서식(굵게·색 등)을 그대로 둔다
+        insertTextAtSelection(row.id, col, api, plain, { coalesce: false, action: 'paste' });
       }}
       onKeyDown={(e, api) => {
         const mod = e.metaKey || e.ctrlKey;
@@ -435,13 +432,8 @@ function TableCell({ table, row, col, r, c, readOnly, onEscape, onNavigate }: { 
         }
         if (e.key === 'Enter' && !e.nativeEvent.isComposing) {
           e.preventDefault();
-          if (e.shiftKey) {
-            const sel = api.selection() ?? { start: 0, end: 0 };
-            const cur = toPlainText(api.value());
-            const t = cur.slice(0, sel.start) + '\n' + cur.slice(sel.end);
-            commitText(row.id, col, [[t]], sel.start + 1, { coalesce: false });
-            useEditor.getState().requestFocus(row.id, sel.start + 1, { property: col });
-          } else onNavigate('down', api, e);
+          if (e.shiftKey) insertTextAtSelection(row.id, col, api, '\n', { coalesce: false });
+          else onNavigate('down', api, e);
           return;
         }
         if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && !e.shiftKey && !mod) {

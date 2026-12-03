@@ -550,12 +550,12 @@ function suggestModeKey(e: ReactKeyboardEvent<HTMLElement>, api: LeafApi, blockI
   }
 }
 
-export function insertTextAtSelection(blockId: string, property: string, api: LeafApi, s: string) {
+export function insertTextAtSelection(blockId: string, property: string, api: LeafApi, s: string, opts?: { coalesce?: boolean; action?: string }) {
   const sel = api.selection() ?? { start: 0, end: 0 };
   const value = api.value();
   let next = deleteRange(value, sel.start, sel.end);
   next = insertText(next, sel.start, s, annotationsAt(value, sel.start));
-  commitText(blockId, property, next, sel.start + s.length);
+  commitText(blockId, property, next, sel.start + s.length, opts);
   useEditor.getState().requestFocus(blockId, sel.start + s.length, { property });
 }
 
