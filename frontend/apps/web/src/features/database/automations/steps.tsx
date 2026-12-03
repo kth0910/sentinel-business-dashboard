@@ -470,7 +470,6 @@ function StepBody({ step, c, onChange, readOnly, props }: { step: AutomationActi
             )}
             <div className="nc-auto-field-label">메시지</div>
             <RefsField c={c} value={step.message} onChange={(message) => onChange({ ...step, message })} placeholder={mail ? '본문 위에 붙일 메시지(선택)' : '메시지 입력, @로 언급'} multiline ariaLabel="메시지" />
-            {mail && <div className="nc-auto-hint">누른 사람의 하이웍스 계정으로 보내고, 이 페이지 내용을 본문에 담습니다. 페이지 권한과 상관없이 고른 사람 모두에게 갑니다. 제목·메시지에 @로 넣은 사람은 “이름 직급”으로 들어갑니다. 받는 사람·참조에서 이름을 누르면 이 메일에서 부를 이름(예: 홍길동 팀장님)으로 고칠 수 있습니다.</div>}
           </>
         ),
       };

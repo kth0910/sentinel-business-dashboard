@@ -383,6 +383,11 @@ async def test_button_mail(client, db, dbws, monkeypatch):
     # 직급이 없으면 누른 사람은 이름만('@' 없이)
     assert sent.pop()["subject"] == f"주간 보고 {me.name}"
     await fill_company_job(db, me, "컨설팅팀", "수습사원")
+    # 보내기 전 확인 창: 메일에서 부르는 이름(고친 이름 > 이름 직급), 겹치는 주소는 앞 칸에만, 보내지는 않는다
+    pv = (await call(client, "previewButtonMail", {"blockId": bid, "stepId": "m1"})).json()
+    assert pv["ok"] is True and len(pv["to"]) == 2 and pv["to"][0] == "김 팀장님", pv
+    assert pv["cc"] == [f"{me.name} 수습사원"] and pv["bcc"] == [] and not sent
+    assert (await call(client, "previewButtonMail", {"blockId": bid, "stepId": "nope"})).json()["ok"] is False
     res = await call(client, "runButtonServerSteps", {"blockId": bid, "stepIds": ["m1"]})
     assert res.json()["ok"] is True, res.text
     [m] = sent

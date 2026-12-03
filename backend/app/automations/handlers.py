@@ -458,28 +458,40 @@ def _mail_document(subject: str, message: str, page_doc: str) -> str:
     )
 
 
-async def _send_mail_step(ctx: RpcContext, lookup: Lookup, planner: Planner, step: dict, page: dict | None, uid: str) -> None:
-    """누른 사람의 하이웍스 아이디(= 사내 아이디)로, 고른 받는 사람 모두에게 메시지와 페이지 내용을 보낸다.
-    받는 사람의 페이지 권한은 보지 않는다(누른 사람이 골라 보내는 것이고, 내용은 누른 사람이 읽을 수 있는 범위)."""
+async def _mail_people(ctx: RpcContext, planner: Planner, step: dict, uid: str) -> tuple[User, list[User], list[User], list[User]]:
+    """(보내는 사람, 받는 사람, 참조, 숨은참조). 메일 주소가 겹치면 앞 칸에만 남긴다."""
     targets = await planner.notify_targets(step)
     if not targets:
         raise AutomationError("받는 사람을 한 명 이상 고르세요.")
     cc_ids = await planner.notify_targets({"id": step["id"], "target": {"type": "users", **step["cc"]}}) if step.get("cc") else []
     bcc_ids = await planner.notify_targets({"id": step["id"], "target": {"type": "users", **step["bcc"]}}) if step.get("bcc") else []
-    page_id = page["id"] if page else None
     users = {u.id: u for u in (await ctx.db.scalars(select(User).where(User.id.in_([uid, *targets, *cc_ids, *bcc_ids])))).all()}
     me = users.get(uid)
     if not me or me.auth_source != COMPANY_SOURCE or not me.external_id:
         raise AutomationError("사내 계정으로 로그인한 사람만 메일을 보낼 수 있습니다.")
+    seen: set[str] = set()
 
-    def emails(ids: list[str], skip: list[str]) -> list[str]:
-        return [e for e in dict.fromkeys(users[t].email for t in ids if t in users and users[t].email) if e not in skip]
+    def pick(ids: list[str]) -> list[User]:
+        out = []
+        for t in ids:
+            u = users.get(t)
+            if u and u.email and u.email not in seen:
+                seen.add(u.email)
+                out.append(u)
+        return out
 
-    to = emails(targets, [])
+    to, cc, bcc = pick(targets), pick(cc_ids), pick(bcc_ids)
     if not to:
         raise AutomationError("받는 사람의 메일 주소를 찾을 수 없습니다.")
-    cc = emails(cc_ids, to)  # 받는 사람과 겹치면 한 번만
-    bcc = emails(bcc_ids, to + cc)
+    return me, to, cc, bcc
+
+
+async def _send_mail_step(ctx: RpcContext, lookup: Lookup, planner: Planner, step: dict, page: dict | None, uid: str) -> None:
+    """누른 사람의 하이웍스 아이디(= 사내 아이디)로, 고른 받는 사람 모두에게 메시지와 페이지 내용을 보낸다.
+    받는 사람의 페이지 권한은 보지 않는다(누른 사람이 골라 보내는 것이고, 내용은 누른 사람이 읽을 수 있는 범위)."""
+    me, to_u, cc_u, bcc_u = await _mail_people(ctx, planner, step, uid)
+    to, cc, bcc = ([u.email for u in us] for us in (to_u, cc_u, bcc_u))
+    page_id = page["id"] if page else None
     names = step.get("names") or {}
     subject = (await _refs_text(planner, step.get("subject") or [], names)).strip()
     message = await _refs_text(planner, step.get("message") or [], names)
@@ -489,6 +501,26 @@ async def _send_mail_step(ctx: RpcContext, lookup: Lookup, planner: Planner, ste
         await send_mail(sender_id=me.external_id, to=to, cc=cc, bcc=bcc, subject=subject[:200], html=content)
     except MailError as e:
         raise AutomationError(e.message) from None
+
+
+@rpc("previewButtonMail")
+async def preview_button_mail(ctx: RpcContext, body: dict[str, Any]) -> dict[str, Any]:
+    """보내기 전 확인 창에 띄울 받는 사람·참조·숨은참조 이름(메일에서 부르는 이름). 보내지는 않는다."""
+    uid = require_user(ctx)
+    lookup = Lookup(ctx.db)
+    steps, page, space_id, _ = await _button_source(lookup, body, uid)
+    step = next((s for s in steps if s["id"] == body.get("stepId") and s["type"] == "mail"), None)
+    if step is None:
+        return {"ok": False, "message": "메일 단계를 찾을 수 없습니다."}
+    planner = Planner(lookup, run_as=uid, actor_id=uid, page=page, now=now_ms(),
+                      time_zone=await _time_zone_of(lookup, uid), space_id=space_id)
+    try:
+        _, to, cc, bcc = await _mail_people(ctx, planner, step, uid)
+    except AutomationError as e:
+        return {"ok": False, "message": e.message}
+    names = step.get("names") or {}
+    return {"ok": True, **{k: [await planner.mail_name(u.id, names) or u.email for u in us]
+                           for k, us in (("to", to), ("cc", cc), ("bcc", bcc))}}
 
 
 @rpc("runButtonServerSteps")
