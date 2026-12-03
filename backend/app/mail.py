@@ -15,13 +15,17 @@ class MailError(Exception):
         self.message = message
 
 
-async def send_mail(*, sender_id: str, to: list[str], subject: str, html: str) -> list[str]:
+async def send_mail(*, sender_id: str, to: list[str], subject: str, html: str,
+                    cc: list[str] | None = None, bcc: list[str] | None = None) -> list[str]:
     """`sender_id`(하이웍스 아이디) 이름으로 보낸다. 받은 주소 목록을 돌려준다. 실패하면 MailError(한국어)."""
     s = get_settings()
     if not s.hiworks_office_token:
         raise MailError("메일 발송이 설정되지 않았습니다. 관리자에게 문의하세요.")
     form = {"to": ",".join(to), "user_id": sender_id, "subject": subject or "(제목 없음)",
             "content": html, "save_sent_mail": "Y"}
+    for k, v in (("cc", cc), ("bcc", bcc)):  # 참조·숨은참조(쉼표로 구분, 없으면 안 보냄)
+        if v:
+            form[k] = ",".join(v)
     try:
         async with httpx.AsyncClient(timeout=20) as client:
             res = await client.post(f"{s.hiworks_api_url.rstrip('/')}/office/v2/webmail/sendMail",

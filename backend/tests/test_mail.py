@@ -31,6 +31,10 @@ async def test_send_ok(hiworks):
     body = r.content.decode()
     for k, v in {"to": "a@x.com,b@x.com", "user_id": "hong", "subject": "(제목 없음)", "content": "<p>x</p>", "save_sent_mail": "Y"}.items():
         assert f'name="{k}"\r\n\r\n{v}\r\n' in body
+    assert 'name="cc"' not in body and 'name="bcc"' not in body  # 참조가 없으면 칸을 보내지 않는다
+    await mail.send_mail(sender_id="hong", to=["a@x.com"], cc=["c@x.com", "d@x.com"], bcc=["e@x.com"], subject="s", html="x")
+    body = seen[-1].content.decode()
+    assert 'name="cc"\r\n\r\nc@x.com,d@x.com\r\n' in body and 'name="bcc"\r\n\r\ne@x.com\r\n' in body
 
 
 async def test_send_rejected(hiworks):

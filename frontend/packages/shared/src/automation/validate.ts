@@ -250,6 +250,7 @@ export function validateSteps(actions: AutomationAction[], trigger: AutomationTr
         } else if (!look.schema?.[a.target.property] || look.schema[a.target.property].type !== 'person') {
           issue('대상 속성이 없습니다', '다른 대상 속성을 선택하거나 이 단계를 삭제하세요');
         }
+        if (a.type === 'mail' && [a.cc, a.bcc].some((x) => (x?.user_ids.length ?? 0) > LIMITS.notifyUsers)) issue('참조할 사람이 너무 많습니다', `최대 ${LIMITS.notifyUsers}명까지 선택하세요`);
         if (a.type === 'notify' && !a.message.length) issue('알림 메시지를 추가하세요', '이 자동화를 켜려면 메시지를 추가하거나 이 단계를 삭제하세요');
         const p = refsProblem(a.message, seen, st) ?? (a.type === 'mail' ? refsProblem(a.subject, seen, st) : null);
         if (p) issue(p);

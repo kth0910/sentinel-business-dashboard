@@ -9,7 +9,7 @@ import { toPlainText } from '@nc/shared/richtext.ts';
 import { FILTER_OPERATOR_LABELS, defaultFilterOperator, filterOperatorsFor, propertyTypeMeta, type FilterGroup, type PropertyFilterLeaf } from '@nc/shared/database/index.ts';
 import {
   ACTION_META, ACTION_ORDER, LIMITS, WEBHOOK_SECRET_MASK, contextLabel, type ActionType, type AutomationAction, type PeekTarget, type PropertyEdit, type ValidationIssue,
-  type ValueRef,
+  type ContextKey, type ValueRef,
 } from '@nc/shared/automation/index.ts';
 import { newId } from '@nc/shared/ids.ts';
 import { records } from '../../../lib/store/records.ts';
@@ -317,6 +317,31 @@ const INSERT_LABELS: Record<string, [string, string]> = {
 
 // ------------------------------------------------------------------ one card
 
+type UserPick = { user_ids: string[]; dynamic?: ContextKey[] };
+
+/** 사람 고르기 줄(받는 사람·참조·숨은참조): 이 버튼/워크플로의 사람(누른 사람 등)과 워크스페이스 멤버 */
+function UserPicks({ c, value: t, onChange, readOnly, title }: { c: EditorCtx; value: UserPick; onChange: (v: UserPick) => void; readOnly?: boolean; title: string }) {
+  return (
+    <div className="nc-auto-row">
+      <div className="nc-auto-row-value">
+        {(t.dynamic ?? []).map((k) => <span key={k} className="nc-auto-chip"><Icon name="person" size={12} />{contextLabel(k, ctxSurface(c))}</span>)}
+        {t.user_ids.map((id) => <span key={id} className="nc-auto-pill static"><UserAvatar userId={id} size={18} /><span>{records.get<any>('lit_user', id)?.name ?? '알 수 없음'}</span></span>)}
+        {!readOnly && (
+          <span role="button" className="nc-auto-pill placeholder" onClick={(e) => openKeepMenu(e.currentTarget, {
+            width: 280, search: `최대 ${LIMITS.notifyUsers}명 선택…`,
+            sections: [
+              { title: c.surface === 'automation' ? '이 워크플로에서' : '이 버튼에서', items: (['actor', ...(c.surface === 'automation' ? ['page_creator'] : [])] as ('actor' | 'page_creator')[]).map((k) => ({ id: k, label: contextLabel(k, ctxSurface(c)), icon: 'person', checked: (t.dynamic ?? []).includes(k), onSelect: () => { const d = t.dynamic ?? []; onChange({ ...t, dynamic: d.includes(k) ? d.filter((x) => x !== k) : [...d, k] }); } })) },
+              { title, items: workspaceMembers().map((u) => ({ id: u.id, label: u.name || u.email, text: `${u.name} ${u.email}`, icon: <UserAvatar userId={u.id} size={20} />, checked: t.user_ids.includes(u.id), onSelect: () => onChange({ ...t, user_ids: t.user_ids.includes(u.id) ? t.user_ids.filter((x) => x !== u.id) : [...t.user_ids, u.id].slice(0, LIMITS.notifyUsers) }) })) },
+            ],
+          }, { placement: 'bottom-start', parent: overlayIdOf(e.currentTarget), backdrop: 'transparent' })}>
+            <span>{t.user_ids.length + (t.dynamic?.length ?? 0) ? '편집' : `최대 ${LIMITS.notifyUsers}명 선택…`}</span>
+          </span>
+        )}
+      </div>
+    </div>
+  );
+}
+
 function StepBody({ step, c, onChange, readOnly, props }: { step: AutomationAction; c: EditorCtx; onChange: (s: AutomationAction) => void; readOnly?: boolean; props: StepListProps }): { title: ReactNode; body: ReactNode } {
   const meta = ACTION_META[step.type];
   switch (step.type) {
@@ -394,23 +419,7 @@ function StepBody({ step, c, onChange, readOnly, props }: { step: AutomationActi
         body: (
           <>
             {t.type === 'users' ? (
-              <div className="nc-auto-row">
-                <div className="nc-auto-row-value">
-                  {(t.dynamic ?? []).map((k) => <span key={k} className="nc-auto-chip"><Icon name="person" size={12} />{contextLabel(k, ctxSurface(c))}</span>)}
-                  {t.user_ids.map((id) => <span key={id} className="nc-auto-pill static"><UserAvatar userId={id} size={18} /><span>{records.get<any>('lit_user', id)?.name ?? '알 수 없음'}</span></span>)}
-                  {!readOnly && (
-                    <span role="button" className="nc-auto-pill placeholder" onClick={(e) => openKeepMenu(e.currentTarget, {
-                      width: 280, search: `최대 ${LIMITS.notifyUsers}명 선택…`,
-                      sections: [
-                        { title: c.surface === 'automation' ? '이 워크플로에서' : '이 버튼에서', items: (['actor', ...(c.surface === 'automation' ? ['page_creator'] : [])] as ('actor' | 'page_creator')[]).map((k) => ({ id: k, label: contextLabel(k, ctxSurface(c)), icon: 'person', checked: (t.dynamic ?? []).includes(k), onSelect: () => { const d = t.dynamic ?? []; onChange({ ...step, target: { ...t, dynamic: d.includes(k) ? d.filter((x) => x !== k) : [...d, k] } }); } })) },
-                        { title: mail ? '메일 받을 사람' : '알림 받을 사람', items: workspaceMembers().map((u) => ({ id: u.id, label: u.name || u.email, text: `${u.name} ${u.email}`, icon: <UserAvatar userId={u.id} size={20} />, checked: t.user_ids.includes(u.id), onSelect: () => onChange({ ...step, target: { ...t, user_ids: t.user_ids.includes(u.id) ? t.user_ids.filter((x) => x !== u.id) : [...t.user_ids, u.id].slice(0, LIMITS.notifyUsers) } }) })) },
-                      ],
-                    }, { placement: 'bottom-start', parent: overlayIdOf(e.currentTarget), backdrop: 'transparent' })}>
-                      <span>{t.user_ids.length + (t.dynamic?.length ?? 0) ? '편집' : `최대 ${LIMITS.notifyUsers}명 선택…`}</span>
-                    </span>
-                  )}
-                </div>
-              </div>
+              <UserPicks c={c} value={t} readOnly={readOnly} title={mail ? '메일 받을 사람' : '알림 받을 사람'} onChange={(v) => onChange({ ...step, target: { ...t, ...v } })} />
             ) : (
               <div className="nc-auto-row">
                 <div className="nc-auto-row-value">
@@ -422,6 +431,10 @@ function StepBody({ step, c, onChange, readOnly, props }: { step: AutomationActi
             )}
             {step.type === 'mail' && (
               <>
+                <div className="nc-auto-field-label">참조</div>
+                <UserPicks c={c} value={step.cc ?? { user_ids: [] }} readOnly={readOnly} title="참조할 사람" onChange={(cc) => onChange({ ...step, cc })} />
+                <div className="nc-auto-field-label">숨은참조</div>
+                <UserPicks c={c} value={step.bcc ?? { user_ids: [] }} readOnly={readOnly} title="숨은참조할 사람" onChange={(bcc) => onChange({ ...step, bcc })} />
                 <div className="nc-auto-field-label">제목</div>
                 <RefsField c={c} value={step.subject} onChange={(subject) => onChange({ ...step, subject })} placeholder="메일 제목" ariaLabel="제목" />
               </>

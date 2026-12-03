@@ -151,6 +151,9 @@ export type AutomationAction =
     target: { type: 'users'; user_ids: string[]; dynamic?: ContextKey[] } | { type: 'property'; property: string };
     subject: ValueRef[];
     message: ValueRef[];
+    /** 참조·숨은참조(사람만) */
+    cc?: { user_ids: string[]; dynamic?: ContextKey[] };
+    bcc?: { user_ids: string[]; dynamic?: ContextKey[] };
   }
   /** connected action that can't run yet (shown disabled): Send Slack notification to… */
   | { id: string; type: 'slack' };

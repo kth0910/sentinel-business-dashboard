@@ -186,6 +186,13 @@ def _js_str(x: Any) -> str:
     return str(x)
 
 
+def _clean_users(tg: dict) -> dict:
+    uids = [x for x in (tg.get("user_ids") if isinstance(tg.get("user_ids"), list) else [])
+            if isinstance(x, str) and _SHORT_ID.match(x)][:LIMITS["notify_users"]]
+    dyn = [k for k in (tg.get("dynamic") if isinstance(tg.get("dynamic"), list) else []) if k in CONTEXT_KEYS][:3]
+    return {"user_ids": uids, "dynamic": dyn}
+
+
 def clean_actions(items: Any) -> list[dict]:
     out: list[dict] = []
     for a in (items if isinstance(items, list) else [])[:LIMITS["steps"]]:
@@ -213,13 +220,13 @@ def clean_actions(items: Any) -> list[dict]:
             if tg.get("type") == "property" and isinstance(tg.get("property"), str):
                 target: dict = {"type": "property", "property": _str(tg["property"], 100)}
             else:
-                uids = [x for x in (tg.get("user_ids") if isinstance(tg.get("user_ids"), list) else [])
-                        if isinstance(x, str) and _SHORT_ID.match(x)][:LIMITS["notify_users"]]
-                dyn = [k for k in (tg.get("dynamic") if isinstance(tg.get("dynamic"), list) else []) if k in CONTEXT_KEYS][:3]
-                target = {"type": "users", "user_ids": uids, "dynamic": dyn}
+                target = {"type": "users", **_clean_users(tg)}
             step = {"id": aid, "type": t, "target": target, "message": clean_refs(a.get("message"))}
             if t == "mail":
                 step["subject"] = clean_refs(a.get("subject"))
+                for k in ("cc", "bcc"):  # 참조·숨은참조(사람만)
+                    if isinstance(a.get(k), dict):
+                        step[k] = _clean_users(a[k])
             out.append(step)
         elif t in ("webhook", "define_variables", "slack", "agent", "open", "confirm", "insert_blocks"):
             # 저장은 하되(화면이 보낸 단계를 알리기 위해) 검사에서 거절된다

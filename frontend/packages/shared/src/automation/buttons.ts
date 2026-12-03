@@ -82,7 +82,7 @@ export function buttonBlockSteps(block: BlockRecord | undefined, schemaOf?: (col
         return { id, type: 'open', target: a.pageId ? { type: 'page', page_id: a.pageId } : a.url ? { type: 'url', url: a.url } : null };
       case 'agent': return { id, type: 'agent', message: String(a.prompt ?? a.message ?? '') };
       case 'variables': return { id, type: 'define_variables', variables: [] };
-      case 'mail': return { id, type: 'mail', target: a.target ?? { type: 'users', user_ids: [] }, subject: Array.isArray(a.subject) ? a.subject : [], message: Array.isArray(a.message) ? a.message : [] };
+      case 'mail': return { id, type: 'mail', target: a.target ?? { type: 'users', user_ids: [] }, subject: Array.isArray(a.subject) ? a.subject : [], message: Array.isArray(a.message) ? a.message : [], ...(a.cc ? { cc: a.cc } : {}), ...(a.bcc ? { bcc: a.bcc } : {}) };
       case 'slack': return { id, type: 'slack' };
       default: return { id, type: 'confirm', message: '' };
     }

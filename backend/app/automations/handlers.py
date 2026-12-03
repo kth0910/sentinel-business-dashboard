@@ -431,7 +431,7 @@ async def _page_html(lookup: Lookup, uid: str, page_id: str, time_zone: str | No
 
 
 def _mail_document(subject: str, message: str, page_doc: str) -> str:
-    """연회색 바탕 가운데 흰 카드: 위에 제목(파란 띠), 메시지, 페이지 내용, 바닥글.
+    """연회색 바탕 가운데 흰 카드: 위에 제목(파란 띠), 메시지(꾸밈 없는 글), 페이지 내용, 바닥글.
     Outlook(워드 엔진)은 div 여백·max-width를 무시해서 틀은 표와 width·bgcolor 속성으로 짠다."""
     font = html.escape(MAIL_FONT)
     m = re.search(r"<body[^>]*>(.*)</body>", page_doc, re.S)
@@ -439,7 +439,7 @@ def _mail_document(subject: str, message: str, page_doc: str) -> str:
     title = (f'<div style="font-family:{font};font-size:22px;line-height:1.45;font-weight:700;color:#1f1f1e">'
              f"{html.escape(subject)}</div>") if subject else ""
     note = (f'<div style="font-family:{font};font-size:15px;line-height:1.7;color:#37352f;white-space:pre-wrap;'
-            f'margin:0 0 20px;padding:14px 16px;background:#f6f8fc;border-left:3px solid #2f5fd0">{html.escape(message)}</div>'
+            f'margin:0 0 20px">{html.escape(message)}</div>'
             if message.strip() else "")
     return (
         '<!doctype html>\n<html lang="ko"><head><meta charset="utf-8">'
@@ -464,20 +464,28 @@ async def _send_mail_step(ctx: RpcContext, lookup: Lookup, planner: Planner, ste
     targets = await planner.notify_targets(step)
     if not targets:
         raise AutomationError("받는 사람을 한 명 이상 고르세요.")
+    cc_ids = await planner.notify_targets({"id": step["id"], "target": {"type": "users", **step["cc"]}}) if step.get("cc") else []
+    bcc_ids = await planner.notify_targets({"id": step["id"], "target": {"type": "users", **step["bcc"]}}) if step.get("bcc") else []
     page_id = page["id"] if page else None
-    users = {u.id: u for u in (await ctx.db.scalars(select(User).where(User.id.in_([uid, *targets])))).all()}
+    users = {u.id: u for u in (await ctx.db.scalars(select(User).where(User.id.in_([uid, *targets, *cc_ids, *bcc_ids])))).all()}
     me = users.get(uid)
     if not me or me.auth_source != COMPANY_SOURCE or not me.external_id:
         raise AutomationError("사내 계정으로 로그인한 사람만 메일을 보낼 수 있습니다.")
-    to = list(dict.fromkeys(users[t].email for t in targets if t in users and users[t].email))
+
+    def emails(ids: list[str], skip: list[str]) -> list[str]:
+        return [e for e in dict.fromkeys(users[t].email for t in ids if t in users and users[t].email) if e not in skip]
+
+    to = emails(targets, [])
     if not to:
         raise AutomationError("받는 사람의 메일 주소를 찾을 수 없습니다.")
+    cc = emails(cc_ids, to)  # 받는 사람과 겹치면 한 번만
+    bcc = emails(bcc_ids, to + cc)
     subject = (await _refs_text(planner, step.get("subject") or [])).strip()
     message = await _refs_text(planner, step.get("message") or [])
     page_doc = await _page_html(lookup, uid, page_id, planner.time_zone) if page_id else ""
     content = _mail_document(subject, message, page_doc)
     try:
-        await send_mail(sender_id=me.external_id, to=to, subject=subject[:200], html=content)
+        await send_mail(sender_id=me.external_id, to=to, cc=cc, bcc=bcc, subject=subject[:200], html=content)
     except MailError as e:
         raise AutomationError(e.message) from None
 
