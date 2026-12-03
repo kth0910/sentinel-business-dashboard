@@ -4,6 +4,7 @@
 // a now line, and an add-row control.
 // format: timeline_preference{zoomLevel, centerTimestamp}, timeline_show_table, timeline_table_properties,
 // timeline_properties, timeline_arrows_by{property}; query2: timeline_by, timeline_by_end.
+import { STUB_FEATURES_ENABLED } from '../../../settings/adminFeatures.ts';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { BlockRecord, CollectionRecord, CollectionViewRecord, PropertySchema } from '@nc/shared/records.ts';
 import { relationIdsOf } from '@nc/shared/relation/index.ts';
@@ -660,7 +661,7 @@ function TimelineView(props: ViewProps) {
           <div className="nc-tl-head-right">
             <div className="nc-tl-fade right" />
             <div className="nc-tl-controls">
-              <div role="button" className="nc-tl-manage" onClick={() => useUI.getState().toast('캘린더 동기화를 사용할 수 없습니다')}><Icon name="calendar" size={16} /><span>캘린더에서 관리</span></div>
+              {STUB_FEATURES_ENABLED && <div role="button" className="nc-tl-manage" onClick={() => useUI.getState().toast('캘린더 동기화를 사용할 수 없습니다')}><Icon name="calendar" size={16} /><span>캘린더에서 관리</span></div>}
               <div role="button" className="nc-tl-zoom" aria-haspopup="dialog" onClick={zoomMenu}>{ZOOM_LABEL[zoom]}<Icon name="chevronDown" size={14} /></div>
             </div>
             <div role="button" className="nc-tl-nav" aria-label="이전" onClick={() => step(-1)} style={{ marginInlineStart: 4 }}><Icon name="chevronLeft" size={16} /></div>

@@ -44,6 +44,15 @@ const GATED: [string, string][] = [
   ['features/shell/sidebar/WorkspaceMenu.tsx', 'PLANS_ENABLED'],
   ['features/page/ExportDialog.tsx', 'PLANS_ENABLED'],
   ['features/database/properties/PropertyMenus.tsx', 'PLANS_ENABLED'],
+  ['features/settings/sections/notifications.tsx', 'STUB_FEATURES_ENABLED'],
+  ['features/settings/sections/accountSecurity.tsx', 'STUB_FEATURES_ENABLED'],
+  ['features/shell/sidebar/Sections.tsx', 'STUB_FEATURES_ENABLED'],
+  ['features/shell/sidebar/Customize.tsx', 'STUB_FEATURES_ENABLED'],
+  ['features/home/MeetingsPage.tsx', 'STUB_FEATURES_ENABLED'],
+  ['features/database/views/calendar/CalendarView.view.tsx', 'STUB_FEATURES_ENABLED'],
+  ['features/database/views/timeline/TimelineView.view.tsx', 'STUB_FEATURES_ENABLED'],
+  ['features/shell/Topbar.tsx', 'STUB_FEATURES_ENABLED'],
+  ['features/database/chrome/Toolbar.tsx', 'STUB_FEATURES_ENABLED'],
 ];
 
 const FULL_ACCESS = { admin: true, owner: true, enterprise: true };
@@ -54,7 +63,7 @@ describe('제외한 계정·관리자·개발자 기능 숨기기', () => {
       account.PASSKEYS_ENABLED, account.TWO_STEP_ENABLED, account.SECONDARY_EMAILS_ENABLED, account.REMOVE_PASSWORD_ENABLED,
       account.ADD_PASSWORD_ENABLED, account.MULTI_ACCOUNT_ENABLED, admin.ADMIN_TOOLS_ENABLED, admin.DEVELOPER_CONNECTIONS_ENABLED,
       account.ACCOUNT_DELETION_ENABLED, account.WORKSPACE_DELETION_ENABLED, account.WORKSPACE_EXPORT_ENABLED, admin.RETAINED_PAGES_ENABLED,
-      admin.PLANS_ENABLED, admin.SSO_ENABLED,
+      admin.PLANS_ENABLED, admin.SSO_ENABLED, admin.STUB_FEATURES_ENABLED,
     ]) expect(v).toBe(false);
   });
 
@@ -64,7 +73,7 @@ describe('제외한 계정·관리자·개발자 기능 숨기기', () => {
   });
 
   it('숨긴 설정 섹션은 주소로 열어도 계정 섹션으로 돌아간다', () => {
-    for (const key of ['analytics', 'audit-log', 'content-search', 'connections', 'developers', 'audit', 'developer', 'workspace-analytics', 'plans', 'billing', 'upgrade', 'identity']) {
+    for (const key of ['analytics', 'audit-log', 'content-search', 'connections', 'developers', 'audit', 'developer', 'workspace-analytics', 'plans', 'billing', 'upgrade', 'identity', 'mail-calendar']) {
       expect(modal.normalizeSettingsKey(key, FULL_ACCESS), key).toBe('account');
     }
     expect(modal.normalizeSettingsKey('general', FULL_ACCESS)).toBe('general');

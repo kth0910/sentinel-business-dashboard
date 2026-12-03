@@ -1,6 +1,7 @@
 // Settings › Account › Account security: Two-factor authentication (authenticator apps +
 // backup codes: setup with QR code, manage, verify identity, turn off), Manage emails (secondary addresses with a
 // verification code, make primary, remove), Remove password, Delete my account. Server: api/modules/account.ts.
+import { STUB_FEATURES_ENABLED } from '../adminFeatures.ts';
 import { useEffect, useState, type ReactNode } from 'react';
 import type { UserRecord } from '@nc/shared/records.ts';
 import { api } from '../../../lib/api.ts';
@@ -142,13 +143,13 @@ function TwoStepSetup({ sec, close, onChange }: { sec: AccountSecurity; close: (
             <div className="d">{t('lp.settings.use_an_authenticator_app_to_get', 'Use an authenticator app to get one-time codes')}</div>
           </div>
         </div>
-        <div role="button" tabIndex={-1} aria-disabled="true" className="nc-set-method" data-tooltip={t('lp.settings.text_messages_aren_t_available_in', 'Text messages aren’t available in this build')}>
+        {STUB_FEATURES_ENABLED && <div role="button" tabIndex={-1} aria-disabled="true" className="nc-set-method" data-tooltip={t('lp.settings.text_messages_aren_t_available_in', 'Text messages aren’t available in this build')}>
           <Icon name="smartphone" size={22} />
           <div>
             <div className="t">{t('lp.settings.text_a_code_to_me', 'Text a code to me')}</div>
             <div className="d">{t('lp.settings.add_a_phone_number_and_confirm', 'Add a phone and confirm it')}</div>
           </div>
-        </div>
+        </div>}
         {err && <div className="error">{err}</div>}
         <div className="actions"><Button onClick={close}>{t('lp.settings.cancel', 'Cancel')}</Button></div>
       </>
@@ -393,13 +394,13 @@ function ManageTwoStep({ initial, close, onChange }: { initial: AccountSecurity;
           <div className="d">{n >= sec.mfa.maxAuthenticators ? t('lp.settings.2_of_2_authenticators_are_set', '2 of 2 authenticators are set up') : t('lp.settings.authenticators_in_use_of_2', 'Authenticators in use: {numOfTotpSettings} of 2', { numOfTotpSettings: n })}</div>
         </div>
       </div>
-      <div role="button" tabIndex={-1} aria-disabled="true" className="nc-set-method" data-tooltip={t('lp.settings.text_messages_aren_t_available_in', 'Text messages aren’t available in this build')}>
+      {STUB_FEATURES_ENABLED && <div role="button" tabIndex={-1} aria-disabled="true" className="nc-set-method" data-tooltip={t('lp.settings.text_messages_aren_t_available_in', 'Text messages aren’t available in this build')}>
         <Icon name="smartphone" size={20} />
         <div>
           <div className="t">{t('lp.settings.add_a_phone_number', 'Add a phone')}</div>
           <div className="d">{t('lp.settings.of_2_phone_numbers_are_added', '{numOfSmsSettings} of 2 phone numbers are added', { numOfSmsSettings: 0 })}</div>
         </div>
-      </div>
+      </div>}
       <div className="actions">
         <Button variant="danger" onClick={() => setPending({ kind: 'turnOff' })}>{t('lp.settings.disable_two_step_verification', 'Disable two-step verification')}</Button>
         <Button onClick={close}>{t('lp.settings.close', 'Close')}</Button>

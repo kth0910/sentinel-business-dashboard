@@ -4,6 +4,7 @@
 // circle), items 34px tall lanes from top 30px (padding 3px 6px, card var(--lp-calendar-item-background) + shadow, title 14px/600).
 // Behaviors: month/week ranges (format.calendar_view_range), Show weekends, query2.calendar_by, drag to move,
 // edge handles to resize, "+" on day hover to add, "N more" overflow, center peek on open.
+import { STUB_FEATURES_ENABLED } from '../../../settings/adminFeatures.ts';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { BlockRecord, PropertySchema } from '@nc/shared/records.ts';
 import { registerLayoutSettings, registerView, type LayoutSettingsProps, type ViewProps } from '../../viewRegistry.ts';
@@ -301,10 +302,10 @@ function CalendarView(props: ViewProps) {
       <div className="nc-cal-header">
         <div className="nc-cal-title">{monthTitle}</div>
         <div style={{ flex: 1 }} />
-        <div role="button" className="nc-cal-manage" data-tooltip="캘린더 동기화를 사용할 수 없습니다" onClick={() => useUI.getState().toast('캘린더 동기화를 사용할 수 없습니다')}>
+        {STUB_FEATURES_ENABLED && <div role="button" className="nc-cal-manage" data-tooltip="캘린더 동기화를 사용할 수 없습니다" onClick={() => useUI.getState().toast('캘린더 동기화를 사용할 수 없습니다')}>
           <Icon name="calendar" size={16} />
           <span>캘린더에서 관리</span>
-        </div>
+        </div>}
         <div role="button" className="nc-cal-nav" aria-label={range === 'week' ? '이전 주' : '이전 달'} onClick={() => goto(-1)}><Icon name="chevronLeft" size={20} color="var(--lp-icon-secondary)" /></div>
         <div role="button" className="nc-cal-today" onClick={() => goto(0)}>오늘</div>
         <div role="button" className="nc-cal-nav" aria-label={range === 'week' ? '다음 주' : '다음 달'} onClick={() => goto(1)}><Icon name="chevronRight" size={20} color="var(--lp-icon-secondary)" /></div>

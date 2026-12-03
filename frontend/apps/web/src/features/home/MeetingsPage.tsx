@@ -1,6 +1,7 @@
 // Meetings (/<domain>/meetings): main-frame landing for the sidebar "Meetings" tab, with upcoming events (connect
 // calendar) and the AI meeting notes history (same data as Library, AI meeting notes).
 // The page is opened from the Meetings sidebar tab and reuses the Library visual language.
+import { STUB_FEATURES_ENABLED } from '../settings/adminFeatures.ts';
 import type { BlockRecord } from '@nc/shared/records.ts';
 import { records } from '../../lib/store/records.ts';
 import { useUI } from '../../lib/store/ui.ts';
@@ -41,9 +42,9 @@ export function MeetingsPage() {
               <div className="nc-meet-card-title">{t('lp.home.link_a_calendar_with_litpage', 'Link a calendar with CoolNotion!')}</div>
               <div className="nc-meet-card-desc">{t('lp.home.litpage_can_join_your_calls_transcribe', 'CoolNotion! can join your calls, transcribe what’s said, and write meeting summaries for you.')}</div>
             </div>
-            <div role="button" className="nc-lib-secondary" onClick={() => useUI.getState().openSettings('mail-calendar')}>
+            {STUB_FEATURES_ENABLED && <div role="button" className="nc-lib-secondary" onClick={() => useUI.getState().openSettings('mail-calendar')}>
               {t('lp.home.connect_calendar', 'Connect calendar')}
-            </div>
+            </div>}
           </div>
           <div className="nc-meet-noevents">{t('lp.home.no_upcoming_events', 'Nothing scheduled soon')}</div>
         </section>

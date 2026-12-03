@@ -1,3 +1,4 @@
+import { STUB_FEATURES_ENABLED } from '../adminFeatures.ts';
 import { HELP_URL } from '@nc/shared/brand.ts';
 // Settings › Notifications and Mail & Calendar.
 import { Fragment, type ReactNode } from 'react';
@@ -35,7 +36,7 @@ export function NotificationsSection() {
         />
       </Group>
 
-      <Group title={t('lp.settings.connected_apps', 'Connected apps')}>
+      {STUB_FEATURES_ENABLED && <Group title={t('lp.settings.connected_apps', 'Connected apps')}>
         {MAIL_SLACK_ENABLED && <Row
           leading={<AppTile name="Slack" />}
           label={t('lp.settings.slack', 'Slack')}
@@ -54,7 +55,7 @@ export function NotificationsSection() {
           description={t('lp.settings.have_microsoft_teams_alert_you_to', 'Have Microsoft Teams alert you to what’s happening across your CoolNotion! workspace')}
           control={<Button onClick={() => connectStub('Microsoft Teams')}>{t('lp.settings.connect', 'Connect')}</Button>}
         />
-      </Group>
+      </Group>}
 
       {MAIL_SLACK_ENABLED && <Group title={t('lp.settings.email_notifications', 'Email notifications')}>
         <Row

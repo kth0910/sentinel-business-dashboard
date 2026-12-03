@@ -1,5 +1,6 @@
 // Topbar (div.lit-topbar): breadcrumb + location pill, presence avatars, "Edited …", Share,
 // copy link, favorite and the page ••• menu.
+import { STUB_FEATURES_ENABLED } from '../settings/adminFeatures.ts';
 import { useRef } from 'react';
 import type { BlockRecord, CollectionRecord, SpaceRecord, TeamRecord, UserRecord } from '@nc/shared/records.ts';
 import { isArchivedRecord } from '@nc/shared/archive.ts';
@@ -122,7 +123,7 @@ function MarketplaceActions() {
     <div className="lit-topbar-action-buttons">
       {[
         ['search', t('lp.shell.search', 'Search')],
-        ['personCircle', t('lp.shell.my_profile', 'My profile')],
+        ...(STUB_FEATURES_ENABLED ? [['personCircle', t('lp.shell.my_profile', 'My profile')]] : []),
         ['checkmarkSquare', t('lp.shell.purchased', 'Purchased')],
       ].map(([icon, label]) => (
         <div key={label} role="button" className="nc-btn" style={{ fontWeight: 500, gap: 6 }} onClick={() => window.dispatchEvent(new CustomEvent('nc:marketplace-action', { detail: { action: icon } }))}>

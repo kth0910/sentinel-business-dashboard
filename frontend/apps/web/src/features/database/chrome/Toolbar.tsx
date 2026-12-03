@@ -1,5 +1,6 @@
 // Database toolbar (aria order: Filter, Sort, Automations, AI Autofill, Search, Launch as full entry, Settings)
 // + blue "New" split button with the templates menu ("More create options").
+import { STUB_FEATURES_ENABLED } from '../../settings/adminFeatures.ts';
 import { useEffect, useRef, useState } from 'react';
 import type { BlockRecord, CollectionRecord, CollectionViewRecord } from '@nc/shared/records.ts';
 import { toPlainText } from '@nc/shared/richtext.ts';
@@ -91,7 +92,7 @@ export function openTemplatesMenu(anchor: HTMLElement, opts: { collection: Colle
       }] : []),
       ...(!access.canEditStructure ? [] : [{ items: [{ id: 'new', label: <span className="nc-templates-new">새 템플릿</span>, text: '새 템플릿', icon: 'plus', iconColor: 'var(--lp-icon-secondary)', onSelect: () => { const id = createTemplate(collection.id); openPeek(id, 'center_peek'); } }] }]),
     ],
-    footer: (
+    footer: STUB_FEATURES_ENABLED ? (
       <div className="nc-templates-foot">
         <div role="button" className="nc-menu-item nc-templates-shortcut" onMouseDown={(e) => e.preventDefault()} onClick={() => { close(); useUI.getState().toast('템플릿의 사이드바 바로가기는 아직 지원하지 않습니다'); }}>
           <div className="nc-menu-item-inner nc-mi">
@@ -100,7 +101,7 @@ export function openTemplatesMenu(anchor: HTMLElement, opts: { collection: Colle
           </div>
         </div>
       </div>
-    ),
+    ) : undefined,
   }, { placement: 'bottom-end' });
   return close;
 }

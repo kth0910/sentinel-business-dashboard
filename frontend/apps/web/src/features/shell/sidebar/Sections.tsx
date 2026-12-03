@@ -1,3 +1,4 @@
+import { STUB_FEATURES_ENABLED } from '../../settings/adminFeatures.ts';
 import { HELP_URL } from '@nc/shared/brand.ts';
 // Sidebar sections (lit-outliner-<kind>-header-container): header with hover chevron + actions
 // (Open in Library / Add a page / Open menu), collapsible tree, "View all" row. Data per section type.
@@ -265,7 +266,7 @@ function ViewAllRowFor({ section }: { section: SidebarSection }) {
 export function SectionView({ section }: { section: SidebarSection }) {
   switch (section.type) {
     case 'upcoming_events':
-      return <UpcomingEventsSection section={section} />;
+      return STUB_FEATURES_ENABLED ? <UpcomingEventsSection section={section} /> : null;
     case 'recents':
       return <RecentsSection section={section} />;
     case 'favorites':

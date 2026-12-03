@@ -1,5 +1,6 @@
 
 // divider, "Add section", "Add tab" (+ in the tab strip) and the blue "Done" button.
+import { STUB_FEATURES_ENABLED } from '../../settings/adminFeatures.ts';
 import { useState } from 'react';
 import type { BlockRecord, CollectionRecord, TeamRecord } from '@nc/shared/records.ts';
 import { toPlainText } from '@nc/shared/richtext.ts';
@@ -224,7 +225,7 @@ function openAddSectionMenu(tab: SidebarTab, anchor: HTMLElement) {
   const teams = (records.all<TeamRecord>('team') as TeamRecord[]).filter((x) => x.space_id === useSession.getState().spaceId && x.alive !== false);
   const sec = (type: SectionType, extra?: Partial<MenuItemDef>): MenuItemDef => ({ label: sectionLabel(type), icon: SECTION_ICON[type], onSelect: () => addSection(tab, type), ...extra });
   const existing = new Set(tab.sections.map((s) => s.type));
-  const builtins: SectionType[] = ['upcoming_events', 'recents', 'favorites', 'teamspaces', 'shared', 'private'].filter((x) => !existing.has(x as SectionType)) as SectionType[];
+  const builtins: SectionType[] = ['upcoming_events', 'recents', 'favorites', 'teamspaces', 'shared', 'private'].filter((x) => !existing.has(x as SectionType) && (STUB_FEATURES_ENABLED || x !== 'upcoming_events')) as SectionType[];
   openMenu(anchor, {
     width: 240,
     dividers: false,
