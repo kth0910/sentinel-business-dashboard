@@ -27,6 +27,7 @@ import { showTextDirectionControls } from '../settings/userSettings.ts';
 import { developerMenuSection } from '../settings/developerMode.ts';
 import { useSkills } from '../ai/aiStores.ts';
 import { AI_ENABLED } from '../ai/enabled.ts';
+import { TEXT_ALIGN_BLOCKS, textAlignOf } from './textAlign.ts';
 
 function blockLabel(b: BlockRecord): string {
   const name = (BLOCK_LABELS as Record<string, string | undefined>)[b.type] ?? '블록';
@@ -138,12 +139,25 @@ export function blockActionMenu(ids: string[]): MenuDef {
       }],
     }),
   } : null;
+  // 정렬(본문·제목·인용): format.block_text_align, 왼쪽은 지운다
+  const alignItem: MenuItemDef | null = ids.every((id) => TEXT_ALIGN_BLOCKS.has(getBlock(id)?.type ?? '')) ? {
+    label: '정렬', icon: `alignment${{ left: 'Left', center: 'Center', right: 'Right' }[textAlignOf(getBlock(b.id))]}`, keywords: ['align', 'left', 'center', 'right', '왼쪽', '가운데', '오른쪽'],
+    submenu: () => ({
+      width: 180,
+      sections: [{
+        items: ([['left', '왼쪽', 'Left'], ['center', '가운데', 'Center'], ['right', '오른쪽', 'Right']] as const).map(([a, label, icon]) => ({
+          label, icon: `alignment${icon}`, checked: textAlignOf(getBlock(b.id)) === a,
+          onSelect: () => run('setTextAlign', (tx) => { for (const id of ids) setFormat(tx, id, { block_text_align: a === 'left' ? undefined : a }); }),
+        })),
+      }],
+    }),
+  } : null;
   // per-type first section registered by block modules (code: Caption/Copy code/Wrap…, table: Header row…)
   const custom = !multi ? blockMenuItems({ ids, block: b, turnInto: turnIntoItem, color: colorItem }) : null;
   const sections: MenuDef['sections'] = [
     {
       title: multi ? `블록 ${ids.length}개` : blockLabel(b),
-      items: [...(custom ?? [...(textual ? [turnIntoItem] : []), colorItem]), ...(directionItem ? [directionItem] : [])],
+      items: [...(custom ?? [...(textual ? [turnIntoItem] : []), colorItem]), ...(alignItem ? [alignItem] : []), ...(directionItem ? [directionItem] : [])],
     },
     { items: actions },
     {

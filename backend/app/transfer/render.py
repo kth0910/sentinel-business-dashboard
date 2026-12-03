@@ -548,16 +548,18 @@ class Renderer:
             t = self.inline_html(props.get("title"))
             kids = self.s.children(b)
             inner = self.html(kids, child_dir, depth + 1) if kids else ""
+            al = (b.get("format") or {}).get("block_text_align")  # 글 정렬(가운데·오른쪽)
+            al = f' style="text-align:{al}"' if al in ("center", "right") else ""
             if btype == "text":
-                para = (hang_lines(t, 15) if self.o.mail else None) or f"<p>{t or '<br>'}</p>"
+                para = (hang_lines(t, 15) if self.o.mail and not al else None) or f"<p{al}>{t or '<br>'}</p>"
                 out.append(para + (f'<div class="indented">{inner}</div>' if kids else ""))
             elif btype in ("header", "sub_header", "sub_sub_header", "header_4"):
                 n = {"header": 1, "sub_header": 2, "sub_sub_header": 3, "header_4": 4}[btype]
-                out.append(f"<h{n}>{t}</h{n}>")
+                out.append(f"<h{n}{al}>{t}</h{n}>")
             elif btype == "toggle":
                 out.append(f"<details open><summary>{t}</summary>{inner}</details>")
             elif btype == "quote":
-                out.append(f"<blockquote>{t}{inner}</blockquote>")
+                out.append(f"<blockquote>{f'<div{al}>{t}</div>' if al else t}{inner}</blockquote>")
             elif btype == "callout":
                 icon = str((b.get("format") or {}).get("page_icon") or "💡")
                 out.append(f'<figure class="callout"><div class="icon">{esc("💡" if _is_external_icon(icon) else icon)}</div><div>{t}{inner}</div></figure>')

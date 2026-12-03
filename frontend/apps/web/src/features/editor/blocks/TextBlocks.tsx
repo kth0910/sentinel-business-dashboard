@@ -23,6 +23,7 @@ import { PREF, setPref } from '../prefs.ts';
 import './icons.tsx';
 import './blocks.css';
 import { AI_ENABLED } from '../../ai/enabled.ts';
+import { textAlignOf } from '../textAlign.ts';
 
 // AI_ENABLED가 꺼져 있으면 AI 안내 없이 명령 안내만 보인다.
 const PLACEHOLDER: Record<string, string> = {
@@ -71,6 +72,7 @@ export function Leaf({ block, readOnly, tag, className, placeholderAlways, place
       readOnly={readOnly}
       tagName={tag}
       className={`content-editable-leaf-rtl nc-leaf ${className ?? ''}`}
+      style={textAlignOf(block) !== 'left' ? { textAlign: textAlignOf(block) } : undefined}
       placeholder={placeholder ?? PLACEHOLDER[block.type]}
       placeholderAlways={placeholderAlways}
       onChange={handlers.onChange}

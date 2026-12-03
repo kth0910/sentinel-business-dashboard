@@ -282,6 +282,28 @@ def test_mail_html_has_no_header_and_inline_styles():
     assert "<body style=" in doc and "<td" in doc and "border: 1px solid" in doc
 
 
+def test_text_align_in_html_and_mail():
+    from app.transfer.render import Options, export_tree
+    from app.transfer.snapshot import Snapshot
+
+    page = {"id": "p1", "type": "page", "alive": True, "properties": {"title": [["보고"]]}, "content": ["a", "b", "c", "d"]}
+    kids = [
+        {"id": "a", "type": "text", "properties": {"title": [["범례 1) 신규"]]}, "format": {"block_text_align": "right"}},
+        {"id": "b", "type": "sub_header", "properties": {"title": [["제목"]]}, "format": {"block_text_align": "center"}},
+        {"id": "c", "type": "quote", "properties": {"title": [["인용"]]}, "format": {"block_text_align": "right"}},
+        {"id": "d", "type": "text", "properties": {"title": [["보통"]]}, "format": {"block_text_align": "bogus"}},
+    ]
+    snap = Snapshot(user_id="u", records={"block": {x["id"]: {"alive": True, "parent_id": "p1", "parent_table": "block", **x} for x in [page, *kids]}})
+    snap.index()
+    for mail in (False, True):
+        files, root = export_tree(snap, "p1", Options(format="html", mail=mail))
+        doc = dict(files)[root].decode()
+        # 정렬된 글은 번호 항목이 있어도 내어쓰기 표로 바꾸지 않는다
+        assert "범례 1) 신규" in doc and 'class="li"' not in doc
+        flat = doc.replace("text-align: ", "text-align:")  # 메일은 css_inline이 띄어 쓴다
+        assert flat.count("text-align:right") >= 2 and "text-align:center" in flat and "bogus" not in doc
+
+
 def test_hang_lines_aligns_list_items_like_markdown():
     import re
 
