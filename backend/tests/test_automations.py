@@ -358,6 +358,7 @@ async def test_button_mail(client, db, dbws, monkeypatch):
 
     import app.automations.handlers as handlers
     from app.auth.models import User
+    from app.auth.users import fill_company_job
     sent: list[dict] = []
 
     async def fake_send(**kw):
@@ -366,17 +367,25 @@ async def test_button_mail(client, db, dbws, monkeypatch):
     monkeypatch.setattr(handlers, "send_mail", fake_send)
     bid = await _button(client, dbws, [
         {"id": "m1", "type": "mail", "target": {"type": "users", "user_ids": [dbws["u2"], dbws["u3"]]},
-         "subject": [{"type": "text", "text": "주간 보고"}], "message": [{"type": "text", "text": "<확인> 부탁"}]}])
+         "subject": [{"type": "text", "text": "주간 보고 "}, {"type": "context", "key": "actor"}],
+         "message": [{"type": "text", "text": "<확인> 부탁"}]}])
     # 사내 계정이 아니면(로컬 계정) 보낼 수 없다
     res = await call(client, "runButtonServerSteps", {"blockId": bid, "stepIds": ["m1"]})
     assert res.json()["ok"] is False and "사내 계정" in res.json()["message"] and not sent
     await db.execute(update(User).where(User.id == dbws["u1"]).values(auth_source="company", external_id="hong"))
     await db.commit()
+    me = await db.get(User, dbws["u1"])
+    await db.refresh(me)
     res = await call(client, "runButtonServerSteps", {"blockId": bid, "stepIds": ["m1"]})
     assert res.json() == {"ok": True, "results": [{"stepId": "m1", "ok": True}]}, res.text
+    # 직급이 없으면 누른 사람은 이름만('@' 없이)
+    assert sent.pop()["subject"] == f"주간 보고 {me.name}"
+    await fill_company_job(db, me, "컨설팅팀", "수습사원")
+    res = await call(client, "runButtonServerSteps", {"blockId": bid, "stepIds": ["m1"]})
+    assert res.json()["ok"] is True, res.text
     [m] = sent
     # 보내는 사람은 누른 사람, 받는 사람은 페이지 권한과 상관없이 고른 사람 모두, 메시지는 이스케이프하고 페이지 내용을 붙인다
-    assert m["sender_id"] == "hong" and m["to"] == ["kim@example.com", "lee@example.com"] and m["subject"] == "주간 보고"
+    assert m["sender_id"] == "hong" and m["to"] == ["kim@example.com", "lee@example.com"] and m["subject"] == f"주간 보고 {me.name} 수습사원"
     assert "&lt;확인&gt; 부탁" in m["html"] and '<article class="page"' in m["html"]
 
 

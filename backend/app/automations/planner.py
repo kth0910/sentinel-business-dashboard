@@ -246,8 +246,9 @@ class Planner:
                 merged.append(d)
         return merged
 
-    async def plain_of(self, parts: list[dict]) -> str:
-        """멘션은 이름·제목으로 읽는 글자(알림 미리 보기, URL 같은 속성)."""
+    async def plain_of(self, parts: list[dict], *, mail: bool = False) -> str:
+        """멘션은 이름·제목으로 읽는 글자(알림 미리 보기, URL 같은 속성).
+        mail이면 사람은 '@이름' 대신 '이름 직급'(사내 로그인이 채운 직급, 없으면 이름만)."""
         out: list[str] = []
         for d in self.rich_of(parts):
             atom = next((a for a in annotations_of(d) if a and a[0] in ATOM_KEYS), None)
@@ -255,7 +256,13 @@ class Planner:
                 out.append(d[0])
             elif atom[0] == "u":
                 u = await self.get("lit_user", atom[1])
-                out.append(f"@{u['name']}" if u and u.get("name") else "")
+                name = u.get("name") if u else None
+                if mail and name:
+                    prefs = ((await self.get("user_settings", atom[1])) or {}).get("settings")
+                    job = prefs.get("job_title") if isinstance(prefs, dict) else None
+                    out.append(f"{name} {job}" if isinstance(job, str) and job else name)
+                else:
+                    out.append(f"@{name}" if name else "")
             elif atom[0] == "p":
                 # 실행하는 사람이 열 수 없는 페이지의 제목은 글자로 옮기지 않는다
                 b = await self.get("block", atom[1]) if isinstance(atom[1], str) and await self.can_read(atom[1]) else None

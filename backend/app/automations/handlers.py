@@ -416,7 +416,7 @@ async def _button_source(lookup: Lookup, body: dict, uid: str) -> tuple[list[dic
 
 async def _refs_text(planner: Planner, refs: list[dict]) -> str:
     rich = await planner.message(refs or [])
-    return await planner.plain_of(planner.from_value({"kind": "text", "text": "", "rich": rich}))
+    return await planner.plain_of(planner.from_value({"kind": "text", "text": "", "rich": rich}), mail=True)
 
 
 async def _page_html(lookup: Lookup, uid: str, page_id: str, time_zone: str | None) -> str:
