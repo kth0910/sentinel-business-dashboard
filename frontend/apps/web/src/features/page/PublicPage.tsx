@@ -73,7 +73,7 @@ const meta = (name: string, content: string | undefined, prop = false) =>
 
 function faviconHref(fav: string | undefined, root: BlockRecord | undefined): string | null {
   const icon = !fav || fav === 'page_icon' ? (root?.format?.page_icon as string | undefined) : fav === 'litpage' ? undefined : fav;
-  if (fav === 'litpage') return '/favicon.svg'; // the site’s own self-drawn mark
+  if (fav === 'litpage') return '/favicon.png'; // the site’s own self-drawn mark
   if (!icon) return null;
   if (/^(https?:|\/files\/)/.test(icon)) return icon;
   if (icon.startsWith('lit-icon')) return null;
