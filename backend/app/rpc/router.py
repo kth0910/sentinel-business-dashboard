@@ -12,6 +12,7 @@ from app.config import get_settings
 from app.db import get_db
 from app.rpc.errors import NotFoundError, RpcError, ValidationError
 from app.rpc.registry import HANDLERS, RpcContext
+from app.usage import events_for, record_usage
 
 logger = logging.getLogger(__name__)
 
@@ -90,6 +91,12 @@ async def call_rpc(name: str, request: Request, db: Annotated[AsyncSession, Depe
         error_id = uuid.uuid4().hex
         logger.exception("RPC %s 처리 중 오류 (errorId=%s)", name, error_id)
         return _error_response(500, "InternalError", INTERNAL_MESSAGE, error_id)
+    if ctx.user_id:
+        try:
+            await record_usage(db, ctx.user_id, events_for(name, body))
+        except Exception:  # 통계 실패로 요청을 실패시키지 않는다
+            await db.rollback()
+            logger.exception("사용 통계 기록 실패 (RPC %s)", name)
     response = JSONResponse(result)
     for cookie in ctx.cookies:
         response.headers.append("set-cookie", cookie)
