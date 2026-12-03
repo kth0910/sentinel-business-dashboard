@@ -1,6 +1,8 @@
 """워크스페이스 멤버 초대·조회 RPC(원본 api/handlers.ts inviteMembers, api/modules/workspace.ts lookupInvitees).
 기존 계정만 멤버로 추가하며, 어떤 경로로도 계정을 새로 만들지 않는다."""
+import json
 import logging
+from pathlib import Path
 from typing import Any
 
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -13,9 +15,9 @@ from app.members.common import (
     require_user, users_by_invitee,
 )
 from app.records.permissions import is_space_member
-from app.records.seed import add_member, ensure_user_records
+from app.records.seed import add_member, ensure_user_records, space_view_of
 from app.records.serverwrite import ServerWrite
-from app.records.store import get_record
+from app.records.store import get_record, new_id, now_ms
 from app.rpc.errors import NotFoundError, PermissionDenied, ValidationError
 from app.rpc.registry import RpcContext, rpc
 
@@ -47,8 +49,39 @@ async def invite_existing(w: ServerWrite, space: dict, actor_id: str, emails: li
     return [u.id for u in users]
 
 
+# 새 계정의 기본 비공개 페이지(운영의 "일일업무보고 메일 양식"을 비워 둔 그대로 저장한 블록 트리, 첫 항목이 페이지)
+DEFAULT_PRIVATE_PAGE = Path(__file__).with_name("daily_report_page.json")
+
+
+async def add_default_private_page(w: ServerWrite, space_id: str, user_id: str) -> str:
+    """저장해 둔 양식을 블록 ID만 새로 받아 그 사람의 비공개 페이지(부모 space + 본인 권한만)로 만들고
+    space_view.private_pages 끝에 붙인다. 만든 페이지 ID를 돌려준다."""
+    blocks = json.loads(DEFAULT_PRIVATE_PAGE.read_text(encoding="utf-8"))
+    ids = {b["id"]: new_id() for b in blocks}
+    now = now_ms()
+    for i, b in enumerate(blocks):  # 부모가 먼저 오는 순서로 저장돼 있다
+        rec = {
+            **b, "id": ids[b["id"]], "space_id": space_id, "alive": True,
+            "parent_id": space_id if i == 0 else ids[b["parent_id"]], "parent_table": "space" if i == 0 else "block",
+            "created_time": now, "created_by_id": user_id, "created_by_table": "lit_user",
+            "last_edited_time": now, "last_edited_by_id": user_id, "last_edited_by_table": "lit_user",
+        }
+        if b.get("content"):
+            rec["content"] = [ids[c] for c in b["content"] if c in ids]
+        if i == 0:
+            rec["permissions"] = [{"type": "user_permission", "role": "editor", "user_id": user_id}]
+        await w.save("block", rec)
+    page_id = ids[blocks[0]["id"]]
+    sv = await space_view_of(w.db, user_id, space_id)
+    if sv is None:
+        raise ValueError("space_view가 없습니다.")
+    sv = await w.get("space_view", sv["id"]) or sv
+    await w.save("space_view", {**sv, "private_pages": [*(sv.get("private_pages") or []), page_id]})
+    return page_id
+
+
 async def join_default_space(db: AsyncSession, user: User) -> None:
-    """새 계정을 기본 워크스페이스(DEFAULT_SPACE_ID)에 초대 기본 역할(editor)로 넣는다.
+    """새 계정을 기본 워크스페이스(DEFAULT_SPACE_ID)에 초대 기본 역할(editor)로 넣고, 기본 비공개 페이지를 만든다.
     설정이 비었거나 워크스페이스가 없거나 이미 멤버면 넘어간다. 실패해도 로그인은 막지 않고 로그만 남긴다."""
     space_id = get_settings().default_space_id
     if not space_id:
@@ -66,6 +99,13 @@ async def join_default_space(db: AsyncSession, user: User) -> None:
             await add_member(w, space_id, user_id, "editor")
     except Exception:
         logger.exception("기본 워크스페이스에 넣지 못했습니다: user=%s space=%s", user_id, space_id)
+        return
+    # 페이지를 못 만들어도 워크스페이스 참가는 되돌리지 않는다(따로 저장)
+    try:
+        async with ServerWrite(db) as w:
+            await add_default_private_page(w, space_id, user_id)
+    except Exception:
+        logger.exception("기본 비공개 페이지를 만들지 못했습니다: user=%s space=%s", user_id, space_id)
 
 
 @rpc("inviteMembers")

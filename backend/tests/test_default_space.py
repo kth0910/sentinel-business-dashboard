@@ -109,3 +109,50 @@ async def test_join_failure_is_logged_and_login_succeeds(
     assert perms_of(await get_record(db, "space", mws["space"]), uid) == []
     assert "기본 워크스페이스" in caplog.text
     assert (await call(client, "loadAccountData")).status_code == 200  # 세션은 살아 있다
+
+
+async def _private_pages(db, uid, space_id):
+    root = await get_record(db, "user_root", uid)
+    for sv_id in (root or {}).get("space_views") or []:
+        sv = await get_record(db, "space_view", sv_id)
+        if sv and sv.get("space_id") == space_id:
+            return sv.get("private_pages") or []
+    return []
+
+
+async def test_new_account_gets_daily_report_private_page(client, db, mws, use_auth_provider, default_space):
+    default_space(mws["space"])
+    use_auth_provider(make_provider(FakeCompany({"park": GOOD_PASSWORD})))
+    uid = (await sign_in(client, "park", GOOD_PASSWORD)).json()["userId"]
+    [pid] = await _private_pages(db, uid, mws["space"])
+    page = await get_record(db, "block", pid)
+    # 비공개: 부모는 워크스페이스, 권한은 본인뿐
+    assert page["properties"]["title"] == [["일일업무보고 메일 양식"]] and page["format"]["page_icon"] == "📨"
+    assert page["parent_table"] == "space" and page["permissions"] == [{"type": "user_permission", "role": "editor", "user_id": uid}]
+    assert pid != "e8bb3832-e081-4909-b2ed-1cca2ee00f05"  # 블록 ID는 새로
+    # 자식 블록 트리(표·행·메일 버튼)가 새 ID로 이어진다
+    seen, stack = [], list(page["content"])
+    while stack:
+        b = await get_record(db, "block", stack.pop())
+        assert b and b["space_id"] == mws["space"] and b["created_by_id"] == uid
+        seen.append(b["type"])
+        stack.extend(b.get("content") or [])
+    assert seen.count("table") == 5 and seen.count("table_row") == 16 and seen.count("button") == 1
+    # 다시 로그인해도 또 만들지 않는다
+    await call(client, "signOut")
+    await sign_in(client, "park", GOOD_PASSWORD)
+    assert await _private_pages(db, uid, mws["space"]) == [pid]
+
+
+async def test_page_failure_keeps_membership(client, db, mws, use_auth_provider, default_space, monkeypatch, caplog):
+    default_space(mws["space"])
+
+    async def broken(*args, **kwargs):
+        raise RuntimeError("boom")
+
+    monkeypatch.setattr(workspace_module, "add_default_private_page", broken)
+    use_auth_provider(make_provider(FakeCompany({"han": GOOD_PASSWORD})))
+    with caplog.at_level(logging.ERROR):
+        uid = (await sign_in(client, "han", GOOD_PASSWORD)).json()["userId"]
+    assert [p["role"] for p in perms_of(await get_record(db, "space", mws["space"]), uid)] == ["editor"]
+    assert "기본 비공개 페이지" in caplog.text
