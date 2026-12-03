@@ -1,4 +1,6 @@
 """데이터베이스 자동화·반복 템플릿·버튼 서버 단계(원본 api/modules/automations.ts, automations/engine.ts)."""
+import re
+
 from sqlalchemy.ext.asyncio import async_sessionmaker
 
 from app.automations.engine import RECURRENCE_KIND, job_key, window_key
@@ -368,7 +370,7 @@ async def test_button_mail(client, db, dbws, monkeypatch):
     bid = await _button(client, dbws, [
         {"id": "m1", "type": "mail", "target": {"type": "users", "user_ids": [dbws["u2"], dbws["u3"]]},
          "subject": [{"type": "text", "text": "주간 보고 "}, {"type": "context", "key": "actor"}],
-         "message": [{"type": "user", "id": dbws["u2"]}, {"type": "text", "text": " <확인> 부탁"}],
+         "message": [{"type": "user", "id": dbws["u2"]}, {"type": "text", "text": " <확인> 부탁 "}, {"type": "context", "key": "today"}],
          "cc": {"user_ids": [], "dynamic": ["actor"]}, "bcc": {"user_ids": [dbws["u3"]]},
          "names": {dbws["u2"]: "김 팀장님", "bad id": "x", dbws["u3"]: "  "}}])
     # 사내 계정이 아니면(로컬 계정) 보낼 수 없다
@@ -396,7 +398,9 @@ async def test_button_mail(client, db, dbws, monkeypatch):
     # 참조는 누른 사람, 숨은참조는 받는 사람과 겹치면 빠진다
     assert m["cc"] == [me.email] and m["bcc"] == []
     # 이 메일에서 고친 이름(빈 이름·잘못된 ID는 저장 때 빠짐)
-    assert "김 팀장님 &lt;확인&gt; 부탁" in m["html"] and '<article class="page"' in m["html"]
+    assert "김 팀장님 &lt;확인&gt; 부탁" in m["html"]
+    # 메일의 날짜는 20261203 꼴
+    assert re.search(r"부탁 \d{8}\D", m["html"]) and not re.search(r"부탁 \d{4}-", m["html"]) and '<article class="page"' in m["html"]
     # 카드 틀(표 + bgcolor, Outlook용) 위에 제목, 페이지의 <style>은 남지 않는다
     assert 'bgcolor="#ffffff"' in m["html"] and f"주간 보고 {me.name} 수습사원</div>" in m["html"] and "<style" not in m["html"]
 

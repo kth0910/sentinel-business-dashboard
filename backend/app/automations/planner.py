@@ -279,7 +279,8 @@ class Planner:
                 title = to_plain_text(((b or {}).get("properties") or {}).get("title")) if b else ""
                 out.append(title or "제목 없음")
             elif atom[0] == "d":
-                out.append(str((atom[1] or {}).get("start_date") or "") if isinstance(atom[1], dict) else "")
+                day = str((atom[1] or {}).get("start_date") or "") if isinstance(atom[1], dict) else ""
+                out.append(day.replace("-", "") if mail else day)  # 메일은 20261203 꼴
         return "".join(out)
 
     # ---------- 속성 바꾸기 ----------
