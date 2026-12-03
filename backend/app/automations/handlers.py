@@ -419,13 +419,13 @@ async def _refs_text(planner: Planner, refs: list[dict], names: dict | None = No
     return await planner.plain_of(planner.from_value({"kind": "text", "text": "", "rich": rich}), mail=True, names=names)
 
 
-async def _page_html(lookup: Lookup, uid: str, page_id: str, time_zone: str | None) -> str:
+async def _page_html(lookup: Lookup, uid: str, page_id: str, time_zone: str | None, highlight: str | None = None) -> str:
     """누른 사람이 읽을 수 있는 범위의 페이지 내용(메일용 HTML 내보내기: 제목 머리 없이 스타일을 태그마다, 하위 페이지·첨부 파일 제외)."""
     try:
         snap = await collect(lookup, uid, [page_id], include_subpages=False, include_files=False)
     except SnapshotTooLarge:
         raise AutomationError("페이지가 너무 커서 메일에 담을 수 없습니다.") from None
-    got = await run_heavy(export_tree, snap, page_id, Options(format="html", time_zone=time_zone, mail=True))
+    got = await run_heavy(export_tree, snap, page_id, Options(format="html", time_zone=time_zone, mail=True, highlight=highlight))
     data = dict(got[0]).get(got[1]) if got else None
     return data.decode("utf-8") if isinstance(data, bytes) else ""
 
