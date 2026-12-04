@@ -210,7 +210,8 @@
 .lit-selectable-halo { position: absolute; pointer-events: none; inset: 2px; background: rgba(129, 140, 248, 0.14); z-index: 81; border-radius: 4px; transition: opacity 200ms ease; }
 .nc-block-selecting, .nc-block-selecting * { user-select: none !important; -webkit-user-select: none !important; }
 .nc-drop-indicator { position: absolute; z-index: 6; background: rgba(129, 140, 248, 0.43); pointer-events: none; border-radius: 2px; }
-.nc-marquee { position: absolute; z-index: 6; background: rgba(129, 140, 248, 0.1); pointer-events: none; }
+/* drag (marquee) selection: a clearly blue box */
+.nc-marquee { position: absolute; z-index: 6; background: rgba(35, 131, 226, 0.14); border: 1px solid rgba(35, 131, 226, 0.6); border-radius: 2px; pointer-events: none; }
 .nc-drag-ghost { position: fixed; z-index: 2000; pointer-events: none; opacity: 0.45; max-width: 600px; background: var(--lp-bg-primary); border-radius: 4px; }
 .nc-unsupported-block { color: var(--lp-text-tertiary); font-size: 14px; padding: 6px 8px; background: var(--lp-bg-secondary-transparent); border-radius: 6px; margin: 4px 6px; }
 /* slash menu: 324 wide, max-height min(448px, 40vh), 32px rows, "Label · hint New" inline, footer = 2px rule holder (1px --lp-border-primary line) + padded 32px "Close menu" row */

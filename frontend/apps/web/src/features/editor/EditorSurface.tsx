@@ -5,7 +5,7 @@
 // Delete, Enter, arrows, Shift+arrows, ⌘C/⌘X/⌘V/⌘D, ⌘⇧↑↓, Tab, ⌘/
 // - drag & drop of blocks with a 4px blue drop indicator (before/after, into columns at the sides), files dropped
 // OS upload into image/file blocks
-// - rectangle (marquee) selection starting in the page margin
+// - rectangle (marquee) selection starting anywhere in the page's scroll area that isn't text or a control
 // - text-selection copy/cut (rich HTML + internal JSON + Markdown) and the inline UI layer (text action menu …)
 import { useCallback, useEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { Plus } from 'lucide-react';
@@ -387,6 +387,9 @@ export function EditorSurface({ pageId, readOnly, children, scroller }: { pageId
     if (!leaf || !startBlock || !root || !root.contains(startBlock) || t.closest('[data-atom="1"], a.lit-link-token')) return;
     const startId = startBlock.dataset.blockId!;
     const startRect = () => startBlock.getBoundingClientRect();
+    const rr = root.getBoundingClientRect();
+    const x0 = e.clientX - rr.left;
+    const y0 = e.clientY - rr.top;
     let active = false;
     const onMove = (ev: MouseEvent) => {
       const r = startRect();
@@ -413,6 +416,7 @@ export function EditorSurface({ pageId, readOnly, children, scroller }: { pageId
         target = first && ev.clientY < first.top ? all[0] : all[all.length - 1];
       }
       if (!active) return;
+      setMarquee({ x0, y0, x1: ev.clientX - rr.left, y1: ev.clientY - rr.top }); // the same blue box as a margin drag
       if (target === startId && !outside) {
         useEditor.setState({ selectedBlocks: [] });
         return;
@@ -425,7 +429,10 @@ export function EditorSurface({ pageId, readOnly, children, scroller }: { pageId
     const onUp = () => {
       window.removeEventListener('mousemove', onMove);
       window.removeEventListener('mouseup', onUp);
-      if (active) setBlockSelecting(false);
+      if (active) {
+        setBlockSelecting(false);
+        setMarquee(null);
+      }
     };
     window.addEventListener('mousemove', onMove);
     window.addEventListener('mouseup', onUp);
@@ -549,10 +556,12 @@ export function EditorSurface({ pageId, readOnly, children, scroller }: { pageId
     window.addEventListener('pointerup', onUp);
   };
 
-  // marquee selection page margins
-  const onPointerDownSurface = (e: React.PointerEvent) => {
+  // marquee selection: from anywhere in the page's scroll area (margins, below the content), not just the editor
+  const onPointerDownSurface = (e: PointerEvent) => {
     if (readOnly || e.button !== 0) return;
     const t = e.target as HTMLElement;
+    const sc = scroller.current;
+    if (t === sc && sc && e.clientX - sc.getBoundingClientRect().left >= sc.clientWidth) return; // the scrollbar
     if (t.closest('[data-content-editable-leaf], [role=button], a, input, .nc-block-gutter, .lit-overlay-container, .nc-page-header, img, video, iframe')) return;
     if (t.closest('.lit-selectable') && !t.classList.contains('layout')) return;
     const root = rootRef.current!;
@@ -591,6 +600,16 @@ export function EditorSurface({ pageId, readOnly, children, scroller }: { pageId
     window.addEventListener('pointermove', onMove);
     window.addEventListener('pointerup', onUp);
   };
+
+  const surfaceDown = useRef(onPointerDownSurface);
+  surfaceDown.current = onPointerDownSurface;
+  useEffect(() => {
+    const sc = scroller.current ?? rootRef.current;
+    if (!sc) return;
+    const down = (e: PointerEvent) => surfaceDown.current(e);
+    sc.addEventListener('pointerdown', down);
+    return () => sc.removeEventListener('pointerdown', down);
+  }, [scroller]);
 
   // files dragged in OS
   const fileDropTarget = (ev: React.DragEvent): { id: string; where: 'before' | 'after' } | null => {
@@ -704,7 +723,6 @@ export function EditorSurface({ pageId, readOnly, children, scroller }: { pageId
         setGutter(null);
         useEditor.setState({ hoverBlock: null });
       }}
-      onPointerDown={onPointerDownSurface}
       onMouseDownCapture={onMouseDownCapture}
       onContextMenu={onContextMenu}
       onDragOver={onDragOver}
