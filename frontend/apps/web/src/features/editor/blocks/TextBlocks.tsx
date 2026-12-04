@@ -106,16 +106,25 @@ function HeadingBlock({ block, depth, readOnly }: BlockProps) {
         <Leaf block={block} readOnly={readOnly} tag={HEADING_TAG[block.type]} className={`nc-heading nc-${block.type}`} placeholderAlways />
       </div>
       {toggleable && open && (
-        block.content?.length ? <div className="nc-toggle-heading-children"><BlockChildren block={block} depth={depth} readOnly={readOnly} indent={false} /></div> : <EmptyToggle blockId={block.id} readOnly={readOnly} heading />
+        block.content?.length ? <div className="nc-toggle-heading-children" style={{ paddingInlineStart: headingToggleSize(HEADING_LH[block.type]) + 2 }}><BlockChildren block={block} depth={depth} readOnly={readOnly} indent={false} /></div> : <EmptyToggle blockId={block.id} readOnly={readOnly} heading />
       )}
     </div>
   );
 }
 
 /** Disclosure caret: 24×24 r4 button; a 0.8em (12.8px) filled down caret in the * text color (fill: inherit), rotated -90° while closed, at 50% opacity when the toggle has no children. */
+/** 제목 토글 버튼 한 변(px) = 제목 글자 크기(줄 높이 / 1.3: 제목 1이 30px). */
+function headingToggleSize(lineHeight: number | undefined): number {
+  return lineHeight ? Math.round(lineHeight / 1.3) : 24;
+}
+
 export function ToggleTriangle({ open, onToggle, lineHeight, empty }: { open: boolean; onToggle: () => void; lineHeight?: number; empty?: boolean }) {
-  // headings: box equals leaf line height, with margin 2px 0 0 2px; the button is centered
-  const style = lineHeight ? { height: lineHeight, minHeight: 0, margin: '2px 0 0 2px', padding: 0 } : undefined;
+  // headings: box equals leaf line height, with margin 2px 0 0 2px; the button (and caret) grow with the heading
+  // size: a body-size 13px caret beside a 30px heading looked tiny and sat high
+  const size = headingToggleSize(lineHeight);
+  const style = lineHeight
+    ? { height: lineHeight, width: size, minHeight: 0, margin: '2px 0 0 2px', padding: 0, display: 'flex', alignItems: 'center', fontSize: size }
+    : undefined;
   return (
     <div className="lit-list-item-box-left nc-toggle-btn-box" style={style}>
       <div
@@ -124,10 +133,11 @@ export function ToggleTriangle({ open, onToggle, lineHeight, empty }: { open: bo
         aria-label={open ? '닫기' : '열기'}
         aria-expanded={open}
         className="nc-toggle-btn nc-toggle-caret"
+        style={lineHeight ? { width: size, height: size } : undefined}
         onMouseDown={(e) => e.preventDefault()}
         onClick={onToggle}
       >
-        <ChevronDown size={16} aria-hidden className="nc-toggle-caret-svg" style={{ transform: open ? 'none' : 'rotateZ(-90deg)', opacity: empty ? 0.5 : undefined }} />
+        <ChevronDown size={16} aria-hidden className="nc-toggle-caret-svg" style={{ transform: open ? 'none' : 'rotateZ(-90deg)', opacity: empty ? 0.5 : undefined, ...(lineHeight ? { width: 'max(13px, 0.65em)', height: 'max(13px, 0.65em)' } : {}) }} />
       </div>
     </div>
   );
