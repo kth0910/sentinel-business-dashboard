@@ -131,9 +131,9 @@ export function ConnectionsSection() {
         <div className="nm-row">
           <div className="nm" title={c.name}>{c.name}</div>
           {c.litpage && (
-            <span className="built" data-tooltip={t('lp.settings.built_and_maintained_by_litpage', 'Built and maintained by CoolNotion!')}>
+            <span className="built" data-tooltip={t('lp.settings.built_and_maintained_by_litpage', 'Built and maintained by Sentinel Workspace')}>
               <Icon name="badgeCheck" size={12} />
-              <span>{t('lp.settings.made_by_litpage', 'Built by CoolNotion!')}</span>
+              <span>{t('lp.settings.made_by_litpage', 'Built by Sentinel Workspace')}</span>
             </span>
           )}
         </div>
@@ -150,7 +150,7 @@ export function ConnectionsSection() {
       title={t('lp.settings.connections', 'Connections')}
       subtitle={
         <span className="nc-set-balanced">
-          {t('lp.settings.connect_services_to_use_in_litpage', 'Connect services to use in CoolNotion!. Search, sync, and automate work across the tools your team already uses.')}
+          {t('lp.settings.connect_services_to_use_in_litpage', 'Connect services to use in Sentinel Workspace. Search, sync, and automate work across the tools your team already uses.')}
         </span>
       }
     >
@@ -222,9 +222,9 @@ export function ConnectionsSection() {
                 {AI_ENABLED && c.key === 'featured' && (
                   <div className="nc-set-cmore-row">
                     <div className="nc-set-mcp-hint">
-                      <span>{t('lp.settings.use_litpage_with_your_ai_tools', 'Use CoolNotion! with your AI tools through a custom MCP connection:')}</span>
+                      <span>{t('lp.settings.use_litpage_with_your_ai_tools', 'Use Sentinel Workspace with your AI tools through a custom MCP connection:')}</span>
                       <span role="button" tabIndex={0} className="nc-set-link strong" onClick={() => useUI.getState().set({ settingsSection: 'lit-mcp' })}>
-                        {t('lp.settings.litpage_mcp', 'CoolNotion! MCP')}
+                        {t('lp.settings.litpage_mcp', 'Sentinel Workspace MCP')}
                         <Icon name="arrowStraightRightSmall" size={14} />
                       </span>
                     </div>
@@ -383,7 +383,7 @@ function ManageConnections({ space }: { space: SpaceRecord }) {
         {AI_ENABLED && <Row
           id="custom-mcp-servers"
           label={t('lp.settings.turn_on_custom_mcp_servers', 'Turn on custom MCP servers')}
-          description={t('lp.settings.members_can_link_agents_to_custom', 'Members can link agents to custom MCP servers not reviewed by CoolNotion!. Through those servers, agents can send content outside, pull in external data, and act in other systems.')}
+          description={t('lp.settings.members_can_link_agents_to_custom', 'Members can link agents to custom MCP servers not reviewed by Sentinel Workspace. Through those servers, agents can send content outside, pull in external data, and act in other systems.')}
           control={<Switch label="사용자 지정 MCP 서버 사용 설정" checked={customMcp} onChange={(v) => saveSpaceSettings(space.id, { ai_custom_mcp: v })} />}
         />}
       </Group>

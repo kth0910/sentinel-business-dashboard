@@ -116,7 +116,7 @@ function FeedbackForm({ rating, payload, close }: { rating: 'positive' | 'negati
       <div className="nc-fx-ai-feedback" role="dialog" aria-label="피드백">
         <div className="nc-fx-ai-feedback-title">{rating === 'positive' ? '어떤 점이 좋았나요?' : '어떤 점을 개선하면 좋을까요?'}</div>
         <textarea autoFocus placeholder="피드백 보내기" value={comment} onChange={(e) => setComment(e.target.value)} rows={3} />
-        <div className="nc-fx-ai-feedback-desc">보내 주신 의견은 CoolNotion! AI 개선에 쓰입니다. 입력한 프롬프트, 수식, 관련 표 정보, 의견이 함께 전달됩니다.</div>
+        <div className="nc-fx-ai-feedback-desc">보내 주신 의견은 Sentinel Workspace AI 개선에 쓰입니다. 입력한 프롬프트, 수식, 관련 표 정보, 의견이 함께 전달됩니다.</div>
         <button
           className="nc-btn primary"
           disabled={busy}
@@ -152,7 +152,7 @@ export function FormulaAssistant({ collectionId, blockId, schema, src, error, co
   const abortRef = useRef<AbortController | null>(null);
   const timers = useRef<number[]>([]);
   const inputRef = useRef<HTMLTextAreaElement>(null);
-  const unavailable = configured === false ? NO_KEY_MESSAGE : !enabled ? '이 워크스페이스에서는 CoolNotion! AI가 꺼져 있습니다.' : null;
+  const unavailable = configured === false ? NO_KEY_MESSAGE : !enabled ? '이 워크스페이스에서는 Sentinel Workspace AI가 꺼져 있습니다.' : null;
 
   useEffect(() => () => {
     abortRef.current?.abort();
@@ -269,7 +269,7 @@ export function FormulaAssistant({ collectionId, blockId, schema, src, error, co
           />
         )}
         {phase !== 'running' && (
-          <div role="button" aria-label="CoolNotion! AI에게 묻기" aria-disabled={!text.trim() || !!unavailable} className={`nc-fx-ai-send ${text.trim() && !unavailable ? 'ready' : ''}`} onMouseDown={(e) => e.preventDefault()} onClick={() => void submit()}>
+          <div role="button" aria-label="Sentinel Workspace AI에게 묻기" aria-disabled={!text.trim() || !!unavailable} className={`nc-fx-ai-send ${text.trim() && !unavailable ? 'ready' : ''}`} onMouseDown={(e) => e.preventDefault()} onClick={() => void submit()}>
             <Icon name="arrowUp" size={14} strokeWidth={2.4} />
           </div>
         )}

@@ -227,7 +227,7 @@ export function openMediaPicker(block: BlockRecord, anchor: HTMLElement, opts?: 
   return openOverlay((close) => <MediaPicker blockId={block.id} close={close} replace={opts?.replace} />, { anchor, placement: 'bottom', offset: 0 });
 }
 
-const TAB_LABEL: Record<Tab, string> = { upload: '업로드', link: '링크', unsplash: 'Unsplash', giphy: 'GIPHY', embed: '링크 임베드', add: '추가', ai: 'CoolNotion! AI' };
+const TAB_LABEL: Record<Tab, string> = { upload: '업로드', link: '링크', unsplash: 'Unsplash', giphy: 'GIPHY', embed: '링크 임베드', add: '추가', ai: 'Sentinel Workspace AI' };
 
 export function PickerTabs({ tabs, tab, setTab, right }: { tabs: Tab[]; tab: Tab; setTab: (t: Tab) => void; right?: ReactNode }) {
   return (

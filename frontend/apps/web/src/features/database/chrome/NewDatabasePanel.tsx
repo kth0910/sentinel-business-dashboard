@@ -127,7 +127,7 @@ export function NewDatabasePanel({ block, collection, view, onClose }: { block: 
           >
             <span className="nc-new-db-ai-avatar"><Icon name="aiFace" size={14} /></span>
             <input name="prompt" className="nc-new-db-ai-text" placeholder="만들고 싶은 것을 설명해 주세요" aria-label="만들고 싶은 것을 설명해 주세요" autoComplete="off" style={{ border: 'none', outline: 'none', background: 'transparent', font: 'inherit', color: 'inherit', flex: 1, minWidth: 0 }} />
-            <button type="submit" className="nc-new-db-ai-submit" aria-label="CoolNotion! AI에 프롬프트 보내기" style={{ border: 'none', cursor: 'pointer' }}><Icon name="arrowUp" size={14} /></button>
+            <button type="submit" className="nc-new-db-ai-submit" aria-label="Sentinel Workspace AI에 프롬프트 보내기" style={{ border: 'none', cursor: 'pointer' }}><Icon name="arrowUp" size={14} /></button>
           </form>
         </div>}
         <div className="nc-menu-section">

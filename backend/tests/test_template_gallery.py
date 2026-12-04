@@ -43,7 +43,7 @@ async def test_list_templates(client, mws):
     assert [t["id"] for t in items] == [t.id for t in TEMPLATES]
     meeting = items[0]
     assert meeting["name"] == "회의록" and meeting["category"] == "work" and meeting["featured"] is True
-    assert meeting["creator"] == "CoolNotion!" and meeting["adds"] == 0 and meeting["rating"] is None
+    assert meeting["creator"] == "Sentinel Workspace" and meeting["adds"] == 0 and meeting["rating"] is None
     assert meeting["reviews"] == 0 and meeting["added"] is False and isinstance(meeting["updatedTime"], int)
     # 썸네일 요약: 데이터베이스 템플릿은 열·행, 페이지 템플릿은 앞쪽 블록
     db = meeting["outline"]["db"]
@@ -82,7 +82,7 @@ async def test_preview_not_stored(client, db, mws):
     col = next(e["value"]["value"] for e in rm["collection"].values())
     assert col["schema"]["mTyp"]["options"][0]["value"] == "스탠드업"
     assert len(rm["collection_view"]) == 2
-    assert any(u["value"]["value"]["name"] == "CoolNotion!" for u in rm["lit_user"].values())
+    assert any(u["value"]["value"]["name"] == "Sentinel Workspace" for u in rm["lit_user"].values())
 
 
 async def test_unknown_template(client, mws):

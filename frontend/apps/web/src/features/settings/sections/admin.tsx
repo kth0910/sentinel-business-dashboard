@@ -166,7 +166,7 @@ export function AnalyticsSection() {
       <div className="nc-set-column wide">
         {header}
         <EnterpriseUpsell
-          title={AI_ENABLED ? t('lp.settings.track_litpage_and_ai_use', 'Track CoolNotion! and AI use') : 'CoolNotion! 사용 현황 보기'}
+          title={AI_ENABLED ? t('lp.settings.track_litpage_and_ai_use', 'Track Sentinel Workspace and AI use') : 'Sentinel Workspace 사용 현황 보기'}
           description={AI_ENABLED ? t('lp.settings.upgrade_to_enterprise_to_see_workspace', 'Upgrade to Enterprise to see workspace engagement, adoption patterns, and AI usage') : 'Enterprise로 업그레이드하면 워크스페이스 참여도와 사용 패턴을 볼 수 있습니다'}
           points={[
             t('lp.settings.workspace_adoption_data', 'Workspace adoption data'),

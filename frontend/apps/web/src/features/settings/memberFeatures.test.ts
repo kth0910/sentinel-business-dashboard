@@ -34,7 +34,7 @@ describe('도메인 참여·임시 멤버 숨기기', () => {
   it('사람 설정은 TEMPORARY_MEMBERS_ENABLED를 참조하고 안내 문구를 담고 있다', () => {
     const text = source('features/settings/sections/people.tsx');
     expect(text).toContain('TEMPORARY_MEMBERS_ENABLED');
-    expect(text).toContain('CoolNotion! 계정이 있는 사람만 추가할 수 있습니다. 계정이 없으면 시스템 관리자에게 발급을 요청하세요.');
+    expect(text).toContain('Sentinel Workspace 계정이 있는 사람만 추가할 수 있습니다. 계정이 없으면 시스템 관리자에게 발급을 요청하세요.');
   });
 
   it('온보딩 초대는 실패를 잡는다', () => {

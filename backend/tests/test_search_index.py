@@ -45,9 +45,9 @@ async def test_apply_indexes_blocks(client, db, dbws):
 async def test_every_write_path_indexes(client, db, mws):
     # createWorkspace 시드(자식부터 저장)
     welcome = await private_page(client)
-    assert ("page", "CoolNotion!에 오신 것을 환영합니다") in await index_rows_of(db, welcome)
+    assert ("page", "Sentinel Workspace에 오신 것을 환영합니다") in await index_rows_of(db, welcome)
     first = (await get_record(db, "block", welcome))["content"][0]
-    assert await index_rows_of(db, first) == {("block", "👋 CoolNotion!에 오신 것을 환영합니다. 이 페이지는 마음껏 연습해 봐도 됩니다.")}
+    assert await index_rows_of(db, first) == {("block", "👋 Sentinel Workspace에 오신 것을 환영합니다. 이 페이지는 마음껏 연습해 봐도 됩니다.")}
     # seed.save
     await set_fields(db, "block", mws["team_home"], properties={"title": [["새 이름"]]})
     assert await index_rows_of(db, mws["team_home"]) == {("page", "새 이름")}

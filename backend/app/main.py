@@ -74,7 +74,7 @@ async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
 
 
 def create_app() -> FastAPI:
-    app = FastAPI(title="CoolNotion!", lifespan=lifespan)
+    app = FastAPI(title="Sentinel Workspace", lifespan=lifespan)
     app.state.auth_provider = get_auth_provider(get_settings())
 
     @app.get("/api/health")

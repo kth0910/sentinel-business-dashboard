@@ -318,7 +318,7 @@ function FloatingButton({ hidden }: { hidden: boolean }) {
         aria-label="ai"
         aria-expanded={open}
         aria-haspopup="dialog"
-        data-tooltip={open ? undefined : 'CoolNotion! AI'}
+        data-tooltip={open ? undefined : 'Sentinel Workspace AI'}
         className="lit-ai-button nc-ai-button"
         onClick={() => {
           ensureAiStatus();
@@ -432,7 +432,7 @@ function FloatingPanel({ pageId }: { pageId: string | null }) {
     return () => window.removeEventListener('keydown', onKey);
   }, []);
   return (
-    <div className="nc-ai-panel floating" role="dialog" aria-label="CoolNotion! AI">
+    <div className="nc-ai-panel floating" role="dialog" aria-label="Sentinel Workspace AI">
       <PanelChat pageId={pageId} />
     </div>
   );

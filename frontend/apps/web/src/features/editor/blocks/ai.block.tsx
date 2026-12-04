@@ -38,7 +38,7 @@ function MeetingNotesBlock({ block, depth, readOnly }: BlockProps) {
             <button
               className="nc-blk-btn primary"
               onClick={() => {
-                if (!emit('nc:meeting-notes', { blockId: block.id, action: state === 'transcription_in_progress' ? 'stop' : 'start' })) toast('AI 회의록을 쓰려면 CoolNotion! 데스크톱 앱이나 연결된 AI 서비스가 필요합니다.');
+                if (!emit('nc:meeting-notes', { blockId: block.id, action: state === 'transcription_in_progress' ? 'stop' : 'start' })) toast('AI 회의록을 쓰려면 Sentinel Workspace 데스크톱 앱이나 연결된 AI 서비스가 필요합니다.');
               }}
             >
               <Icon name="mic" size={14} />
@@ -63,7 +63,7 @@ function MeetingNotesBlock({ block, depth, readOnly }: BlockProps) {
               let id = '';
               run('meetingNotes.addNote', (tx) => { id = createBlockIn(tx, { type: 'text', parentId: block.id, parentTable: 'block' }); });
               useEditor.getState().requestFocus(id, 0);
-            }}>CoolNotion! AI가 메모와 대화 기록을 요약해 줍니다</div>
+            }}>Sentinel Workspace AI가 메모와 대화 기록을 요약해 줍니다</div>
           ))}
           {tab === 'summary' && <div className="nc-tab-empty" style={{ cursor: 'default' }}>여기에 요약을 쓰세요…</div>}
           {tab === 'transcript' && <div className="nc-tab-empty" style={{ cursor: 'default' }}>대화 기록이 여기에 나타납니다…</div>}
@@ -90,7 +90,7 @@ function AiBlock({ block, readOnly }: BlockProps) {
               onKeyDown={(e) => {
                 if (e.key === 'Enter' && prompt.trim() && !e.nativeEvent.isComposing) {
                   e.preventDefault();
-                  if (!emit('nc:ask-ai', { blockId: block.id, prompt: prompt.trim(), target: 'ai_block' })) toast('이 워크스페이스에는 CoolNotion! AI가 연결되어 있지 않습니다.');
+                  if (!emit('nc:ask-ai', { blockId: block.id, prompt: prompt.trim(), target: 'ai_block' })) toast('이 워크스페이스에는 Sentinel Workspace AI가 연결되어 있지 않습니다.');
                   setPrompt('');
                 }
               }}

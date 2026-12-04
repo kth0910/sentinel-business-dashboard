@@ -130,7 +130,7 @@ async def test_fetch_and_limits(responder):
     # 요청 헤더(원본과 같음)
     seen = responder.requests[-1]
     assert seen.method == "GET"
-    assert seen.headers["user-agent"] == "Mozilla/5.0 (compatible; CoolNotionBot/1.0)"
+    assert seen.headers["user-agent"] == "Mozilla/5.0 (compatible; SentinelWorkspaceBot/1.0)"
     assert seen.headers["accept-language"] == "ko-KR,ko;q=0.9,en;q=0.8"
     assert seen.headers["accept-encoding"] == "identity"
     assert seen.headers["accept"].startswith("text/html")

@@ -29,7 +29,7 @@ describe('한국어 고정', () => {
   });
 });
 
-describe('제품 이름 CoolNotion!', () => {
+describe('제품 이름 Sentinel Workspace', () => {
   it('Korean catalog values never show Litpage', () => {
     const bad = Object.entries(ko as Record<string, string>).filter(([, v]) => /litpage/i.test(v)).map(([k]) => k);
     expect(bad).toEqual([]);
@@ -42,7 +42,7 @@ describe('제품 이름 CoolNotion!', () => {
     expect(bad).toEqual([]);
   });
 
-  it('page title is CoolNotion!', () => {
-    expect(indexHtml).toMatch(/<title>CoolNotion!<\/title>/);
+  it('page title is Sentinel Workspace', () => {
+    expect(indexHtml).toMatch(/<title>Sentinel Workspace<\/title>/);
   });
 });

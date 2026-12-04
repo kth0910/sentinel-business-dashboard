@@ -1,4 +1,4 @@
-// CoolNotion!은 사내 로그인을 쓰고, 로컬 비밀번호는 테스트 계정만 쓴다. 그래서 아래 계정 기능은 서버에 만들지 않았다.
+// Sentinel Workspace는 사내 로그인을 쓰고, 로컬 비밀번호는 테스트 계정만 쓴다. 그래서 아래 계정 기능은 서버에 만들지 않았다.
 // 코드는 지우지 않고(AI_ENABLED처럼), 화면 입구에서 이 값으로 막는다.
 export const PASSKEYS_ENABLED = false; // 설정 › 계정의 패스키 줄과 안내
 export const TWO_STEP_ENABLED = false; // 2단계 인증 줄

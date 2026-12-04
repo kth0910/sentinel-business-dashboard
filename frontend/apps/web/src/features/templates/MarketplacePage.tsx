@@ -151,7 +151,7 @@ function Discover({ templates, onOpen, onTab }: { templates: TemplateInfo[]; onO
         >
           <div className="nc-mkt-hero-text">
             <div className="nc-mkt-hero-label"><Icon name="medal" size={16} style={{ color: 'var(--lp-icon-secondary)' }} />{t('lp.templates.top_creator', 'Top creator')}</div>
-            <div className="nc-mkt-hero-title">CoolNotion!</div>
+            <div className="nc-mkt-hero-title">Sentinel Workspace</div>
             <div className="nc-mkt-hero-desc">{t('lp.templates.starter_templates_for_projects_notes_pla', 'Starter templates for projects, notes, planning and more — free for every workspace.')}</div>
             <div className="nc-mkt-explore bottom">
               <span>{t('lp.templates.explore', 'Explore')}<Icon name="arrowStraightRight" size={16} /></span>

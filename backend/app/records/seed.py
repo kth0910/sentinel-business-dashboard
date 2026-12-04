@@ -55,7 +55,7 @@ def _t(text: str) -> RichText:
 
 def _welcome_content() -> list[dict]:
     return [
-        {"type": "text", "title": _t("👋 CoolNotion!에 오신 것을 환영합니다. 이 페이지는 마음껏 연습해 봐도 됩니다.")},
+        {"type": "text", "title": _t("👋 Sentinel Workspace에 오신 것을 환영합니다. 이 페이지는 마음껏 연습해 봐도 됩니다.")},
         {"type": "to_do", "title": _t("/ 를 입력해 제목, 콜아웃, 하위 페이지를 추가해 보세요.")},
         {"type": "to_do", "title": _t("줄 왼쪽의 ⋮⋮ 손잡이를 끌어 순서를 바꿔 보세요.")},
         {"type": "to_do", "title": _t("데이터베이스를 만들고 표, 보드, 캘린더 보기로 바꿔 보세요.")},
@@ -135,7 +135,7 @@ async def create_workspace(db: AsyncSession, user_id: str, name: str, icon: str 
     await save(db, "team", team)
     welcome = await create_page(
         db, space_id=space_id, user_id=user_id, parent_id=space_id, parent_table="space",
-        title="CoolNotion!에 오신 것을 환영합니다", icon="👋", content=_welcome_content(),
+        title="Sentinel Workspace에 오신 것을 환영합니다", icon="👋", content=_welcome_content(),
         permissions=[{"type": "user_permission", "role": "editor", "user_id": user_id}],
     )
     team_home = await create_page(

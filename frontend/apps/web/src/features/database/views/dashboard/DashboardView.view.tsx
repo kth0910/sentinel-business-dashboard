@@ -338,7 +338,7 @@ function DashboardView(props: ViewProps) {
           <div className="nc-dash-empty-title">대시보드 사용 시작하기</div>
           <div className="nc-dash-empty-sub">이 데이터 소스의 차트, 표, 리스트를 한곳에 모아 보세요.</div>
           <div className="nc-dash-cards">
-            {AI_ENABLED && <div className="nc-dash-card disabled" onClick={() => useUI.getState().toast('이 워크스페이스에서는 CoolNotion! AI를 사용할 수 없습니다')}><div>CoolNotion! AI에게<br />대시보드 만들기 요청</div><Icon name="aiFace" size={28} color="var(--lp-icon-tertiary)" /></div>}
+            {AI_ENABLED && <div className="nc-dash-card disabled" onClick={() => useUI.getState().toast('이 워크스페이스에서는 Sentinel Workspace AI를 사용할 수 없습니다')}><div>Sentinel Workspace AI에게<br />대시보드 만들기 요청</div><Icon name="aiFace" size={28} color="var(--lp-icon-tertiary)" /></div>}
             <div role="button" className="nc-dash-card" onClick={(e) => !readOnly && addWidgetMenu(e.currentTarget, view, block.id, collection.id)}><div>대시보드에 차트, 표,<br />리스트 추가</div><div className="nc-dash-card-art"><span><Icon name="plus" size={16} /></span><span><Icon name="donutChart" size={16} /></span><span><Icon name="chartBarXAxis" size={16} /></span></div></div>
             <div className="nc-dash-card disabled"><div>여러 데이터 소스에 걸친<br />필터 알아보기</div><Icon name="filter" size={24} color="var(--lp-icon-tertiary)" /></div>
           </div>

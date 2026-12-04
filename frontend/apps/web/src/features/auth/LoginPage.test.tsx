@@ -84,7 +84,7 @@ describe('LoginPage', () => {
     const input = host.querySelector<HTMLInputElement>('#login-id')!;
     expect(input.type).toBe('text');
     expect(document.getElementById(input.getAttribute('aria-describedby')!)?.textContent).toContain('회사 업무관리시스템 아이디');
-    expect(host.textContent).toContain('CoolNotion!');
+    expect(host.textContent).toContain('Sentinel Workspace');
   });
 
   it('asks for an id instead of calling the server when the field is blank', async () => {

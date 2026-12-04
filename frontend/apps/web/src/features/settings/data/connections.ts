@@ -7,7 +7,7 @@ export const CONNECTION_CATEGORIES: ConnectionCategory[] = [
   {
     key: 'featured', title: '추천 연결',
     cards: [
-      { name: 'Google Drive', litpage: true, desc: '공유 파일을 둘러보고 문서를 CoolNotion! 페이지로 가져옵니다.', action: 'Connect' },
+      { name: 'Google Drive', litpage: true, desc: '공유 파일을 둘러보고 문서를 Sentinel Workspace 페이지로 가져옵니다.', action: 'Connect' },
       { name: 'Slack', litpage: true, desc: '대화를 검색하고 고른 업데이트를 Slack 채널로 보냅니다.', action: 'Connect' },
       { name: 'GitHub', litpage: true, desc: '워크스페이스에서 저장소, 이슈, 풀 리퀘스트를 참조합니다.', action: 'Connect' },
     ],
@@ -23,7 +23,7 @@ export const CONNECTION_CATEGORIES: ConnectionCategory[] = [
   {
     key: 'projects', title: '프로젝트와 작업',
     cards: [
-      { name: 'Linear', litpage: true, desc: 'CoolNotion!에서 일을 계획하면서 이슈와 프로젝트를 검색합니다.', action: 'Connect' },
+      { name: 'Linear', litpage: true, desc: 'Sentinel Workspace에서 일을 계획하면서 이슈와 프로젝트를 검색합니다.', action: 'Connect' },
       { name: 'Asana', litpage: false, desc: '워크스페이스 노트와 함께 작업과 프로젝트 업데이트를 검토합니다.', action: 'Connect' },
       { name: 'GitLab', litpage: false, desc: '머지 리퀘스트, 이슈, 프로젝트 활동을 맥락으로 가져옵니다.', action: 'Connect' },
     ],
@@ -32,8 +32,8 @@ export const CONNECTION_CATEGORIES: ConnectionCategory[] = [
     key: 'files', title: '파일과 자동화',
     cards: [
       { name: 'Dropbox', litpage: false, desc: '공유 Dropbox 폴더의 파일을 검색하고 엽니다.', action: 'Connect' },
-      { name: 'Zapier', litpage: false, desc: '사용하는 서비스의 이벤트로 CoolNotion! 워크플로를 실행합니다.', action: 'Connect' },
-      { name: 'Make', litpage: false, desc: 'CoolNotion!으로 정보를 들이거나 내보내는 Make 시나리오를 실행합니다.', action: 'Connect' },
+      { name: 'Zapier', litpage: false, desc: '사용하는 서비스의 이벤트로 Sentinel Workspace 워크플로를 실행합니다.', action: 'Connect' },
+      { name: 'Make', litpage: false, desc: 'Sentinel Workspace로 정보를 들이거나 내보내는 Make 시나리오를 실행합니다.', action: 'Connect' },
     ],
   },
 ];

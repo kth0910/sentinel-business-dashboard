@@ -76,7 +76,7 @@ export function LibraryPage() {
   }, [tab, routeTab, domain]);
 
   useEffect(() => {
-    document.title = `${t('lp.home.library', 'Library')} | CoolNotion!`;
+    document.title = `${t('lp.home.library', 'Library')} | Sentinel Workspace`;
   }, []);
 
   const goTab = (next: LibTab) => {

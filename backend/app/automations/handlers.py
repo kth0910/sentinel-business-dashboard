@@ -453,7 +453,7 @@ def _mail_document(subject: str, message: str, page_doc: str) -> str:
         f'<tr><td style="padding:26px 32px 18px;border-bottom:1px solid #ecebe7">{title}</td></tr>'
         f'<tr><td style="padding:22px 32px 30px">{note}{body}</td></tr>'
         f'<tr><td style="padding:14px 32px;background:#faf9f7;border-top:1px solid #ecebe7;font-family:{font};'
-        'font-size:12px;line-height:1.6;color:#8a8984">CoolNotion!에서 보낸 메일입니다.</td></tr>'
+        'font-size:12px;line-height:1.6;color:#8a8984">Sentinel Workspace에서 보낸 메일입니다.</td></tr>'
         '</table></td></tr></table></body></html>'
     )
 

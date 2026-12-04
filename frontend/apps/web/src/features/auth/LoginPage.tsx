@@ -1,4 +1,4 @@
-// CoolNotion! sign-in: company id -> password -> session. The server checks the id and password against the
+// Sentinel Workspace sign-in: company id -> password -> session. The server checks the id and password against the
 // company work-management system (a few local test accounts sign in with their e-mail instead), so there is no
 // sign-up, social/passkey/SSO sign-in, login code, MFA, demo or password reset here.
 // The id travels in the `email` field of checkSignInMethods/signInWithEmail (the server accepts an id or an e-mail).
@@ -27,7 +27,7 @@ export function LoginPage() {
   const emailRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
-    document.title = `CoolNotion! - ${t('lp.auth.log_in', 'Log in')}`;
+    document.title = `Sentinel Workspace - ${t('lp.auth.log_in', 'Log in')}`;
   }, []);
 
   const reset = () => {
@@ -79,8 +79,8 @@ export function LoginPage() {
             <div className="nc-auth-spacer-top" />
             <Icon name="litpage" size={40} className="nc-auth-logo" />
             <div className="nc-auth-heading">
-              <h1>CoolNotion!</h1>
-              <h2>{t('lp.auth.sign_in_to_keep_working_in', 'Sign in to keep working in CoolNotion!')}</h2>
+              <h1>Sentinel Workspace</h1>
+              <h2>{t('lp.auth.sign_in_to_keep_working_in', 'Sign in to keep working in Sentinel Workspace')}</h2>
             </div>
             <div className="lit-login nc-auth-login">
               <form

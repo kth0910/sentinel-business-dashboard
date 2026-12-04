@@ -60,7 +60,7 @@ async def test_create_workspace_then_load_account_data(client, u1):
     views = _values(rm, "space_view")
     assert len(views) == 1 and len(views[0]["private_pages"]) == 1
     titles = [_text(b) for b in _values(rm, "block")]
-    assert "CoolNotion!에 오신 것을 환영합니다" in titles
+    assert "Sentinel Workspace에 오신 것을 환영합니다" in titles
     assert "팀 홈" in titles
     assert rm["user_root"][u1.id]["value"]["value"]["space_views"] == [views[0]["id"]]
     assert data["lsn"] > 0

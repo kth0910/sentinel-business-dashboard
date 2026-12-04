@@ -1,6 +1,6 @@
 """기본 템플릿 목록: 원본 litpage-ref/apps/server/src/content/catalog.ts를 한국어로 옮긴 것.
 
-원본과 다른 점: 내용·이름·태그가 한국어이고 만든 이 이름이 "CoolNotion!"이다. 저장소에 없는 표지
+원본과 다른 점: 내용·이름·태그가 한국어이고 만든 이 이름이 "Sentinel Workspace"이다. 저장소에 없는 표지
 (gradient-1, gradient-6)는 있는 표지로 바꿨다. ID·분류·구성(블록 종류, 데이터베이스 속성·보기·행 수)은 원본과 같다.
 `build()`는 부를 때마다 오늘 날짜를 기준으로 명세를 만든다(원본 dayOffset).
 """
@@ -9,7 +9,7 @@ from dataclasses import dataclass
 from datetime import date, timedelta
 from typing import Any
 
-CREATOR = "CoolNotion!"
+CREATOR = "Sentinel Workspace"
 _WEEKDAYS = ("월요일", "화요일", "수요일", "목요일", "금요일", "토요일", "일요일")
 
 

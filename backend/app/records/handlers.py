@@ -424,7 +424,7 @@ async def join_workspace(ctx: RpcContext, body: dict[str, Any]) -> dict[str, Any
 
 @rpc("aiStatus")
 async def ai_status(ctx: RpcContext, body: dict[str, Any]) -> dict[str, Any]:
-    # CoolNotion!은 AI를 제외한 노션 기능만 제공한다. 화면(useAiStatus)이 AI를 끄도록 항상 "꺼짐"을 돌려준다.
+    # Sentinel Workspace는 AI를 제외한 노션 기능만 제공한다. 화면(useAiStatus)이 AI를 끄도록 항상 "꺼짐"을 돌려준다.
     _require_user(ctx)
     return {
         "configured": False, "model": "", "modelLabel": "", "message": None,

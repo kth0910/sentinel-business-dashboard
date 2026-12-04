@@ -605,7 +605,7 @@ function StepBody({ step, c, onChange, readOnly, props }: { step: AutomationActi
       };
     case 'agent':
       return {
-        title: <><b>메시지 보내기:</b><span className="nc-auto-pill static"><Icon name="aiFace" size={14} /><span>CoolNotion! AI</span></span></>,
+        title: <><b>메시지 보내기:</b><span className="nc-auto-pill static"><Icon name="aiFace" size={14} /><span>Sentinel Workspace AI</span></span></>,
         body: (
           <>
             <div className="nc-auto-field-label">메시지</div>

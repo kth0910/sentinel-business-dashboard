@@ -9,7 +9,7 @@
 //   t('lp.shell.count_plural_one_other', '{count, plural, one {# page} other {# pages}}', { count: 3 })
 import ko from './i18n.ko-KR.json';
 
-/** CoolNotion! is Korean-only: there is no language switching, the locale is fixed. */
+/** Sentinel Workspace is Korean-only: there is no language switching, the locale is fixed. */
 export type Locale = 'ko-KR';
 
 const catalog = ko as Record<string, string>;

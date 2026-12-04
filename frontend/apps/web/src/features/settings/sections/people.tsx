@@ -912,7 +912,7 @@ function AddMembersBody({ space, admin, owner, close }: { space: SpaceRecord; ad
           }}
         />
       </div>
-      {admin && <div className="desc">CoolNotion! 계정이 있는 사람만 추가할 수 있습니다. 계정이 없으면 시스템 관리자에게 발급을 요청하세요.</div>}
+      {admin && <div className="desc">Sentinel Workspace 계정이 있는 사람만 추가할 수 있습니다. 계정이 없으면 시스템 관리자에게 발급을 요청하세요.</div>}
       {admin ? (
         <div className="nc-set-row">
           <div className="nc-set-row-text"><div className="nc-set-row-label">{t('lp.settings.role', 'Role')}</div></div>

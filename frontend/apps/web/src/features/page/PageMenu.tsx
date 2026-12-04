@@ -216,7 +216,7 @@ export function openPageMenu(pageId: string, anchor: HTMLElement) {
     sections: [{ items: [
       // registers the page as a skill (features/ai handles nc:ask-ai action 'use-as-skill' and reports the result)
       item('AI 스킬로 사용', 'aiFace', { onSelect: () => { window.dispatchEvent(new CustomEvent('nc:ask-ai', { detail: { pageId, action: 'use-as-skill' } })); } }),
-      item('에이전트 지침으로 사용', 'page', { onSelect: () => aiAction(pageId, 'use-as-agent-instructions', 'CoolNotion! 에이전트 지침으로 설정') }),
+      item('에이전트 지침으로 사용', 'page', { onSelect: () => aiAction(pageId, 'use-as-agent-instructions', 'Sentinel Workspace 에이전트 지침으로 설정') }),
       // marks the page as AI meeting instructions + adds it to the person's Instructions menu (features/meetings)
       item('AI 회의 지침으로 사용', 'paperMicrophone', { onSelect: () => void markAsMeetingInstructions(pageId) }),
     ] }],

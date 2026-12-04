@@ -32,7 +32,7 @@ BAD_PORT = "허용하지 않는 포트입니다."
 TOO_MANY_REDIRECTS = "리디렉션이 너무 많습니다."
 BAD_URL = "올바른 주소가 아닙니다."
 
-USER_AGENT = "Mozilla/5.0 (compatible; CoolNotionBot/1.0)"
+USER_AGENT = "Mozilla/5.0 (compatible; SentinelWorkspaceBot/1.0)"
 ACCEPT_LANGUAGE = "ko-KR,ko;q=0.9,en;q=0.8"
 DEFAULT_ACCEPT = "text/html,application/xhtml+xml;q=0.9,*/*;q=0.8"
 REDIRECT_STATUSES = frozenset({301, 302, 303, 307, 308})

@@ -8,11 +8,11 @@ import { useUI } from '../../lib/store/ui.ts';
 export function databaseDocumentTitle(dbName: string, viewName: string | undefined, multipleViews: boolean): string {
   let t = dbName.trim() || '새 데이터베이스';
   if (multipleViews && viewName) t = `${t} | ${viewName}`;
-  return `${t.slice(0, 100)} | CoolNotion!`;
+  return `${t.slice(0, 100)} | Sentinel Workspace`;
 }
 
 export function pageDocumentTitle(title: string, untitled: string): string {
-  return `${(title.trim() || untitled).slice(0, 100)} | CoolNotion!`;
+  return `${(title.trim() || untitled).slice(0, 100)} | Sentinel Workspace`;
 }
 
 export function unreadTitlePrefix(count: number): string {
@@ -27,7 +27,7 @@ export function useDocumentTitle(title: string | null) {
     const full = unreadTitlePrefix(unread) + title;
     document.title = full;
     return () => {
-      if (document.title === full) document.title = 'CoolNotion!';
+      if (document.title === full) document.title = 'Sentinel Workspace';
     };
   }, [title, unread]);
 }
