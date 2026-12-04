@@ -96,6 +96,24 @@ async def test_import_zip_with_images_under_page(client, db, dbws, upload_dir):
     assert title_of(kids[1]) == "하위"
 
 
+async def test_import_notion_zip_linked_database_is_inline(client, db, dbws, upload_dir):
+    """지금 노션 내보내기(ID 없는 하위 폴더): 링크 자리의 데이터베이스는 페이지 안 표(collection_view)로."""
+    w = dbws
+    h = "0123456789abcdef0123456789abcdef"
+    data = _zip({
+        f"홈 {h}.md": f"# 홈\n\n[목록](%ED%99%88/%EB%AA%A9%EB%A1%9D%20{h}.csv)\n",
+        f"홈/목록 {h}.csv": "이름\n가\n",
+        f"홈/목록 {h}_all.csv": "이름,수\n가,1\n",
+    })
+    z = await _up(client, w["space"], data, "내보내기.zip", "application/zip")
+    res = await call(client, "importFiles", {"spaceId": w["space"], "parent": {"kind": "private"}, "files": [z]})
+    assert res.status_code == 200, res.text
+    kids = await _kids(db, res.json()["pageIds"][0])
+    assert [k["type"] for k in kids] == ["collection_view"]
+    col = await get_record(db, "collection", kids[0]["collection_id"])
+    assert col["name"] == [["목록"]] and len(col["schema"]) == 2 and kids[0]["view_ids"]
+
+
 async def test_import_rules(client, db, dbws, upload_dir, monkeypatch):
     w = dbws
     md = await _up(client, w["space"], "본문", "a.md")

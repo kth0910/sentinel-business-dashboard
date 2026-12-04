@@ -33,12 +33,11 @@ def ext_of(name: str) -> str:
 
 def title_from_file_name(name: str) -> str:
     """"회의록 1a2b…(32자).md" → "회의록"."""
-    base = re.sub(r"\.[^.]+$", "", name.split("/")[-1])
+    base = re.sub(r"\.[^.]+$", "", name.split("/")[-1]).removesuffix("_all")  # "목록 <id>_all.csv": _all 먼저
     tail = base[-32:]
     if len(base) > 32 and _HEX32.fullmatch(tail) and base[-33].isspace():
         base = base[:-32].rstrip()
-    base = base.removesuffix("_all").strip()
-    return base[:200] or UNTITLED
+    return base.strip()[:200] or UNTITLED
 
 
 def decode_text(data: bytes) -> str:
@@ -156,7 +155,11 @@ class ZipImport:
             if full != p and full in self.ids and full not in self.consumed:
                 self.consumed.add(p)  # 데이터베이스 링크는 보기 하나(.csv) 대신 전체 행(_all.csv)으로
                 p = full
-            return self.page(p, depth + 1)
+            spec = self.page(p, depth + 1)
+            if spec["type"] == "collection_view_page":
+                # 내보내기는 인라인·하위 페이지 데이터베이스를 똑같이 링크로 쓴다: 링크 자리에서는 페이지 안 표로
+                spec["type"] = "collection_view"
+            return spec
 
         def link(href: str) -> str | None:
             p = _resolve_rel(d, href)

@@ -210,10 +210,11 @@ def test_zip_current_notion_layout_folders_without_ids():
     specs, _ = zip_specs(data, [20_000])
     assert len(specs) == 1  # 같은 이름의 폴더 페이지가 따로 생기지 않는다
     home = specs[0]
-    assert [c["type"] for c in home["children"]] == ["page", "bulleted_list", "collection_view_page"]
+    assert [c["type"] for c in home["children"]] == ["page", "bulleted_list", "collection_view"]  # 링크 자리 DB는 페이지 안 표로
     assert home["children"][1]["children"][0]["type"] == "page"  # 목록 안의 링크도 하위 페이지로
     db = home["children"][2]["db"]
     assert "1" in str(db["rows"][0]["values"])  # _all.csv(전체 열)를 쓴다
+    assert db["name"] == "목록"  # "목록 <id>_all.csv"에서 ID까지 뗀다
     assert [_plain(r["children"][0]["text"]) for r in db["rows"]] == ["행 본문", "나 본문", "빈 제목 본문", "템플릿 본문"]
     assert db["rows"][3]["values"] == {"title": "템플릿"}
     assert "a" not in str([x for c in home["children"] for x in (c.get("text") or [])])  # 링크로 남은 것 없음
