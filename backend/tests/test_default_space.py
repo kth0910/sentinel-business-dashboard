@@ -131,13 +131,18 @@ async def test_new_account_gets_daily_report_private_page(client, db, mws, use_a
     assert page["parent_table"] == "space" and page["permissions"] == [{"type": "user_permission", "role": "editor", "user_id": uid}]
     assert pid != "e8bb3832-e081-4909-b2ed-1cca2ee00f05"  # 블록 ID는 새로
     # 자식 블록 트리(표·행·메일 버튼)가 새 ID로 이어진다
-    seen, stack = [], list(page["content"])
+    seen, stack, legends = [], list(page["content"]), []
     while stack:
         b = await get_record(db, "block", stack.pop())
         assert b and b["space_id"] == mws["space"] and b["created_by_id"] == uid
         seen.append(b["type"])
         stack.extend(b.get("content") or [])
+        title = (b.get("properties") or {}).get("title") or []
+        if b["type"] == "text" and title and title[0][0] == "■":
+            legends.append((b.get("format") or {}).get("block_text_align"))
     assert seen.count("table") == 5 and seen.count("table_row") == 16 and seen.count("button") == 1
+    # 색 범례(■ : 신규 …)는 표 위 오른쪽에 붙는다
+    assert legends == ["right"] * 3
     # 다시 로그인해도 또 만들지 않는다
     await call(client, "signOut")
     await sign_in(client, "park", GOOD_PASSWORD)
