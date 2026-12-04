@@ -49,3 +49,6 @@ desktop.ini
 
 # 디자인 검사기(impeccable) 설정·캐시
 .impeccable/
+
+# 에이전트가 만드는 임시 git worktree
+.claude/worktrees/
