@@ -3,7 +3,6 @@
 
 // Callout, code and page links live in their own *.block.tsx modules.
 import { useEffect, useMemo, useState } from 'react';
-import { ChevronDown } from 'lucide-react';
 import type { BlockRecord } from '@nc/shared/records.ts';
 import type { RichText } from '@nc/shared/richtext.ts';
 import { HEADING_TYPES } from '@nc/shared/blocks.ts';
@@ -13,6 +12,7 @@ import { makeTextHandlers, toggleTodo } from '../textHandlers.ts';
 import { useCommenterSuggesting } from '../../comments/suggest.ts';
 import { isOpen, setOpen, appendToPage } from '../commands.ts';
 import { Icon } from '../../../components/Icon.tsx';
+import { CaretDown } from './caret.tsx';
 import type { MenuItemDef } from '../../../components/Menu.tsx';
 import { records } from '../../../lib/store/records.ts';
 import { createBlockIn, getBlock, run, setFormat } from '../../../lib/blocks.ts';
@@ -137,7 +137,7 @@ export function ToggleTriangle({ open, onToggle, lineHeight, empty }: { open: bo
         onMouseDown={(e) => e.preventDefault()}
         onClick={onToggle}
       >
-        <ChevronDown size={16} aria-hidden className="nc-toggle-caret-svg" style={{ transform: open ? 'none' : 'rotateZ(-90deg)', opacity: empty ? 0.5 : undefined, ...(lineHeight ? { width: 'max(13px, 0.65em)', height: 'max(13px, 0.65em)' } : {}) }} />
+        <CaretDown className="nc-toggle-caret-svg" style={{ transform: open ? 'none' : 'rotateZ(-90deg)', opacity: empty ? 0.5 : undefined, ...(lineHeight ? { width: 'max(13px, 0.65em)', height: 'max(13px, 0.65em)' } : {}) }} />
       </div>
     </div>
   );

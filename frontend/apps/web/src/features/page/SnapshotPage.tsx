@@ -6,7 +6,8 @@
 // page title 83px below the preview's top edge.
 // Snapshot blocks share ids with live blocks, so nothing here touches the record store or uses data-block-id.
 import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
-import { Check, ChevronDown } from 'lucide-react';
+import { Check } from 'lucide-react';
+import { CaretDown } from '../editor/blocks/caret.tsx';
 import type { BlockRecord } from '@nc/shared/records.ts';
 import { HEADING_TYPES, LIST_TYPES } from '@nc/shared/blocks.ts';
 import { toPlainText, type RichText } from '@nc/shared/richtext.ts';
@@ -288,7 +289,7 @@ function SnapToggle({ block: b, depth, ctx }: { block: BlockRecord; depth: numbe
         <div className="nc-list-row">
           <div className="lit-list-item-box-left nc-toggle-btn-box">
             <div role="button" tabIndex={0} aria-label={open ? '닫기' : '열기'} aria-expanded={open} className="nc-toggle-btn nc-toggle-caret" onClick={() => setOpen(!open)}>
-              <ChevronDown size={16} aria-hidden className="nc-toggle-caret-svg" style={{ transform: open ? 'none' : 'rotateZ(-90deg)', opacity: b.content?.length ? undefined : 0.5 }} />
+              <CaretDown className="nc-toggle-caret-svg" style={{ transform: open ? 'none' : 'rotateZ(-90deg)', opacity: b.content?.length ? undefined : 0.5 }} />
             </div>
           </div>
           <div className="nc-list-body">

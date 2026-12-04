@@ -433,7 +433,7 @@
 /* ------------------------------------------------------------------ text-like blocks owned here */
 .nc-toggle-btn.nc-toggle-caret { color: inherit; fill: inherit; position: relative; }
 .nc-toggle-btn.nc-toggle-caret:hover { background: var(--lp-bg-interactive-transparent); }
-.nc-toggle-caret-svg { display: block; flex-shrink: 0; width: 0.8em; height: 0.8em; fill: currentColor; stroke: currentColor; transition: transform 200ms ease-out; }
+.nc-toggle-caret-svg { display: block; flex-shrink: 0; width: 0.8em; height: 0.8em; fill: currentColor; transition: transform 200ms ease-out; }
 .nc-toggle-heading-children { padding-inline-start: 26px; }
 .nc-empty-toggle-wrap { width: 100%; }
 .nc-empty-toggle-wrap.heading { padding-inline-start: 26px; }
