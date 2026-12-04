@@ -23,7 +23,7 @@ MAX_REFS_CHECKED = 2000
 REFS_BATCH = 200
 
 
-async def _block_trashed(lookup: Lookup, block_id: str | None) -> bool:
+async def block_trashed(lookup: Lookup, block_id: str | None) -> bool:
     """블록이나 그 위쪽(부모 블록, 데이터베이스 행이면 collection과 그 블록)이 휴지통에 있는지(한 요청 안에서 기억)."""
     if not isinstance(block_id, str) or not block_id:
         return False
@@ -59,9 +59,9 @@ async def _in_trash(lookup: Lookup, table: str, rec: dict) -> bool:
         return True
     match table:
         case "block":
-            return await _block_trashed(lookup, rec.get("id"))
+            return await block_trashed(lookup, rec.get("id"))
         case "collection" | "collection_view" | "discussion":
-            return rec.get("parent_table") == "block" and await _block_trashed(lookup, rec.get("parent_id"))
+            return rec.get("parent_table") == "block" and await block_trashed(lookup, rec.get("parent_id"))
         case "comment":
             d = await lookup.get("discussion", rec.get("parent_id"))
             return bool(d) and await _in_trash(lookup, "discussion", d)

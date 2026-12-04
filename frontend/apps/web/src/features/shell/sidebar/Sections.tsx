@@ -88,6 +88,24 @@ function alive(id: string): boolean {
   return !!b && b.alive !== false && !isArchivedRecord(b);
 }
 
+/** 페이지와 그 위쪽 블록(데이터베이스 행이면 collection의 블록까지)이 하나도 휴지통에 없는지. */
+function aliveWithAncestors(id: string): boolean {
+  if (!alive(id)) return false;
+  const seen = new Set<string>();
+  let b = records.get<BlockRecord>('block', id);
+  while (b && !seen.has(b.id) && seen.size < 100) {
+    seen.add(b.id);
+    if (b.alive === false) return false;
+    if (b.parent_table === 'block') b = records.get<BlockRecord>('block', b.parent_id);
+    else if (b.parent_table === 'collection') {
+      const col = records.get<CollectionRecord>('collection', b.parent_id);
+      if (col?.alive === false) return false;
+      b = col?.parent_table === 'block' ? records.get<BlockRecord>('block', col.parent_id) : undefined;
+    } else break;
+  }
+  return true;
+}
+
 /** A private-list page that is shared with others (user/public/space permissions) shows under "Shared". */
 export function isSharedPage(b: BlockRecord | undefined, uid: string): boolean {
   return !!b?.permissions?.some((p) => (p.type === 'user_permission' && p.user_id && p.user_id !== uid && p.role !== 'none') || p.type === 'public_permission' || p.type === 'space_permission');
@@ -319,8 +337,9 @@ function UpcomingEventsSection({ section }: { section: SidebarSection }) {
 
 function RecentsSection({ section }: { section: SidebarSection }) {
   const recents = useSidebarData((s) => s.recents);
-  useRecords<BlockRecord>('block', recents);
-  const ids = recents.filter(alive);
+  // 상위 페이지를 지워도 하위 페이지 레코드는 그대로라, 블록이 바뀔 때마다 위쪽까지 다시 본다
+  useTableVersion(['block']);
+  const ids = recents.filter(aliveWithAncestors);
   if (!ids.length) return null;
   return (
     <SectionShell section={section}>

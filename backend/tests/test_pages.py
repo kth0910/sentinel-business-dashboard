@@ -175,6 +175,18 @@ async def test_recent_pages_newest_first(client, db, u1):
     assert len(one["pages"]) == 2
 
 
+async def test_recent_pages_hide_pages_under_trashed_parent(client, db, u1):
+    await sign_in(client, "hong@example.com")
+    space_id, page_id = await _workspace(client)
+    sub = await _append_child(db, page_id, _block(space_id, u1.id, page_id, "page"))
+    await call(client, "markPageVisited", {"block": {"id": sub["id"]}})
+    parent = await get_record(db, "block", page_id)
+    await save(db, "block", {**parent, "alive": False})
+    await db.commit()
+    data = (await call(client, "listRecentPages", {"spaceId": space_id})).json()
+    assert data["pages"] == []
+
+
 async def test_sidebar_children(client, db, u1):
     await sign_in(client, "hong@example.com")
     space_id, page_id = await _workspace(client)

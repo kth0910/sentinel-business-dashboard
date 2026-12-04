@@ -7,7 +7,7 @@ from typing import Any
 from sqlalchemy import BigInteger, cast, select
 
 from app.auth.models import User
-from app.files.access import require_readable_files
+from app.files.access import block_trashed, require_readable_files
 from app.records.apply import TransactionError, apply_transactions
 from app.records.guard import CLIENT_WRITE
 from app.records.pages import PAGE_TYPES, add_ancestors, add_outline_block, page_chunk, sidebar_children
@@ -295,7 +295,8 @@ async def list_recent_pages(ctx: RpcContext, body: dict[str, Any]) -> dict[str, 
     pages: list[dict[str, Any]] = []
     for visit in res.scalars():
         page = await lookup.block(visit.get("parent_id"))
-        if not page or not page.get("alive") or await effective_role(lookup, page["id"], uid) == "none":
+        # 상위 페이지를 지우면 하위 페이지는 alive 그대로라, 위쪽까지 휴지통인지 본다
+        if not page or await block_trashed(lookup, page["id"]) or await effective_role(lookup, page["id"], uid) == "none":
             continue
         await rm.add("block", page)
         await add_ancestors(lookup, rm, page)
