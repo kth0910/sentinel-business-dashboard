@@ -117,6 +117,26 @@ transactions.onSelectionRestore = (sel) => {
   useEditor.getState().requestFocus(sel.blockId, Math.min(sel.offset ?? len, len), { property: sel.property ?? 'title', end: sel.end !== undefined ? Math.min(sel.end, len) : undefined });
 };
 
+/** While a selection drag is on: scroll the page while the pointer is held near its top/bottom edge, and run
+ * `update` on every scroll so the box and the selection follow the content. Returns the stop function. */
+function followScroll(sc: HTMLElement | null, pointerY: () => number | null, update: () => void): () => void {
+  if (!sc) return () => {};
+  let raf = requestAnimationFrame(function tick() {
+    const y = pointerY();
+    if (y !== null) {
+      const r = sc.getBoundingClientRect();
+      if (y < r.top + 50) sc.scrollTop -= 12;
+      else if (y > r.bottom - 50) sc.scrollTop += 12;
+    }
+    raf = requestAnimationFrame(tick);
+  });
+  sc.addEventListener('scroll', update);
+  return () => {
+    cancelAnimationFrame(raf);
+    sc.removeEventListener('scroll', update);
+  };
+}
+
 function leafOf(n: Node | null): HTMLElement | null {
   const el = n ? (n.nodeType === 1 ? (n as HTMLElement) : n.parentElement) : null;
   return (el?.closest('[data-content-editable-leaf="true"]') as HTMLElement | null) ?? null;
@@ -387,11 +407,14 @@ export function EditorSurface({ pageId, readOnly, children, scroller }: { pageId
     if (!leaf || !startBlock || !root || !root.contains(startBlock) || t.closest('[data-atom="1"], a.lit-link-token')) return;
     const startId = startBlock.dataset.blockId!;
     const startRect = () => startBlock.getBoundingClientRect();
-    const rr = root.getBoundingClientRect();
-    const x0 = e.clientX - rr.left;
-    const y0 = e.clientY - rr.top;
+    const r0 = root.getBoundingClientRect();
+    const x0 = e.clientX - r0.left; // content coordinates: the box start stays on its block when the page scrolls
+    const y0 = e.clientY - r0.top;
     let active = false;
+    let last: MouseEvent | null = null;
     const onMove = (ev: MouseEvent) => {
+      last = ev;
+      const rr = root.getBoundingClientRect();
       const r = startRect();
       const outside = ev.clientY < r.top - 2 || ev.clientY > r.bottom + 2;
       if (!active && !outside) return;
@@ -426,9 +449,12 @@ export function EditorSurface({ pageId, readOnly, children, scroller }: { pageId
       const ids = rangeBetween(root, startId, target ?? startId);
       useEditor.setState({ selectedBlocks: ids, selectionAnchor: startId, focused: null });
     };
+    // edge scrolling only once it is a block selection (a text selection gets the browser's own)
+    const stopScroll = followScroll(scroller.current, () => (active && last ? last.clientY : null), () => last && onMove(last));
     const onUp = () => {
       window.removeEventListener('mousemove', onMove);
       window.removeEventListener('mouseup', onUp);
+      stopScroll();
       if (active) {
         setBlockSelecting(false);
         setMarquee(null);
@@ -565,20 +591,21 @@ export function EditorSurface({ pageId, readOnly, children, scroller }: { pageId
     if (t.closest('[data-content-editable-leaf], [role=button], a, input, .nc-block-gutter, .lit-overlay-container, .nc-page-header, img, video, iframe')) return;
     if (t.closest('.lit-selectable') && !t.classList.contains('layout')) return;
     const root = rootRef.current!;
-    const rr = root.getBoundingClientRect();
-    const x0 = e.clientX - rr.left;
-    const y0 = e.clientY - rr.top;
-    let moved = false;
-    const onMove = (ev: PointerEvent) => {
-      const x1 = ev.clientX - rr.left;
-      const y1 = ev.clientY - rr.top;
-      if (!moved && Math.hypot(x1 - x0, y1 - y0) < 5) return;
-      moved = true;
+    const r0 = root.getBoundingClientRect();
+    // the start point in content coordinates (relative to the editor root): it stays on its block when the page scrolls
+    const x0 = e.clientX - r0.left;
+    const y0 = e.clientY - r0.top;
+    let last: { x: number; y: number } | null = null;
+    const update = () => {
+      if (!last) return;
+      const rr = root.getBoundingClientRect();
+      const x1 = last.x - rr.left;
+      const y1 = last.y - rr.top;
       setMarquee({ x0, y0, x1, y1 });
-      const top = Math.min(e.clientY, ev.clientY);
-      const bottom = Math.max(e.clientY, ev.clientY);
-      const left = Math.min(e.clientX, ev.clientX);
-      const right = Math.max(e.clientX, ev.clientX);
+      const top = Math.min(y0, y1) + rr.top;
+      const bottom = Math.max(y0, y1) + rr.top;
+      const left = Math.min(x0, x1) + rr.left;
+      const right = Math.max(x0, x1) + rr.left;
       const hits = blockEls(root)
         .filter((el) => {
           const r = el.getBoundingClientRect();
@@ -590,11 +617,19 @@ export function EditorSurface({ pageId, readOnly, children, scroller }: { pageId
           return b && b.type !== 'column' && b.type !== 'column_list';
         });
       const top_ = topMost(hits);
-      useEditor.setState({ selectedBlocks: top_, selectionAnchor: top_[0] ?? null });
+      // selectBlocks also blurs the text leaf that had focus: otherwise Delete/Backspace go to that leaf, not the blocks
+      useEditor.getState().selectBlocks(top_, top_[0] ?? null);
     };
+    const onMove = (ev: PointerEvent) => {
+      if (!last && Math.hypot(ev.clientX - e.clientX, ev.clientY - e.clientY) < 5) return;
+      last = { x: ev.clientX, y: ev.clientY };
+      update();
+    };
+    const stopScroll = followScroll(scroller.current, () => last?.y ?? null, update);
     const onUp = () => {
       window.removeEventListener('pointermove', onMove);
       window.removeEventListener('pointerup', onUp);
+      stopScroll();
       setMarquee(null);
     };
     window.addEventListener('pointermove', onMove);
