@@ -105,8 +105,14 @@ describe('AI 기능 숨기기', () => {
     expect(source('features/editor/textHandlers.ts')).toContain('AI_ENABLED');
   });
 
-  it.each(['/ws/chat', '/ws/chat/abc', '/ws/meetings', '/ws/library', '/ws/library/skills', '/agent/0123456789abcdef0123456789abcdef'])('%s 는 홈으로 보낸다', (path) => {
+  it.each(['/ws/chat', '/ws/chat/abc', '/ws/meetings', '/agent/0123456789abcdef0123456789abcdef'])('%s 는 홈으로 보낸다', (path) => {
     expect(router.parseLocation(path, '', '').route).toEqual({ name: 'root' });
+  });
+
+  it('라이브러리는 열리고(사이드바 모두 보기), AI 탭은 목록에서 빠진다', async () => {
+    expect(router.parseLocation('/ws/library/recents', '', '').route.name).toBe('library');
+    const { LIB_TABS } = await import('../home/library/model.ts');
+    expect(LIB_TABS).toEqual(['teamspaces', 'recents', 'favorites', 'shared', 'private']);
   });
 
   it('AI가 아닌 경로는 그대로 둔다', () => {
