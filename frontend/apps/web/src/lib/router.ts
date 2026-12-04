@@ -46,7 +46,7 @@ export interface Location {
 }
 
 // AI_ENABLED가 꺼져 있으면 AI 경로는 홈(`/`)으로 보낸다.
-const AI_ROUTES = new Set(['chat', 'meetings', 'library', 'agent']);
+const AI_ROUTES = new Set(['chat', 'meetings', 'agent']);
 
 const SPECIAL = new Set(['chat', 'meetings', 'library', 'marketplace', 'people', 'tasks', 'developers']);
 

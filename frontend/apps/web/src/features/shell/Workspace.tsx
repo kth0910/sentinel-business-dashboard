@@ -108,7 +108,7 @@ export function Workspace() {
       case 'meetings':
         return AI_ENABLED ? <MeetingsPage /> : null;
       case 'library':
-        return AI_ENABLED ? <LibraryPage /> : null;
+        return <LibraryPage />;
       case 'marketplace':
         return <MarketplacePage tab={route.tab} />;
       case 'people':

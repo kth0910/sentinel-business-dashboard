@@ -6,9 +6,12 @@ import type { BlockRecord, CollectionRecord, SpaceViewRecord, TeamRecord } from 
 import { records } from '../../../lib/store/records.ts';
 import { getLocale, t } from '../../shell/i18n.ts';
 import { pageTitle } from '../../page/pageActions.ts';
+import { AI_ENABLED } from '../../ai/enabled.ts';
 
 export type LibTab = 'teamspaces' | 'recents' | 'favorites' | 'shared' | 'private' | 'meetings' | 'agents' | 'skills';
-export const LIB_TABS: LibTab[] = ['teamspaces', 'recents', 'favorites', 'shared', 'private', 'meetings', 'agents', 'skills'];
+const AI_TABS: LibTab[] = ['meetings', 'agents', 'skills'];
+// AI를 끈 동안 라이브러리는 페이지 탭만 보인다(사이드바 '모두 보기'가 여기로 온다)
+export const LIB_TABS: LibTab[] = (['teamspaces', 'recents', 'favorites', 'shared', 'private', ...AI_TABS] as LibTab[]).filter((x) => AI_ENABLED || !AI_TABS.includes(x));
 export type PageTab = 'recents' | 'favorites' | 'shared' | 'private' | 'meetings';
 
 export function isLibTab(v: string | undefined | null): v is LibTab {
