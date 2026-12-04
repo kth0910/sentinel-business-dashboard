@@ -7,7 +7,8 @@ import { newId } from '@nc/shared/ids.ts';
 import type { BlockRecord, SpaceRecord, SpaceViewRecord, TeamRecord } from '@nc/shared/records.ts';
 import { isRestrictedMember, isSpaceAdmin } from '@nc/shared/permissions.ts';
 import { openOverlay } from '../../components/overlay.tsx';
-import { openMenu } from '../../components/Menu.tsx';
+// 팀 만들기·팀 설정 창 안에서 여는 메뉴: 항목을 골라도 메뉴만 닫히고 창은 남는다
+import { openKeepMenu } from '../database/automations/keepMenu.ts';
 import { Icon } from '../../components/Icon.tsx';
 import { useRecord, useTableVersion } from '../../lib/hooks.ts';
 import { records } from '../../lib/store/records.ts';
@@ -63,7 +64,7 @@ function accessOf(team: TeamRecord, space?: SpaceRecord): Access {
 
 function openAccessMenu(anchor: HTMLElement, current: Access, onPick: (a: Access) => void, allowDefault: boolean) {
   const all: Access[] = allowDefault ? ['default', 'open', 'closed', 'private'] : ['open', 'closed', 'private'];
-  openMenu(anchor, {
+  openKeepMenu(anchor, {
     width: 300,
     sections: [{
       items: all.map((a) => ({
@@ -314,7 +315,7 @@ function TeamMembers({ team, space }: { team: TeamRecord; space?: SpaceRecord })
             <div
               role="button"
               className="nc-ts-role"
-              onClick={(e) => openMenu(e.currentTarget as HTMLElement, {
+              onClick={(e) => openKeepMenu(e.currentTarget as HTMLElement, {
                 width: 240,
                 sections: [
                   {
@@ -447,7 +448,7 @@ function TeamPermissions({ team, space }: { team: TeamRecord; space?: SpaceRecor
       }
     });
   };
-  const roleMenu = (anchor: HTMLElement, cur: string, onPick: (r: string) => void, opts: { withNone?: boolean; max?: number } = {}) => openMenu(anchor, {
+  const roleMenu = (anchor: HTMLElement, cur: string, onPick: (r: string) => void, opts: { withNone?: boolean; max?: number } = {}) => openKeepMenu(anchor, {
     width: 240,
     sections: [{
       items: [...PAGE_ROLES, ...(opts.withNone ? ['none'] as const : [])].map((r) => ({
@@ -459,7 +460,7 @@ function TeamPermissions({ team, space }: { team: TeamRecord; space?: SpaceRecor
       })),
     }],
   }, { placement: 'bottom-end' });
-  const whoMenu = (anchor: HTMLElement, cur: string, onPick: (v: string) => void) => openMenu(anchor, {
+  const whoMenu = (anchor: HTMLElement, cur: string, onPick: (v: string) => void) => openKeepMenu(anchor, {
     width: 240,
     sections: [{
       items: [
