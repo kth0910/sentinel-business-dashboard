@@ -324,7 +324,7 @@ _DETAILS = re.compile(r"^<details\b[^>]{0,200}>", re.IGNORECASE)
 _DETAILS_END = re.compile(r"</details>\s*$", re.IGNORECASE)
 _SETEXT_EQ = re.compile(r"^=+\s*$")
 _SETEXT_DASH = re.compile(r"^-{2,}\s*$")
-_ONLY_LINK = re.compile(r"^\[([^\]\n]{1,1000})\]\(([^)\n]{1,2000})\)$")
+_ONLY_LINK = re.compile(r"^\[([^\]\n]{1,1000})\]\(((?:[^()\n]|\([^()\n]{0,500}\)){1,2000})\)$")  # 주소 안 괄호 한 겹: "제목(완료).md"
 _FRONT_TITLE = re.compile(r"^title:(.*)$", re.MULTILINE)
 
 

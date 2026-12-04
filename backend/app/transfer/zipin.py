@@ -97,6 +97,22 @@ def _resolve_rel(from_dir: str, href: str) -> str | None:
     return "/".join(out)
 
 
+def _child_dirs(path: str) -> tuple[str, ...]:
+    """페이지 파일의 하위 폴더 후보. 예전 내보내기는 "제목 <id>/", 지금 노션 내보내기는 폴더에 ID를 안 붙여 "제목/"."""
+    d = _dir_of(path)
+    base = re.sub(r"\.[^.]+$", "", path[len(d):])
+    if path.lower().endswith(".csv"):
+        base = base.removesuffix("_all")
+    short = base[:-32].rstrip() if len(base) > 33 and _HEX32.fullmatch(base[-32:]) and base[-33].isspace() else base
+    return tuple(dict.fromkeys((d + base + "/", d + short + "/")))
+
+
+def _row_key(title: str) -> str:
+    """행 제목 ↔ 행 페이지 파일 이름 짝짓기 열쇠. 노션은 파일 이름에서 "."·":"·"/" 등을 빈칸으로 바꾸고 빈 제목은 "제목 없음"으로 쓴다."""
+    key = re.sub(r"[^\w]+", " ", title).strip().lower()
+    return "" if key in ("제목 없음", "untitled") else key
+
+
 def _compact(block_id: str) -> str:
     return block_id.replace("-", "")
 
@@ -117,7 +133,7 @@ class ZipImport:
 
     def _ctx(self, path: str, depth: int) -> ParseCtx:
         d = _dir_of(path)
-        child_dir = d + re.sub(r"\.[^.]+$", "", path[len(d):]) + "/"
+        child_dirs = _child_dirs(path)
 
         def image(src: str) -> str | None:
             p = _resolve_rel(d, src)
@@ -133,9 +149,13 @@ class ZipImport:
 
         def page_link(href: str) -> dict | None:
             p = _resolve_rel(d, href)
-            if (not p or p not in self.ids or p in self.consumed or not p.startswith(child_dir)
+            if (not p or p not in self.ids or p in self.consumed or not p.startswith(child_dirs)
                     or depth + 1 > MAX_PAGE_DEPTH):
                 return None
+            full = re.sub(r"\.csv$", "_all.csv", p, flags=re.IGNORECASE)
+            if full != p and full in self.ids and full not in self.consumed:
+                self.consumed.add(p)  # 데이터베이스 링크는 보기 하나(.csv) 대신 전체 행(_all.csv)으로
+                p = full
             return self.page(p, depth + 1)
 
         def link(href: str) -> str | None:
@@ -148,8 +168,7 @@ class ZipImport:
 
     def page(self, path: str, depth: int = 0) -> dict:
         self.consumed.add(path)
-        d = _dir_of(path)
-        child_dir = d + re.sub(r"\.[^.]+$", "", path[len(d):]) + "/"
+        child_dirs = _child_dirs(path)
         ctx = self._ctx(path, depth)
         text = decode_text(self.entries[path].data)
         spec = page_from_text(path, text, ctx)
@@ -157,26 +176,33 @@ class ZipImport:
         if spec["type"] == "collection_view_page":
             # 내보내기의 행 페이지("<DB>/<행 제목> <id>.md")는 행 본문이 된다
             row_pages: dict[str, list[str]] = defaultdict(list)
-            for k in self.by_dir.get(child_dir, []):
+            for k in (k for c in child_dirs for k in self.by_dir.get(c, [])):
                 if re.search(r"\.(md|markdown|html?)$", k, re.IGNORECASE):
-                    row_pages[title_from_file_name(k)].append(k)
-            for row in spec["db"]["rows"]:
-                title = str(row["values"].get("title") or "")
-                match = next((k for k in row_pages.get(title, []) if k not in self.consumed), None)
-                if not match or depth + 1 > MAX_PAGE_DEPTH:
-                    continue
-                self.consumed.add(match)
-                row_spec = page_from_text(match, decode_text(self.entries[match].data), self._ctx(match, depth + 1))
-                self.budget[0] += 1  # 행 페이지 자체는 이미 셌다
+                    row_pages[_row_key(title_from_file_name(k))].append(k)
+            def row_body(k: str) -> list[dict]:
+                self.consumed.add(k)
+                row_spec = page_from_text(k, decode_text(self.entries[k].data), self._ctx(k, depth + 1))
                 kids = []
                 for c in row_spec.get("children") or []:
                     plain = "".join(x[0] for x in c.get("text") or []) if isinstance(c.get("text"), list) else ""
                     if c["type"] == "text" and len(c.get("text") or []) <= 2 and _ROW_PROP_LINE.match(plain):
                         continue  # 행 내보내기 맨 앞의 "속성: 값" 줄
                     kids.append(c)
-                row["children"] = kids
+                return kids
+
+            if depth + 1 <= MAX_PAGE_DEPTH:
+                for row in spec["db"]["rows"]:
+                    title = str(row["values"].get("title") or "")
+                    match = next((k for k in row_pages.get(_row_key(title), []) if k not in self.consumed), None)
+                    if match:
+                        self.budget[0] += 1  # 행 페이지 자체는 이미 셌다
+                        row["children"] = row_body(match)
+                # CSV에 없는 행 페이지(빈 행·템플릿)도 밖으로 흩어지지 않게 그 데이터베이스의 행으로
+                for k in [k for ks in row_pages.values() for k in ks if k not in self.consumed]:
+                    t = title_from_file_name(k)
+                    spec["db"]["rows"].append({"values": {"title": t} if _row_key(t) else {}, "children": row_body(k)})
         elif depth + 1 <= MAX_PAGE_DEPTH:
-            rest = [k for k in self.by_dir.get(child_dir, []) if k not in self.consumed]
+            rest = [k for c in child_dirs for k in self.by_dir.get(c, []) if k not in self.consumed]
             prefer_all = {re.sub(r"_all\.csv$", ".csv", k, flags=re.IGNORECASE) for k in rest if re.search(r"_all\.csv$", k, re.IGNORECASE)}
             for k in rest:
                 if k in prefer_all or k in self.consumed:

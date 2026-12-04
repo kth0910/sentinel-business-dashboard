@@ -192,6 +192,33 @@ def test_zip_export_layout():
     assert [c["type"] for c in home["children"]] == ["page", "text", "page"]
 
 
+def test_zip_current_notion_layout_folders_without_ids():
+    """지금 노션 내보내기: 하위 폴더에 ID가 없고("홈/"), 데이터베이스 링크는 보기 하나(.csv)를 가리킨다."""
+    h = "0123456789abcdef0123456789abcdef"
+    data = _zip({
+        f"Export/홈 {h}.md": (f"# 홈\n\n[**하위**](%ED%99%88/%ED%95%98%EC%9C%84%20{h}.md)\n\n- 묶음\n    \n    [완료(끝)](홈/완료(끝)%20{h}.md)\n    \n"
+                             f"[목록](홈/목록%20{h}.csv)\n"),
+        f"Export/홈/하위 {h}.md": "# 하위\n\n본문",
+        f"Export/홈/완료(끝) {h}.md": "# 완료(끝)\n\n끝난 일",
+        f"Export/홈/목록 {h}.csv": "이름\n가\n",
+        f"Export/홈/목록 {h}_all.csv": "이름,수\n가,1\n11.30 나,2\n,3\n",
+        f"Export/홈/목록/가 {h}.md": "# 가\n\n수: 1\n\n행 본문",
+        f"Export/홈/목록/11 30 나 {h}.md": "# 11.30 나\n\n나 본문",  # 파일 이름에서는 "."이 빈칸
+        f"Export/홈/목록/제목 없음 {h}.md": "# 제목 없음\n\n빈 제목 본문",
+        f"Export/홈/목록/템플릿 {h}.md": "# 템플릿\n\n템플릿 본문",  # CSV에 없는 행 페이지
+    })
+    specs, _ = zip_specs(data, [20_000])
+    assert len(specs) == 1  # 같은 이름의 폴더 페이지가 따로 생기지 않는다
+    home = specs[0]
+    assert [c["type"] for c in home["children"]] == ["page", "bulleted_list", "collection_view_page"]
+    assert home["children"][1]["children"][0]["type"] == "page"  # 목록 안의 링크도 하위 페이지로
+    db = home["children"][2]["db"]
+    assert "1" in str(db["rows"][0]["values"])  # _all.csv(전체 열)를 쓴다
+    assert [_plain(r["children"][0]["text"]) for r in db["rows"]] == ["행 본문", "나 본문", "빈 제목 본문", "템플릿 본문"]
+    assert db["rows"][3]["values"] == {"title": "템플릿"}
+    assert "a" not in str([x for c in home["children"] for x in (c.get("text") or [])])  # 링크로 남은 것 없음
+
+
 def test_zip_nested_and_limits():
     inner = _zip({"a.md": "# A\n\n본문", "b.html": "<h1>B</h1><p>비</p>", "c.txt": "씨\n\n둘"})
     specs, _ = zip_specs(_zip({"Export-1.zip": inner}), [20_000])
