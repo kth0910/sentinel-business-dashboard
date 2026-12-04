@@ -24,6 +24,8 @@ MAX_IMAGES = 1000
 MAX_PAGE_DEPTH = 8  # 링크·폴더로 이어진 하위 페이지 단계. 더 깊은 것은 남은 폴더 페이지 아래로 모인다
 _ROW_PROP_LINE = re.compile(r"^[^:\n]{1,40}: .*")
 _HEX32 = re.compile(r"[0-9a-f]{32}", re.IGNORECASE)  # 내보내기 이름 끝의 " <id>"(정규식 탐색 대신 끝 33자만 본다)
+_LINK_HREF = re.compile(r"\]\(((?:[^()\n]|\([^()\n]{0,500}\)){1,2000})\)")  # [글](주소), 주소 안 괄호 한 겹까지
+_ROW_PAGE = re.compile(r"\.(md|markdown|html?)$", re.IGNORECASE)
 
 
 def ext_of(name: str) -> str:
@@ -112,6 +114,19 @@ def _row_key(title: str) -> str:
     return "" if key in ("제목 없음", "untitled") else key
 
 
+def _norm_value(v: object) -> str:
+    """행 페이지의 "속성: 값" 글과 CSV에서 읽은 값을 견주려고 같은 모양으로("14,003,118" == 14003118)."""
+    if isinstance(v, dict):
+        v = next(iter(v.values()), "")
+    if isinstance(v, (list, tuple)):
+        v = ",".join(map(str, v))
+    if isinstance(v, bool):
+        v = "yes" if v else "no"
+    if isinstance(v, float) and v.is_integer():
+        v = int(v)
+    return re.sub(r"[^\w.\-]", "", str(v)).lower()
+
+
 def _compact(block_id: str) -> str:
     return block_id.replace("-", "")
 
@@ -129,6 +144,8 @@ class ZipImport:
         self.by_dir: dict[str, list[str]] = defaultdict(list)
         for k in sorted(self.ids):
             self.by_dir[_dir_of(k)].append(k)
+        # 폴더 없이 모든 파일을 한 곳에 둔 내보내기: 하위 페이지·행 페이지를 폴더 대신 링크와 값으로 찾는다
+        self.flat = bool(self.ids) and all("/" not in k for k in self.entries)
 
     def _ctx(self, path: str, depth: int) -> ParseCtx:
         d = _dir_of(path)
@@ -148,7 +165,7 @@ class ZipImport:
 
         def page_link(href: str) -> dict | None:
             p = _resolve_rel(d, href)
-            if (not p or p not in self.ids or p in self.consumed or not p.startswith(child_dirs)
+            if (not p or p not in self.ids or p in self.consumed or not (self.flat or p.startswith(child_dirs))
                     or depth + 1 > MAX_PAGE_DEPTH):
                 return None
             full = re.sub(r"\.csv$", "_all.csv", p, flags=re.IGNORECASE)
@@ -179,8 +196,9 @@ class ZipImport:
         if spec["type"] == "collection_view_page":
             # 내보내기의 행 페이지("<DB>/<행 제목> <id>.md")는 행 본문이 된다
             row_pages: dict[str, list[str]] = defaultdict(list)
-            for k in (k for c in child_dirs for k in self.by_dir.get(c, [])):
-                if re.search(r"\.(md|markdown|html?)$", k, re.IGNORECASE):
+            pool = self.by_dir.get("", []) if self.flat else [k for c in child_dirs for k in self.by_dir.get(c, [])]
+            for k in pool:
+                if _ROW_PAGE.search(k) and k not in self.consumed:
                     row_pages[_row_key(title_from_file_name(k))].append(k)
             def row_body(k: str) -> list[dict]:
                 self.consumed.add(k)
@@ -196,12 +214,16 @@ class ZipImport:
             if depth + 1 <= MAX_PAGE_DEPTH:
                 for row in spec["db"]["rows"]:
                     title = str(row["values"].get("title") or "")
-                    match = next((k for k in row_pages.get(_row_key(title), []) if k not in self.consumed), None)
+                    cands = [k for k in row_pages.get(_row_key(title), []) if k not in self.consumed]
+                    # 한 곳에 모인 내보내기는 여러 데이터베이스의 같은 제목 행이 섞여 있어 값이 맞는 것을 고른다
+                    match = (max(cands, key=lambda k: self._row_score(k, row, spec["db"]["schema"]), default=None)
+                             if self.flat else next(iter(cands), None))
                     if match:
                         self.budget[0] += 1  # 행 페이지 자체는 이미 셌다
                         row["children"] = row_body(match)
                 # CSV에 없는 행 페이지(빈 행·템플릿)도 밖으로 흩어지지 않게 그 데이터베이스의 행으로
-                for k in [k for ks in row_pages.values() for k in ks if k not in self.consumed]:
+                # (한 곳에 모인 내보내기는 어느 데이터베이스 것인지 알 수 없어 그대로 둔다)
+                for k in [] if self.flat else [k for ks in row_pages.values() for k in ks if k not in self.consumed]:
                     t = title_from_file_name(k)
                     spec["db"]["rows"].append({"values": {"title": t} if _row_key(t) else {}, "children": row_body(k)})
         elif depth + 1 <= MAX_PAGE_DEPTH:
@@ -213,9 +235,39 @@ class ZipImport:
                 spec.setdefault("children", []).append(self.page(k, depth + 1))
         return spec
 
+    def _row_score(self, path: str, row: dict, schema: dict) -> int:
+        """행 페이지 맨 앞의 "속성: 값" 줄이 CSV 행 값과 맞은 수 - 어긋난 수."""
+        props: dict[str, str] = {}
+        for line in decode_text(self.entries[path].data).splitlines()[:60]:
+            m = re.match(r"^([^:\n]{1,40}): (.*)$", line.strip())
+            if m:
+                props.setdefault(m.group(1).strip(), m.group(2))
+        values = row.get("values") or {}
+        return sum((1 if _norm_value(props[col["name"]]) == _norm_value(values.get(pid, "")) else -1)
+                   for pid, col in schema.items() if col.get("name") in props)
+
+    def _links(self) -> tuple[set[str], set[str]]:
+        """(다른 페이지가 링크하는 파일(데이터베이스 보기 링크면 _all.csv도), 다른 파일을 링크하는 페이지)."""
+        linked: set[str] = set()
+        linking: set[str] = set()
+        for k in self.ids:
+            if not _ROW_PAGE.search(k):
+                continue
+            for href in _LINK_HREF.findall(decode_text(self.entries[k].data)):
+                p = _resolve_rel(_dir_of(k), href)
+                if p and p in self.ids and p != k:
+                    linked.update((p, re.sub(r"\.csv$", "_all.csv", p, flags=re.IGNORECASE)))
+                    linking.add(k)
+        return linked, linking
+
     def specs(self) -> list[dict]:
         out: list[dict] = []
         roots = self.by_dir.get("", [])
+        if self.flat:
+            # 아무도 링크하지 않고 다른 것을 링크하는 페이지(맨 위 페이지)부터: 링크된 페이지·데이터베이스와 그 행
+            # 페이지가 먼저 그 아래로 들어가야, 링크 없는 행 페이지가 맨 위로 흩어지지 않는다
+            linked, linking = self._links()
+            roots = sorted(roots, key=lambda k: (k in linked, k not in linking))
         prefer_all = {re.sub(r"_all\.csv$", ".csv", k, flags=re.IGNORECASE) for k in roots if re.search(r"_all\.csv$", k, re.IGNORECASE)}
         for k in roots:
             if k not in self.consumed and k not in prefer_all:

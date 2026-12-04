@@ -220,6 +220,28 @@ def test_zip_current_notion_layout_folders_without_ids():
     assert "a" not in str([x for c in home["children"] for x in (c.get("text") or [])])  # 링크로 남은 것 없음
 
 
+def test_zip_flat_notion_export_without_folders():
+    """폴더 없이 모든 파일을 한 곳에 둔 내보내기: 링크로 하위를 잇고, 같은 제목 행 페이지는 값이 맞는 데이터베이스로."""
+    a, b, c, d, e, f = ("a" * 32, "b" * 32, "c" * 32, "d" * 32, "e" * 32, "f" * 32)
+    data = _zip({
+        f"2020 {d}.md": "# 2020\n\n매출: 1,000\n\n가 메모",  # 이름순으로 맨 앞이지만 행 페이지
+        f"2020 {e}.md": "# 2020\n\n매출: 2,000\n\n나 메모",
+        f"2020 {f}.md": "# 2020\n\n매출: 9\n",  # 어느 행과도 값이 안 맞고 남는 것 없음 → 맞는 쪽부터 짝지은 뒤
+        f"재무 {b}.md": f"# 재무\n\n[가사](%EA%B0%80%EC%82%AC%20{c}.csv)\n\n[나사](%EB%82%98%EC%82%AC%20{a}.csv)",
+        f"가사 {c}.csv": "연도\n2020\n",
+        f"가사 {c}_all.csv": "연도,매출\n2020,\"1,000\"\n",
+        f"나사 {a}.csv": "연도\n2020\n",
+        f"나사 {a}_all.csv": "연도,매출\n2020,\"2,000\"\n",
+        f"홈 {a}.md": f"# 홈\n\n[재무](%EC%9E%AC%EB%AC%B4%20{b}.md)",
+    })
+    specs, _ = zip_specs(data, [20_000])
+    assert [s.get("text") for s in specs] == ["홈", "2020"]  # 남은 행 페이지 하나만 맨 위에
+    [fin] = specs[0]["children"]
+    assert fin["text"] == "재무" and [x["type"] for x in fin["children"]] == ["collection_view", "collection_view"]
+    bodies = {x["db"]["name"]: _plain(x["db"]["rows"][0]["children"][0]["text"]) for x in fin["children"]}
+    assert bodies == {"가사": "가 메모", "나사": "나 메모"}
+
+
 def test_zip_nested_and_limits():
     inner = _zip({"a.md": "# A\n\n본문", "b.html": "<h1>B</h1><p>비</p>", "c.txt": "씨\n\n둘"})
     specs, _ = zip_specs(_zip({"Export-1.zip": inner}), [20_000])
