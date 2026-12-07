@@ -5,7 +5,7 @@ import type { BlockRecord } from '@nc/shared/records.ts';
 import { useBlock, useRecords } from '../../lib/hooks.ts';
 import { records } from '../../lib/store/records.ts';
 import { useEditor } from './editorState.ts';
-import { spacingFor } from './spacing.ts';
+import { rowSpacingStyle, spacingFor } from './spacing.ts';
 import { SELF_COLORED_BLOCKS } from './blocks/registry.ts';
 
 export interface BlockProps {
@@ -44,7 +44,7 @@ export const Block = memo(function Block({ id, depth, readOnly, index, siblings,
       className={`lit-selectable lit-${block.type}-block ${selected ? 'nc-selected' : ''}`}
       data-block-id={id}
       dir={((block.format as any)?.block_text_direction as string | undefined) || 'auto'}
-      style={{ ['--nc-pad-top' as any]: `${sp.top}px`, ['--nc-pad-bottom' as any]: `${sp.bottom}px` }}
+      style={rowSpacingStyle(sp, colorClass.startsWith('lit-bg-'))}
     >
       <div className={`nc-block-color ${colorClass}`}>
         <Comp block={block} depth={depth} readOnly={readOnly} index={index} siblings={siblings} />

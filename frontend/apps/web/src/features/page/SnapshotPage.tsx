@@ -12,7 +12,7 @@ import type { BlockRecord } from '@nc/shared/records.ts';
 import { HEADING_TYPES, LIST_TYPES } from '@nc/shared/blocks.ts';
 import { toPlainText, type RichText } from '@nc/shared/richtext.ts';
 import { renderRichText } from '../editor/richTextDom.ts';
-import { spacingFor } from '../editor/spacing.ts';
+import { rowSpacingStyle, spacingFor } from '../editor/spacing.ts';
 import { highlightToHtml } from '../editor/blocks/codeHighlight.ts';
 import { PageIcon } from '../shell/PageIcon.tsx';
 import { coverStyle, isImageCover } from './Cover.tsx';
@@ -95,7 +95,7 @@ function SnapBlock({ block: b, prev, next, index, siblings, depth, ctx }: { bloc
     <div
       className={`lit-selectable lit-${b.type}-block ${ctx.changed.has(b.id) ? 'nc-vh-changed' : ''}`}
       data-snapshot-block-id={b.id}
-      style={{ ['--nc-pad-top' as any]: `${sp.top}px`, ['--nc-pad-bottom' as any]: `${sp.bottom}px` }}
+      style={rowSpacingStyle(sp, colorClass(b).startsWith('lit-bg-'))}
     >
       <div className={`nc-block-color ${colorClass(b)}`}>
         <BlockBody block={b} index={index} siblings={siblings} depth={depth} ctx={ctx} />

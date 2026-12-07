@@ -9,6 +9,14 @@ import { HEADING_TYPES, LIST_TYPES } from '@nc/shared/blocks.ts';
 
 const HEAD_TOP: Record<string, number> = { header: 30, sub_header: 26, sub_sub_header: 22, header_4: 18 };
 
+/** Row style: a background-colored block keeps at most 6px of its spacing inside the color box (as text does); the rest
+ * goes outside as margin, so a heading's 30px top gap is not painted. */
+export function rowSpacingStyle(sp: { top: number; bottom: number }, hasBg: boolean): Record<string, string | number> {
+  const top = hasBg ? Math.min(sp.top, 6) : sp.top;
+  const bottom = hasBg ? Math.min(sp.bottom, 6) : sp.bottom;
+  return { '--nc-pad-top': `${top}px`, '--nc-pad-bottom': `${bottom}px`, marginTop: sp.top - top, marginBottom: sp.bottom - bottom };
+}
+
 export function spacingFor(b: BlockRecord, prev: BlockRecord | undefined, next: BlockRecord | undefined, isFirstChild: boolean, isNested: boolean, parentType?: string): { top: number; bottom: number } {
   if (HEADING_TYPES.has(b.type)) {
     const top = isFirstChild && isNested ? 2 : HEAD_TOP[b.type] ?? 6;
