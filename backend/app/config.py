@@ -56,6 +56,10 @@ class Settings(BaseSettings):
     # 비워 두면 버튼의 "이메일 보내기"가 꺼진다. 하이웍스가 IP로 막아 두어 운영 서버에서만 보낼 수 있다.
     hiworks_office_token: str | None = None
     hiworks_api_url: str = "https://api.hiworks.com"
+    # 메일 받는 사람 제한(쉼표로 구분한 주소). 비우면 제한 없음. 운영 DB 복사본을 쓰는 dev 서버에서 실제 직원에게 메일이 가지 않게
+    mail_allow_only: str | None = None
+    # 로그인 쿠키 이름. 같은 주소의 다른 포트(운영 80, dev 8080)는 쿠키를 같이 써서 dev는 이름을 바꾼다
+    session_cookie_name: str = "lit_session"
 
     def local_login_email_set(self) -> frozenset[str]:
         raw = self.local_login_emails

@@ -7,7 +7,7 @@ from fastapi import APIRouter, Depends, Request
 from fastapi.responses import JSONResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.auth.sessions import user_for_token
+from app.auth.sessions import COOKIE_NAME, user_for_token
 from app.config import get_settings
 from app.db import get_db
 from app.rpc.errors import NotFoundError, RpcError, ValidationError
@@ -19,7 +19,7 @@ logger = logging.getLogger(__name__)
 router = APIRouter()
 
 MAX_BODY_BYTES = 20 * 1024 * 1024
-SESSION_COOKIE = "lit_session"
+SESSION_COOKIE = COOKIE_NAME
 INTERNAL_MESSAGE = "요청을 처리하는 중 문제가 발생했습니다."
 
 

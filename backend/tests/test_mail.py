@@ -48,3 +48,16 @@ async def test_no_token(monkeypatch):
     monkeypatch.setattr(get_settings(), "hiworks_office_token", None)
     with pytest.raises(mail.MailError, match="설정되지"):
         await mail.send_mail(sender_id="hong", to=["a@x.com"], subject="s", html="h")
+
+
+async def test_mail_allow_only(hiworks, monkeypatch):
+    """dev 서버(운영 DB 복사본): 허용한 주소에만 보내고, 받는 사람이 하나도 안 남으면 보내지 않는다."""
+    seen, reply = hiworks
+    reply["body"] = {"code": "SUC", "message": "", "result": {"successList": ["me@x.com"]}}
+    monkeypatch.setattr(get_settings(), "mail_allow_only", "Me@x.com, ")
+    await mail.send_mail(sender_id="hong", to=["a@x.com", "me@x.com"], cc=["b@x.com"], bcc=["me@x.com"], subject="s", html="h")
+    body = seen[-1].content.decode()
+    assert 'name="to"\r\n\r\nme@x.com\r\n' in body and 'name="cc"' not in body and 'name="bcc"\r\n\r\nme@x.com\r\n' in body
+    with pytest.raises(mail.MailError, match="허용된 주소"):
+        await mail.send_mail(sender_id="hong", to=["a@x.com"], subject="s", html="h")
+    assert len(seen) == 1
