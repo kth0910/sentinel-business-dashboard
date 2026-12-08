@@ -84,7 +84,8 @@ def _item(marker: str, lines: list[str], size: int) -> str:
     """항목 하나: 머리 칸(줄바꿈 없이 글자 폭만큼) + 글 칸. 글 칸 안의 줄은 모두 같은 위치에서 시작한다.
     둘레 표·칸 스타일(테두리·여백·높이)이 인라인으로 덮이지 않게 직접 0으로 준다."""
     text = hang_lines("<br>".join(lines), size) or "".join(_ln(x, size) for x in lines)
-    cell = f"padding:0;border:0;height:auto;background:none;vertical-align:top;font-size:{size}px;line-height:1.65"
+    # background:none은 쓰지 않는다: Outlook PC가 "표시 방식에 문제가 있으면… 웹 브라우저에서" 안내를 띄운다
+    cell = f"padding:0;border:0;height:auto;vertical-align:top;font-size:{size}px;line-height:1.65"
     return (f'<table role="presentation" class="li" cellpadding="0" cellspacing="0" border="0"'
             f' style="border-collapse:collapse;border:0;margin:0;width:100%"><tr>'
             f'<td valign="top" style="{cell};white-space:nowrap;width:1%;padding-right:0.3em">{marker}</td>'
@@ -859,4 +860,6 @@ td,th{padding:9px 12px;border:1px solid rgb(218,217,214);font-size:14px;line-hei
 th{background:rgb(240,242,245);font-weight:700;color:rgb(37,37,36);vertical-align:middle}
 .ln{margin:0;min-height:0}
 td .ln,th .ln{font-size:14px}
+pre code{background:rgb(247,246,243)}
 """ % {"font": MAIL_FONT}
+# 위 pre code: 내보내기 CSS의 background:none 대신 코드 블록 바탕색 그대로(background:none이면 Outlook PC가 안내를 띄운다)
