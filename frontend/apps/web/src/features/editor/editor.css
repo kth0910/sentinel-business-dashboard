@@ -19,6 +19,8 @@
 .small-text .lit-page-content { font-size: 14px; }
 .nc-block-list { width: 100%; display: flex; flex-direction: column; align-items: stretch; min-width: 0; }
 .lit-selectable { position: relative; width: 100%; max-width: 922px; }
+/* full-width pages: blocks fill the wide column instead of stopping at 922px on the left */
+.layout-wide .lit-selectable, .nc-static-content.wide .lit-selectable, .nc-wiki-home.full .lit-selectable { max-width: none; }
 .nc-pad { width: 100%; padding: var(--nc-pad-top, 6px) 6px var(--nc-pad-bottom, 6px); }
 .nc-row { color: inherit; fill: inherit; display: flex; border-radius: 6px; width: 100%; }
 .nc-leaf {
