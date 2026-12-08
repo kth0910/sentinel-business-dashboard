@@ -37,7 +37,7 @@ from app.records.store import new_id, now_ms
 from app.rpc.errors import NotFoundError, PayloadTooLargeError, PermissionDenied, ValidationError
 from app.rpc.registry import RpcContext, rpc
 from app.transfer.limits import run_heavy
-from app.transfer.render import MAIL_FONT, MAIL_FONT_CSS, Options, export_tree
+from app.transfer.render import MAIL_FONT, Options, export_tree
 from app.transfer.snapshot import SnapshotTooLarge, collect
 
 NOT_FOUND = "데이터베이스를 찾을 수 없습니다."
@@ -436,24 +436,24 @@ def _mail_document(subject: str, message: str, page_doc: str) -> str:
     font = html.escape(MAIL_FONT)
     m = re.search(r"<body[^>]*>(.*)</body>", page_doc, re.S)
     body = m[1] if m else ""
-    title = (f'<div style="font-family:{font};font-size:22px;line-height:1.45;font-weight:700;color:#1f1f1e">'
+    title = (f'<div style="font-family:{font};font-size:22px;line-height:1.45;font-weight:700;color:#09090b">'
              f"{html.escape(subject)}</div>") if subject else ""
-    note = (f'<div style="font-family:{font};font-size:15px;line-height:1.7;color:#37352f;white-space:pre-wrap;'
+    note = (f'<div style="font-family:{font};font-size:16px;line-height:1.5;color:#09090b;white-space:pre-wrap;'
             f'margin:0 0 20px">{html.escape(message)}</div>'
             if message.strip() else "")
     return (
         '<!doctype html>\n<html lang="ko"><head><meta charset="utf-8">'
         '<meta name="viewport" content="width=device-width, initial-scale=1">'
-        f'<link rel="stylesheet" href="{MAIL_FONT_CSS}"></head>'
-        '<body style="margin:0;padding:0;background:#f3f2ee">'
-        '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="#f3f2ee" style="background:#f3f2ee">'
+        '</head>'
+        '<body style="margin:0;padding:0;background:#f4f4f5">'
+        '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="#f4f4f5" style="background:#f4f4f5">'
         '<tr><td align="center" style="padding:28px 12px">'
         '<table role="presentation" width="960" cellpadding="0" cellspacing="0" border="0" bgcolor="#ffffff"'
-        ' style="width:100%;max-width:960px;background:#ffffff;border:1px solid #e4e2dc;border-top:4px solid #2f5fd0">'
-        f'<tr><td style="padding:26px 32px 18px;border-bottom:1px solid #ecebe7">{title}</td></tr>'
+        ' style="width:100%;max-width:960px;background:#ffffff;border:1px solid #e4e4e7;border-top:4px solid #4f46e5">'
+        f'<tr><td style="padding:26px 32px 18px;border-bottom:1px solid #e4e4e7">{title}</td></tr>'
         f'<tr><td style="padding:22px 32px 30px">{note}{body}</td></tr>'
-        f'<tr><td style="padding:14px 32px;background:#faf9f7;border-top:1px solid #ecebe7;font-family:{font};'
-        'font-size:12px;line-height:1.6;color:#8a8984">Sentinel Workspace에서 보낸 메일입니다.</td></tr>'
+        f'<tr><td style="padding:14px 32px;background:#fafafa;border-top:1px solid #e4e4e7;font-family:{font};'
+        'font-size:12px;line-height:1.6;color:#71717a">Sentinel Workspace에서 보낸 메일입니다.</td></tr>'
         '</table></td></tr></table></body></html>'
     )
 

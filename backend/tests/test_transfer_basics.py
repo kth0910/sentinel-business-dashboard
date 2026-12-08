@@ -341,3 +341,97 @@ def test_hang_lines_aligns_list_items_like_markdown():
     # 항목이 없거나, 태그가 줄을 넘나들면 그대로 둔다
     assert hang_lines("그냥 글<br>둘째 줄") is None
     assert hang_lines("<b>1) 굵게<br>이어짐</b>") is None
+
+
+def test_mail_html_draws_blocks_with_tables_for_outlook():
+    """Outlook PC(워드 엔진)는 div 상자·flex·input·rgba·표 margin을 무시해서, 메일은 블록 상자를 표 칸으로 그린다(Word로 확인)."""
+    import re
+
+    from app.transfer.render import Options, _list_marker, _solid, export_tree
+    from app.transfer.snapshot import Snapshot
+
+    ids = ["d1", "d2", "q", "c", "cd", "hr", "b1", "n1"]
+    page = {"id": "p1", "type": "page", "alive": True, "properties": {"title": [["보고"]]}, "content": ids}
+    kids = [
+        {"id": "d1", "type": "to_do", "properties": {"title": [["끝냄"]], "checked": [["Yes"]]}},
+        {"id": "d2", "type": "to_do", "properties": {"title": [["남음"]]}},
+        {"id": "q", "type": "quote", "properties": {"title": [["인용"]]}},
+        {"id": "c", "type": "callout", "properties": {"title": [["안내"]]}, "format": {"block_color": "blue_background"}},
+        {"id": "cd", "type": "code", "properties": {"title": [["x = 1"]], "language": [["Python"]]}},
+        {"id": "hr", "type": "divider", "properties": {}},
+        {"id": "b1", "type": "bulleted_list", "properties": {"title": [["점"]]}},
+        {"id": "n1", "type": "numbered_list", "properties": {"title": [["번호"]]}},
+    ]
+    snap = Snapshot(user_id="u", records={"block": {x["id"]: {"alive": True, "parent_id": "p1", "parent_table": "block", **x} for x in [page, *kids]}})
+    snap.index()
+    files, root = export_tree(snap, "p1", Options(format="html", mail=True))
+    doc = dict(files)[root].decode()
+    for gone in ("<input", "<blockquote", "<hr", "<figure", "<ul", "<ol", "display: flex", "rgba("):
+        assert gone not in doc, gone
+    assert not re.search(r"background:\s*none", doc)
+    assert "✓" in doc and "line-through" in doc  # 끝낸 일: 체크 표시와 취소선
+    assert "border-left: 3px solid" in doc.replace("border-left:3px solid", "border-left: 3px solid")  # 인용 막대
+    assert "rgb(232,245,254)" in doc.replace(" ", "")  # 콜아웃 바탕은 블록 색(앱의 파랑 배경)
+    assert "Python" in doc and "x = 1" in doc
+    assert [_list_marker("numbered_list", n, lv, None) for n, lv in ((2, 0), (2, 1), (4, 2))] == ["2.", "b.", "iv."]
+    assert "◦" in _list_marker("bulleted_list", 1, 1, None) and "▪" in _list_marker("bulleted_list", 1, 0, "square")
+    assert _solid("color:rgba(55,53,47,.65)") == "color:rgb(125,124,120)"
+
+
+def test_mail_font_is_malgun_gothic_without_web_font():
+    """메일 글꼴은 맑은 고딕 고정: 웹 글꼴 link가 있으면 Outlook PC(Word)가 영문·숫자만 Pretendard로 바꿔 글꼴이 섞인다."""
+    from app.automations.handlers import _mail_document
+    from app.transfer.render import MAIL_FONT
+
+    doc = _mail_document("제목", "", "<html><body><p>본문</p></body></html>")
+    assert "<link" not in doc and "Pretendard" not in doc
+    assert MAIL_FONT.startswith('"맑은 고딕"')
+
+
+def test_mail_block_color_on_headings_and_text():
+    """제목·문단의 블록 색: 배경색은 색 칸(앱 색), 글자색은 요소에. Outlook PC가 rgba를 버려서 rgb로."""
+    import re
+
+    from app.transfer.render import Options, export_tree
+    from app.transfer.snapshot import Snapshot
+
+    page = {"id": "p1", "type": "page", "alive": True, "properties": {"title": [["보고"]]}, "content": ["h", "t", "r"]}
+    kids = [
+        {"id": "h", "type": "sub_header", "properties": {"title": [["파란 제목"]]}, "format": {"block_color": "blue_background"}},
+        {"id": "t", "type": "text", "properties": {"title": [["주황 바탕 글"]]}, "format": {"block_color": "orange_background"}},
+        {"id": "r", "type": "text", "properties": {"title": [["빨간 글"]]}, "format": {"block_color": "red"}},
+    ]
+    snap = Snapshot(user_id="u", records={"block": {x["id"]: {"alive": True, "parent_id": "p1", "parent_table": "block", **x} for x in [page, *kids]}})
+    snap.index()
+    files, root = export_tree(snap, "p1", Options(format="html", mail=True))
+    doc = dict(files)[root].decode().replace(" ", "")
+    # rgba(224,242,254,.75) → rgb(232,245,254), rgba(255,237,213,.75) → rgb(255,242,224)
+    assert "background:rgb(232,245,254)" in doc and "background:rgb(255,242,224)" in doc
+    assert "color:rgb(225,29,72)" in doc
+    assert re.search(r"<h2style=\"[^\"]*margin:0\">", doc)  # 배경색 제목은 색 칸 안에서 여백 없이
+
+
+def test_mail_block_color_on_every_block():
+    """목록·토글 등 모든 블록의 색: 글자색은 하위 블록까지 물려주고(앱의 nc-block-color처럼), 배경색은 블록 전체 색 칸."""
+    from app.transfer.render import Options, export_tree
+    from app.transfer.snapshot import Snapshot
+
+    page = {"id": "p1", "type": "page", "alive": True, "properties": {"title": [["보고"]]}, "content": ["l", "g", "q"]}
+    recs = [
+        page,
+        {"id": "l", "type": "bulleted_list", "properties": {"title": [["빨간 항목"]]}, "format": {"block_color": "red"}, "content": ["lc"]},
+        {"id": "lc", "type": "bulleted_list", "parent_id": "l", "properties": {"title": [["물려받은 항목"]]}},
+        {"id": "g", "type": "toggle", "properties": {"title": [["초록 토글"]]}, "format": {"block_color": "green_background"}, "content": ["gc"]},
+        {"id": "gc", "type": "text", "parent_id": "g", "properties": {"title": [["토글 안"]]}},
+        {"id": "q", "type": "quote", "properties": {"title": [["보라 인용"]]}, "format": {"block_color": "purple"}},
+    ]
+    snap = Snapshot(user_id="u", records={"block": {x["id"]: {"alive": True, "parent_id": "p1", "parent_table": "block", **x} for x in recs}})
+    snap.index()
+    files, root = export_tree(snap, "p1", Options(format="html", mail=True))
+    doc = dict(files)[root].decode().replace(" ", "")
+    red = "color:rgb(225,29,72)"
+    assert doc.count(red) >= 2 and doc.index(red) < doc.index("빨간항목") < doc.index("물려받은항목")
+    assert doc.rindex(red) < doc.index("물려받은항목")  # 하위 항목도 빨간 글
+    green = "background:rgb(220,251,236)"  # rgba(209,250,229,.75)
+    assert green in doc and doc.index(green) < doc.index("초록토글") < doc.index("토글안")
+    assert "color:rgb(124,58,237)" in doc  # 보라 글자

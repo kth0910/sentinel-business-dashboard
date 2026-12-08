@@ -65,7 +65,7 @@ async def mail_mentions(db: AsyncSession, lookup: Lookup, uid: str, block: dict,
         try:
             doc = await _page_html(lookup, t, page_id, await _time_zone_of(lookup, t))
             await send_mail(sender_id=me.external_id, to=[u.email], subject=subject[:200],
-                            html=_mail_document(subject, "", doc))
+                            html=_mail_document(title, "", doc))  # 본문 머리는 페이지 제목만(누가 누구를은 메일 제목에)
             sent += 1
         except Exception:  # 메일 서버·페이지 크기 문제로 알림까지 실패하지 않게
             log.warning("mention mail failed: block=%s target=%s", block.get("id"), t, exc_info=True)

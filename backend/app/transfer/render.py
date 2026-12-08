@@ -119,6 +119,74 @@ def hang_lines(inner: str, size: int = 14) -> str | None:
     return "".join(out)
 
 
+# 메일 블록 상자: Outlook PC(워드 엔진)는 div의 여백·배경·테두리·flex와 체크박스 input을 무시해서 표 칸으로 그린다.
+# 칸에는 표 블록용 td 스타일(테두리·여백·높이)이 인라인으로 들어오므로 직접 덮는다(background:none은 쓰지 않는다, _item 참고).
+_CELL = "border:0;height:auto;vertical-align:top"
+
+
+def _box(inner: str, td: str, cls: str = "", gap: str = "4px 0") -> str:
+    """칸 하나짜리 상자. 위아래 간격(gap)은 바깥 칸의 padding으로 준다(Outlook PC는 표의 margin을 무시한다)."""
+    c = f' class="{cls}"' if cls else ""
+    table = '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="border-collapse:collapse;border:0;margin:0;width:100%">'
+    box = f'{table}<tr><td valign="top"{c} style="{_CELL};{td}">{inner}</td></tr></table>'
+    return f'{table}<tr><td style="{_CELL};padding:{gap}">{box}</td></tr></table>' if gap != "0" else box
+
+
+def _mail_li(marker: str, body: str) -> str:
+    """목록 항목: 24px 머리 칸 + 글 칸(앱 화면처럼 머리 뒤 6px). 하위 블록도 글 칸 안에 들어가 같은 위치에서 시작한다."""
+    return (f'<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"'
+            f' style="border-collapse:collapse;border:0;margin:0;width:100%"><tr>'
+            f'<td valign="top" style="{_CELL};width:24px;padding:2px 0;text-align:center;font-size:16px;line-height:24px">{marker}</td>'
+            f'<td valign="top" style="{_CELL};padding:2px 0 2px 6px;font-size:16px;line-height:24px">{body}</td></tr></table>')
+
+
+def _checkbox(on: bool) -> str:
+    """앱의 16px 체크박스: 빈 칸은 테두리, 체크하면 보라 바탕에 흰 ✓."""
+    look = "background:#4f46e5;border:1px solid #4f46e5;color:#ffffff" if on else "border:1px solid #3f3f46;color:#ffffff"
+    return (f'<table role="presentation" cellpadding="0" cellspacing="0" border="0" align="center"'
+            f' style="border-collapse:collapse;border:0;margin:4px auto 0"><tr>'
+            f'<td width="14" height="14" style="{_CELL};{look};width:14px;height:14px;padding:0;font-size:10px;line-height:14px;mso-line-height-rule:exactly;'
+            f'text-align:center;font-weight:700">{"✓" if on else "&nbsp;"}</td></tr></table>')
+
+
+def _list_marker(kind: str, n: int, level: int, fmt: str | None) -> str:
+    """앱과 같은 목록 머리: 글머리는 단계마다 • ◦ ▪, 번호는 1. a. i. (첫 항목의 list_format이 있으면 그것)."""
+    if kind == "bulleted_list":
+        g = {"disc": "•", "circle": "◦", "square": "▪"}.get(fmt or "") or "•◦▪"[level % 3]
+        return f'<span style="font-family:Arial,sans-serif">{g}</span>'
+    style = {"numbers": 0, "letters": 1, "roman": 2}.get(fmt or "", level % 3)
+    if style == 1:
+        s, x = "", n
+        while x > 0:
+            x -= 1
+            s, x = chr(97 + x % 26) + s, x // 26
+        return f"{s}."
+    if style == 2:
+        s, x = "", n
+        for v, r in ((1000, "m"), (900, "cm"), (500, "d"), (400, "cd"), (100, "c"), (90, "xc"), (50, "l"), (40, "xl"), (10, "x"), (9, "ix"), (5, "v"), (4, "iv"), (1, "i")):
+            while x >= v:
+                s, x = s + r, x - v
+        return f"{s}."
+    return f"{n}."
+
+
+def _block_color(b: dict) -> str:
+    """블록 색(format.block_color): "red"(글자색)·"red_background"(배경색), 없거나 이상하면 ""."""
+    c = str((b.get("format") or {}).get("block_color") or "")
+    return c if c != "default" and re.fullmatch(r"[a-z]+(_background)?", c) else ""
+
+
+_RGBA = re.compile(r"rgba\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)\s*,\s*([\d.]+)\s*\)")
+
+
+def _solid(css: str) -> str:
+    """rgba를 흰 바탕에 섞은 rgb로(Outlook PC는 rgba 색을 버린다)."""
+    def mix(m: re.Match) -> str:
+        a = min(float(m[4]), 1.0)
+        return "rgb({},{},{})".format(*(round(255 - (255 - int(m[i])) * a) for i in (1, 2, 3)))
+    return _RGBA.sub(mix, css)
+
+
 def esc(s: str) -> str:
     return s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace('"', "&quot;")
 
@@ -167,6 +235,8 @@ class Renderer:
         self._paths: set[str] = set()
         self.seen: set[str] = set()
         self.queue: deque[tuple[dict, str]] = deque()
+        self.list_level = 0  # 메일 목록 머리(• ◦ ▪, 1. a. i.)를 고를 목록 단계
+        self.ink = ""  # 메일: 지금 블록이 물려받은 글자색(블록 색 red 등)
         try:
             self.tz = ZoneInfo(opts.time_zone) if opts.time_zone else timezone.utc
         except Exception:
@@ -529,6 +599,35 @@ class Renderer:
         while i < len(blocks):
             b = blocks[i]
             btype = b.get("type")
+            if btype in ("bulleted_list", "numbered_list", "to_do") and self.o.mail:
+                fmt = (b.get("format") or {}).get("list_format")
+                n = 0
+                while i < len(blocks) and blocks[i].get("type") == btype:
+                    it = blocks[i]
+                    n += 1
+                    kids = self.s.children(it)
+                    ic = _block_color(it)
+                    outer = self.ink
+                    self.ink = ic if ic and not ic.endswith("_background") else outer
+                    self.list_level += 1
+                    inner = self.html(kids, child_dir, depth + 1) if kids else ""
+                    self.list_level -= 1
+                    text = self.tint(self.inline_html((it.get("properties") or {}).get("title")))
+                    marker_ink = self.ink  # 글머리·번호도 앱처럼 블록 글자색으로(체크박스는 제외)
+                    self.ink = outer
+                    if btype == "to_do":
+                        on = plain((it.get("properties") or {}).get("checked")) == "Yes"
+                        marker = _checkbox(on)
+                        if on:  # 앱처럼 끝낸 일은 줄을 긋고 흐리게
+                            text = f'<span style="text-decoration:line-through;color:#8d8d93">{text}</span>'
+                    else:
+                        marker = _list_marker(btype, n, self.list_level, fmt)
+                        if marker_ink:
+                            marker = f'<span class="color-{marker_ink}">{marker}</span>'
+                    li = _mail_li(marker, f"{_ln(text, 16)}{self.block_comments(it)}{inner}")
+                    out.append(_box(li, "padding:0 4px", f"color-{ic}", gap="1px 0") if ic.endswith("_background") else li)
+                    i += 1
+                continue
             if btype in ("bulleted_list", "numbered_list", "to_do"):
                 tag = "ol" if btype == "numbered_list" else "ul"
                 items = []
@@ -547,37 +646,81 @@ class Renderer:
                 out.append(f"<{tag}{cls}>{''.join(items)}</{tag}>")
                 continue
             props = b.get("properties") or {}
-            t = self.inline_html(props.get("title"))
+            # 블록 색(글자색 red 또는 배경색 red_background): 앱처럼 블록 전체(하위 블록 포함)에
+            bc = _block_color(b)
+            bcls = f' class="color-{bc}"' if bc else ""
+            # 메일 배경색은 색 칸으로 감싼다(Outlook PC는 문단 배경을 글자 줄에만 칠하고 여백을 무시한다)
+            bg_box = self.o.mail and bc.endswith("_background")
+            outer = self.ink
+            self.ink = bc if bc and not bc.endswith("_background") else outer
+            t = self.tint(self.inline_html(props.get("title")))
             kids = self.s.children(b)
             inner = self.html(kids, child_dir, depth + 1) if kids else ""
+            self.ink = outer
+            start = len(out)
             al = (b.get("format") or {}).get("block_text_align")  # 글 정렬(가운데·오른쪽)
             al = f' style="text-align:{al}"' if al in ("center", "right") else ""
             if btype == "text":
-                para = (hang_lines(t, 15) if self.o.mail and not al else None) or f"<p{al}>{t or '<br>'}</p>"
-                out.append(para + (f'<div class="indented">{inner}</div>' if kids else ""))
+                para = (hang_lines(t, 16) if self.o.mail and not al and not bc else None) or f"<p{bcls}{al}>{t or '<br>'}</p>"
+                indented = _box(inner, "padding:0 0 0 26px", gap="0") if self.o.mail else f'<div class="indented">{inner}</div>'
+                out.append(para + (indented if kids else ""))
             elif btype in ("header", "sub_header", "sub_sub_header", "header_4"):
                 n = {"header": 1, "sub_header": 2, "sub_sub_header": 3, "header_4": 4}[btype]
-                out.append(f"<h{n}{al}>{t}</h{n}>")
+                if bg_box:
+                    bg_box = False  # 제목은 여기서 칠한다: 제목 위아래 여백은 색 칸 밖으로
+                    align = re.search(r"text-align:\w+", al)
+                    style = "margin:0" + (f";{align[0]}" if align else "")
+                    gap = {1: "24px 0 4px", 2: "18px 0 4px", 3: "14px 0 2px", 4: "10px 0 2px"}[n]
+                    out.append(_box(f'<h{n} style="{style}">{t}</h{n}>', "padding:4px 8px", f"color-{bc}", gap=gap))
+                else:
+                    out.append(f"<h{n}{bcls}{al}>{t}</h{n}>")
+            elif btype == "toggle" and self.o.mail:
+                # 메일은 늘 펼친 채로: 앱의 ▶ 대신 펼친 모양 ▼, 하위 블록은 26px 들여서
+                caret = '<span style="font-size:11px;color:#3f3f46">▼</span>&nbsp;&nbsp;'
+                out.append(f"<p{al}>{caret}{t or '<br>'}</p>" + (_box(inner, "padding:0 0 0 26px", gap="0") if kids else ""))
             elif btype == "toggle":
                 out.append(f"<details open><summary>{t}</summary>{inner}</details>")
+            elif btype == "quote" and self.o.mail:
+                out.append(_box(f'<p{al}>{t or "<br>"}</p>{inner}', "padding:0 14px;border-left:3px solid #09090b", gap="6px 0"))
             elif btype == "quote":
                 out.append(f"<blockquote>{f'<div{al}>{t}</div>' if al else t}{inner}</blockquote>")
             elif btype == "callout":
                 icon = str((b.get("format") or {}).get("page_icon") or "💡")
-                out.append(f'<figure class="callout"><div class="icon">{esc("💡" if _is_external_icon(icon) else icon)}</div><div>{t}{inner}</div></figure>')
+                icon = esc("💡" if _is_external_icon(icon) else icon)
+                if self.o.mail:
+                    # 바탕은 배경색이 있으면 그 색, 글자색이면 앱처럼 바탕 없이 테두리, 없으면 앱의 회색 상자
+                    cls = f"color-{bc}" if bg_box else ""
+                    bg_box = False  # 콜아웃은 스스로 칠한다(앱 SELF_COLORED_BLOCKS)
+                    look = "padding:12px 12px 12px 8px" + ("" if cls else ";border:1px solid #e4e4e7" if bc else ";background:#f4f4f5")
+                    out.append(_box(
+                        f'<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="border-collapse:collapse;border:0;margin:0;width:100%"><tr>'
+                        f'<td valign="top" style="{_CELL};width:32px;padding:0;text-align:center;font-size:20px;line-height:28px">{icon}</td>'
+                        f'<td valign="top" style="{_CELL};padding:2px 0 2px 4px"><p>{t or "<br>"}</p>{inner}</td></tr></table>',
+                        look, cls, gap="6px 0"))
+                else:
+                    out.append(f'<figure class="callout"><div class="icon">{icon}</div><div>{t}{inner}</div></figure>')
             elif btype == "code":
                 lang = plain(props.get("language")) or "Plain Text"
-                out.append(f'<pre class="code"><code class="language-{esc(re.sub(r"\s+", "-", lang.lower()))}">{esc(plain(props.get("title")))}</code></pre>')
+                code = f'<code class="language-{esc(re.sub(r"\s+", "-", lang.lower()))}">{esc(plain(props.get("title")))}</code>'
+                if self.o.mail:
+                    # 위 칸은 앱처럼 언어 이름(작고 흐리게)
+                    out.append(_box(f'<p class="code-lang">{esc(lang)}</p><pre class="code">{code}</pre>', "padding:12px 20px 20px;background:#f4f4f5", gap="6px 0"))
+                else:
+                    out.append(f'<pre class="code">{code}</pre>')
             elif btype == "equation":
                 out.append(f'<figure class="equation">{esc(plain(props.get("title")))}</figure>')
             elif btype == "divider":
-                out.append("<hr>")
+                # 메일: hr은 Outlook PC가 자기 모양(두꺼운 회색 선)으로 그려서 칸 위 테두리로
+                out.append(_box("&nbsp;", "padding:0;border-top:1px solid #e4e4e7;font-size:1px;line-height:1px", gap="12px 0") if self.o.mail else "<hr>")
             elif btype == "image":
                 src = self.media_src(b, child_dir)
                 target = enc_path(self.rel(page_dir, src)) if src.startswith(child_dir) else href(src)
                 cap = self.inline_html(props.get("caption"))
+                bw = (b.get("format") or {}).get("block_width")
+                # Outlook PC는 max-width를 무시해서 메일은 화면의 이미지 너비를 직접 준다(본문 칸 896px까지)
+                size = f' width="{min(int(bw), 896)}"' if self.o.mail and isinstance(bw, (int, float)) and bw > 0 else ""
                 if target:
-                    out.append(f'<figure class="image"><img src="{esc(target)}">' + (f"<figcaption>{cap}</figcaption>" if cap else "") + "</figure>")
+                    out.append(f'<figure class="image"><img src="{esc(target)}"{size}>' + (f"<figcaption>{cap}</figcaption>" if cap else "") + "</figure>")
             elif btype in ("video", "audio", "file", "pdf", "bookmark", "embed"):
                 if btype in ("bookmark", "embed"):
                     raw = plain(props.get("source")) or str((b.get("format") or {}).get("display_source") or "")
@@ -590,8 +733,19 @@ class Renderer:
             elif btype == "table":
                 out.append(self.simple_table(b, kids))
             elif btype == "column_list":
-                cols = "".join(f'<div class="column">{self.html(self.s.children(c), child_dir, depth + 1)}</div>' for c in kids)
-                out.append(f'<div class="column-list">{cols}</div>')
+                if self.o.mail:
+                    # 단 나누기: 칸 너비는 블록의 column_ratio(없으면 똑같이), 칸 사이 24px
+                    ratios = [(c.get("format") or {}).get("column_ratio") for c in kids]
+                    ratios = [r if isinstance(r, (int, float)) and 0 < r <= 1 else 1 / max(len(kids), 1) for r in ratios]
+                    total = sum(ratios) or 1
+                    cols = "".join(
+                        f'<td valign="top" width="{r / total * 100:.0f}%" style="{_CELL};width:{r / total * 100:.2f}%;padding:0 {0 if j == len(kids) - 1 else 24}px 0 0">'
+                        f"{self.html(self.s.children(c), child_dir, depth + 1)}</td>"
+                        for j, (c, r) in enumerate(zip(kids, ratios)))
+                    out.append(f'<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="border-collapse:collapse;border:0;margin:0;width:100%"><tr>{cols}</tr></table>')
+                else:
+                    cols = "".join(f'<div class="column">{self.html(self.s.children(c), child_dir, depth + 1)}</div>' for c in kids)
+                    out.append(f'<div class="column-list">{cols}</div>')
             elif btype in PAGE_LIKE:
                 title = esc(self.title(b))
                 icon = str((b.get("format") or {}).get("page_icon") or "")
@@ -618,11 +772,17 @@ class Renderer:
                 pass
             elif t:
                 out.append(f"<p>{t}</p>")
+            if bg_box and len(out) > start:
+                out[start:] = [_box("".join(out[start:]), "padding:2px 8px", f"color-{bc}", gap="2px 0")]
             comments = self.block_comments(b)
             if comments:
                 out.append(comments)
             i += 1
         return "\n".join(out)
+
+    def tint(self, html_text: str) -> str:
+        """메일: 블록 글자색(위 블록에서 물려받은 것 포함)을 글에 입힌다. 글 안의 색은 안쪽이라 그대로 이긴다."""
+        return f'<span class="color-{self.ink}">{html_text}</span>' if self.o.mail and self.ink and html_text else html_text
 
     def inline_database(self, b: dict, child_dir: str) -> str:
         data = self.table_data(b)
@@ -637,14 +797,16 @@ class Renderer:
 
     def table_html(self, b: dict, data, link_of, inline: bool) -> str:
         props, rows, schema = data
-        head = "".join(f"<th>{esc(schema[p].get('name') or '')}</th>" for p in props)
+        ln = (lambda x: _ln(x, 14)) if self.o.mail else (lambda x: x)  # 메일 칸 글자는 여백 없는 문단으로(simple_table 참고)
+        head = "".join(f"<th>{ln(esc(schema[p].get('name') or ''))}</th>" for p in props)
         body = []
         for r in rows:
             cells = []
             for p in props:
                 text = esc(self.cell(r, p, schema[p]))
                 link = link_of(r["id"]) if p == "title" else None
-                cells.append(f'<td><a href="{esc(link)}">{text or UNTITLED}</a></td>' if link else f"<td>{text}</td>")
+                shown = f'<a href="{esc(link)}">{text or UNTITLED}</a>' if link else text
+                cells.append(f"<td>{ln(shown)}</td>")
             body.append(f"<tr>{''.join(cells)}</tr>")
         title = f'<h4 class="collection-title">{esc(self.title(b))}</h4>' if inline else ""
         return (f'<div class="collection-content">{title}<table class="collection-content"><thead><tr>{head}</tr></thead>'
@@ -722,7 +884,8 @@ class Renderer:
                 cls = classes([of(col_fmt.get(c), "color"), rf.get("block_color"), of(of(rf.get("cell_format"), c), "color")])
                 w = f' style="width:{width(c) / total * 100:.2f}%"' if ri == 0 else ""
                 text = self.inline_html((r.get('properties') or {}).get(c))
-                cells += f"<{tag}{cls}{w}>{(hang_lines(text) if self.o.mail else None) or text}</{tag}>"
+                # 메일: 칸 글자는 여백 없는 문단으로(맨 글자면 Outlook PC가 문단 간격을 붙여 줄이 높아진다)
+                cells += f"<{tag}{cls}{w}>{((hang_lines(text) or _ln(text, 14)) if self.o.mail else None) or text}</{tag}>"
             body += f"<tr>{cells}</tr>"
         # 좁은 화면(휴대폰 메일)에서는 줄어들도록 화면 너비까지만, 칸은 비율로
         cols = "".join(f'<col style="width:{width(c) / total * 100:.2f}%">' for c in order)
@@ -746,7 +909,7 @@ class Renderer:
                 f'</header>{comments_html}<div class="page-body">{body}</div></article>')
 
     def document(self, title: str, articles: str) -> str:
-        css = EXPORT_CSS + MAIL_CSS if self.o.mail else EXPORT_CSS
+        css = _solid(EXPORT_CSS + MAIL_CSS) if self.o.mail else EXPORT_CSS
         doc = (f'<!doctype html>\n<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">'
                f"<title>{esc(title)}</title><style>{css}</style></head>\n<body>{articles}</body></html>\n")
         return css_inline.inline(doc) if self.o.mail else doc
@@ -837,18 +1000,34 @@ details summary{cursor:pointer}
 
 # 메일 본문은 받는 쪽 화면 폭에 맞춰 여백을 줄인다(Options.mail).
 # 웹메일은 <body> 스타일을 버리고 칸에 자기 글꼴(굴림 등)을 씌워서, 글꼴·색을 요소마다 직접 준다.
-# Pretendard: 받는 쪽에 설치돼 있거나 웹 글꼴을 받는 메일 프로그램에서만(Outlook PC는 설치돼 있어야), 아니면 맑은 고딕
-MAIL_FONT = '"Pretendard","Pretendard Variable","맑은 고딕","Malgun Gothic","Apple SD Gothic Neo",-apple-system,"Segoe UI",sans-serif'
-MAIL_FONT_CSS = "https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css"
+MAIL_FONT = '"맑은 고딕","Malgun Gothic","Apple SD Gothic Neo",sans-serif'
+# 메일 글꼴은 맑은 고딕으로 고정: Outlook PC는 웹 글꼴(Pretendard)을 쓰지 않는다. Apple SD Gothic Neo는 맑은 고딕이 없는 Mac·iPhone용
+# 색·크기는 앱 화면(editor.css, tokens.css)에 맞춘다: 글 #09090b 16px/24px, 테두리 #e4e4e7, 회색 상자 #f4f4f5
 MAIL_CSS = """
-article.page{max-width:none;margin:0;padding:0;font-size:15px;line-height:1.65;color:rgb(55,53,47)}
-article.page p,article.page li,article.page td,article.page th,article.page div,article.page span,article.page strong,article.page h1,article.page h2,article.page h3{font-family:%(font)s}
-p,li{font-size:15px;line-height:1.65;color:rgb(55,53,47)}
-table{margin:10px 0 18px;border:1px solid rgb(218,217,214)}
-td,th{padding:9px 12px;border:1px solid rgb(218,217,214);font-size:14px;line-height:1.65;color:rgb(55,53,47)}
-th{background:rgb(240,242,245);font-weight:700;color:rgb(37,37,36);vertical-align:middle}
+article.page{max-width:none;margin:0;padding:0;font-size:16px;line-height:1.5;color:rgb(9,9,11)}
+article.page *{font-family:%(font)s}
+article.page code,article.page pre{font-family:Consolas,"SFMono-Regular",Menlo,monospace}
+p,li{font-size:16px;line-height:1.5;color:rgb(9,9,11)}
+p{margin:4px 0;min-height:0}
+h1,h2,h3,h4{font-weight:600;color:rgb(9,9,11)}
+h1{font-size:30px;line-height:39px;margin:28px 0 4px}
+h2{font-size:24px;line-height:31px;margin:22px 0 2px}
+h3{font-size:20px;line-height:26px;margin:16px 0 2px}
+h4{font-size:18px;line-height:23px;margin:12px 0 2px}
+table.simple-table,table.collection-content{margin:8px 0 12px;border:1px solid rgb(228,228,231)}
+td,th{padding:8px 12px;border:1px solid rgb(228,228,231);font-size:14px;line-height:1.5;color:rgb(9,9,11)}
+th{background:rgb(244,244,245);font-weight:600;vertical-align:middle}
 .ln{margin:0;min-height:0}
 td .ln,th .ln{font-size:14px}
-pre code{background:rgb(247,246,243)}
+code{background:rgb(244,244,245);color:rgb(225,29,72)}
+pre.code{margin:0;padding:0;border-radius:0;background:rgb(244,244,245);font-size:14px;line-height:1.5;color:rgb(9,9,11)}
+pre code{background:rgb(244,244,245);color:rgb(9,9,11)}
+p.code-lang{margin:0 0 8px;font-size:12px;line-height:16px;color:rgb(113,113,122)}
+.mention{color:rgb(82,82,91)}
+a{color:inherit;text-decoration:underline}
+figcaption{color:rgb(113,113,122)}
+.color-gray{color:rgb(82,82,91)}.color-brown{color:rgb(87,83,78)}.color-orange{color:rgb(234,88,12)}.color-yellow{color:rgb(217,119,6)}.color-green{color:rgb(5,150,105)}.color-blue{color:rgb(2,132,199)}.color-purple{color:rgb(124,58,237)}.color-pink{color:rgb(219,39,119)}.color-red{color:rgb(225,29,72)}
+.color-gray_background{background:rgba(244,244,245,.75)}.color-brown_background{background:rgba(245,245,244,.75)}.color-orange_background{background:rgba(255,237,213,.75)}.color-yellow_background{background:rgba(254,243,199,.75)}.color-green_background{background:rgba(209,250,229,.75)}
+.color-blue_background{background:rgba(224,242,254,.75)}.color-purple_background{background:rgba(237,233,254,.75)}.color-pink_background{background:rgba(252,231,243,.75)}.color-red_background{background:rgba(255,228,230,.75)}
 """ % {"font": MAIL_FONT}
-# 위 pre code: 내보내기 CSS의 background:none 대신 코드 블록 바탕색 그대로(background:none이면 Outlook PC가 안내를 띄운다)
+# 위 pre code: 내보내기 CSS의 background:none 대신 코드 상자 바탕색 그대로(background:none이면 Outlook PC가 안내를 띄운다)
