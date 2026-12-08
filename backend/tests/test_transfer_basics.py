@@ -282,6 +282,26 @@ def test_mail_html_has_no_header_and_inline_styles():
     assert "<body style=" in doc and "<td" in doc and "border: 1px solid" in doc
 
 
+def test_mail_html_has_no_background_none():
+    """Outlook PC는 background:none이 있으면 "웹 브라우저에서 메시지를 확인" 안내를 띄운다(운영 메일로 확인)."""
+    import re
+
+    from app.transfer.render import Options, export_tree
+    from app.transfer.snapshot import Snapshot
+
+    page = {"id": "p1", "type": "page", "alive": True, "properties": {"title": [["보고"]]}, "content": ["a", "b"]}
+    kids = [
+        {"id": "a", "type": "text", "properties": {"title": [["1) 첫째\n2) 둘째"]]}},
+        {"id": "b", "type": "code", "properties": {"title": [["print(1)"]], "language": [["Python"]]}},
+    ]
+    snap = Snapshot(user_id="u", records={"block": {x["id"]: {"alive": True, "parent_id": "p1", "parent_table": "block", **x} for x in [page, *kids]}})
+    snap.index()
+    files, root = export_tree(snap, "p1", Options(format="html", mail=True))
+    doc = dict(files)[root].decode()
+    assert 'class="li"' in doc and "<pre" in doc
+    assert not re.search(r"background:\s*none", doc)
+
+
 def test_text_align_in_html_and_mail():
     from app.transfer.render import Options, export_tree
     from app.transfer.snapshot import Snapshot
