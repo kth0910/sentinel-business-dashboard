@@ -111,6 +111,8 @@ async def test_mention_mail(client, db, mb, monkeypatch):
     # 페이지 내용이 들어가고, 멘션한 곳을 따로 표시하지 않는다(빨간 상자는 없앰)
     assert "확인 부탁" in html and "다른 줄" in html
     assert "#e03e3e" not in html and "멘션한 곳" not in html
+    # 본문 머리는 페이지 제목만, "…님을 멘션했습니다"는 메일 제목에만
+    assert "멘션했습니다" not in html
     # 메일이 실패해도 알림은 간다
     async def broken(**kw):
         raise RuntimeError("메일 서버 없음")
