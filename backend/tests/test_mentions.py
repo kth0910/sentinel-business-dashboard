@@ -79,7 +79,7 @@ async def test_group_mention(client, db, mb):
 
 
 async def test_mention_mail(client, db, mb, monkeypatch):
-    """A가 B를 멘션하면 A의 하이웍스 아이디로 B에게 "A 님이 (페이지)에서 B 님을 멘션했습니다" + 페이지(멘션한 곳은 빨간 상자)."""
+    """A가 B를 멘션하면 A의 하이웍스 아이디로 B에게 "A 님이 (페이지)에서 B 님을 멘션했습니다" + 페이지 내용."""
     from sqlalchemy import update
 
     import app.notifications.mentions as mentions_mod
@@ -108,10 +108,9 @@ async def test_mention_mail(client, db, mb, monkeypatch):
     assert m["sender_id"] == "hong" and m["to"] == ["kim@example.com"]
     assert m["subject"].startswith("홍길동 님이 ") and m["subject"].endswith("에서 김철수 님을 멘션했습니다"), m["subject"]
     html = m["html"]
-    # 페이지 내용이 들어가고, 멘션한 블록(다른 줄)만 빨간 상자
+    # 페이지 내용이 들어가고, 멘션한 곳을 따로 표시하지 않는다(빨간 상자는 없앰)
     assert "확인 부탁" in html and "다른 줄" in html
-    box = html.index("border: 2px solid #e03e3e")  # css_inline이 띄어 쓴다
-    assert html.index("다른 줄") > box > html.index("확인 부탁") and html.count("#e03e3e") == 1
+    assert "#e03e3e" not in html and "멘션한 곳" not in html
     # 메일이 실패해도 알림은 간다
     async def broken(**kw):
         raise RuntimeError("메일 서버 없음")

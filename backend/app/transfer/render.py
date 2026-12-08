@@ -44,7 +44,6 @@ class Options:
     current_views: dict[str, str] = field(default_factory=dict)
     time_zone: str | None = None
     mail: bool = False  # 메일 본문: 아이콘·제목·커버 없이, 스타일은 태그마다(웹메일이 <style>을 지운다)
-    highlight: str | None = None  # HTML에서 이 블록을 빨간 상자로(멘션 메일의 멘션한 곳)
 
 
 def safe_name(title: str) -> str:
@@ -542,12 +541,11 @@ class Renderer:
                         check = f'<input type="checkbox" disabled{on}> '
                     inner = self.html(kids, child_dir, depth + 1) if kids else ""
                     body = f"{check}{self.inline_html((it.get('properties') or {}).get('title'))}{self.block_comments(it)}{inner}"
-                    items.append(f"<li>{self.boxed(body) if it.get('id') == self.o.highlight else body}</li>")
+                    items.append(f"<li>{body}</li>")
                     i += 1
                 cls = ' class="to-do-list"' if btype == "to_do" else ""
                 out.append(f"<{tag}{cls}>{''.join(items)}</{tag}>")
                 continue
-            start = len(out)
             props = b.get("properties") or {}
             t = self.inline_html(props.get("title"))
             kids = self.s.children(b)
@@ -623,17 +621,8 @@ class Renderer:
             comments = self.block_comments(b)
             if comments:
                 out.append(comments)
-            if b.get("id") == self.o.highlight and len(out) > start:
-                out[start:] = [self.boxed("\n".join(out[start:]))]
             i += 1
         return "\n".join(out)
-
-    @staticmethod
-    def boxed(inner: str) -> str:
-        """빨간 상자(멘션 메일에서 멘션한 블록). 웹메일이 <style>을 지우므로 스타일은 태그에."""
-        return ('<div style="border:2px solid #e03e3e;border-radius:8px;background:#fff6f6;padding:6px 14px 8px;margin:12px 0">'
-                '<div style="font-size:11px;line-height:1.6;font-weight:700;color:#d23b3b">멘션한 곳</div>'
-                f'{inner}</div>')
 
     def inline_database(self, b: dict, child_dir: str) -> str:
         data = self.table_data(b)
