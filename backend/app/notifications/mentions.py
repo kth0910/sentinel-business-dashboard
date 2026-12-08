@@ -44,7 +44,7 @@ async def recent_mention(db: AsyncSession, target: str, block_id: str, actor_id:
 async def mail_mentions(db: AsyncSession, lookup: Lookup, uid: str, block: dict, page_id: str | None,
                         space_id: str | None, targets: list[str]) -> int:
     """멘션 메일: 멘션한 사람(A)의 하이웍스 아이디로 멘션된 사람(B)에게 "A 님이 (페이지)에서 B 님을 멘션했습니다"와
-    B가 읽을 수 있는 페이지 내용(멘션한 블록은 빨간 상자)을 보낸다. A가 사내 계정이 아니면 보내지 않는다.
+    B가 읽을 수 있는 페이지 내용을 보낸다. A가 사내 계정이 아니면 보내지 않는다.
     메일이 실패해도 알림과 저장은 그대로 둔다(로그만). 보낸 수를 돌려준다."""
     if not targets or not page_id:
         return 0
@@ -63,9 +63,9 @@ async def mail_mentions(db: AsyncSession, lookup: Lookup, uid: str, block: dict,
             continue
         subject = f"{actor} 님이 {title}에서 {await planner.mail_name(t) or u.email} 님을 멘션했습니다"
         try:
-            doc = await _page_html(lookup, t, page_id, await _time_zone_of(lookup, t), highlight=block["id"])
+            doc = await _page_html(lookup, t, page_id, await _time_zone_of(lookup, t))
             await send_mail(sender_id=me.external_id, to=[u.email], subject=subject[:200],
-                            html=_mail_document(subject, "멘션한 곳을 빨간 상자로 표시했습니다.", doc))
+                            html=_mail_document(subject, "", doc))
             sent += 1
         except Exception:  # 메일 서버·페이지 크기 문제로 알림까지 실패하지 않게
             log.warning("mention mail failed: block=%s target=%s", block.get("id"), t, exc_info=True)
