@@ -248,7 +248,8 @@ export function Menu({ def, close, overlayId, externalQuery, keyTarget, focusLis
       } else if (e.key === 'ArrowUp' || (e.key === 'p' && e.ctrlKey)) {
         e.preventDefault();
         setActive((a) => (flat.length ? (a <= 0 ? flat.length - 1 : a - 1) : 0));
-      } else if (e.key === 'Enter' && !e.isComposing) {
+      } else if ((e.key === 'Enter' || (e.key === 'Tab' && keyTarget && !e.shiftKey)) && !e.isComposing) {
+        // inline trigger menus (/, @, [[): Tab completes with the active item like Enter
         const it = flat[active];
         if (it) {
           e.preventDefault();
