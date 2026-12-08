@@ -413,6 +413,10 @@ async def test_button_mail(client, db, dbws, monkeypatch):
         assert m["subject"] == want and "&lt;수정&gt; 다시 보냅니다" in m["html"] and "부탁" not in m["html"]
     pv = (await call(client, "previewButtonMail", {"blockId": bid, "stepId": "m1"})).json()
     assert pv["subject"] == f"주간 보고 {me.name} 수습사원" and "김 팀장님 <확인> 부탁" in pv["body"]
+    # 이름이 이미 직급으로 끝나면(이름을 '사장님'으로 바꾼 사장님) 직급을 또 붙이지 않는다
+    await fill_company_job(db, me, None, me.name[-2:])
+    pv = (await call(client, "previewButtonMail", {"blockId": bid, "stepId": "m1"})).json()
+    assert pv["subject"] == f"주간 보고 {me.name}", pv
 
 
 async def test_mail_rejected_in_automation(client, dbws):

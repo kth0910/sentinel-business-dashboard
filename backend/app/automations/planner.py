@@ -256,7 +256,8 @@ class Planner:
             return ""
         prefs = ((await self.get("user_settings", user_id)) or {}).get("settings")
         job = prefs.get("job_title") if isinstance(prefs, dict) else None
-        return f"{name} {job}" if isinstance(job, str) and job else name
+        # 이름이 이미 직급으로 끝나면('사장님' + 직급 '사장님') 또 붙이지 않는다
+        return f"{name} {job}" if isinstance(job, str) and job and not name.endswith(job) else name
 
     async def plain_of(self, parts: list[dict], *, mail: bool = False, names: dict | None = None) -> str:
         """멘션은 이름·제목으로 읽는 글자(알림 미리 보기, URL 같은 속성).
