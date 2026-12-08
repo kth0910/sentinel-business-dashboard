@@ -21,6 +21,11 @@ async def send_mail(*, sender_id: str, to: list[str], subject: str, html: str,
     s = get_settings()
     if not s.hiworks_office_token:
         raise MailError("메일 발송이 설정되지 않았습니다. 관리자에게 문의하세요.")
+    if s.mail_allow_only is not None:  # dev 서버: 허용한 주소에만
+        allow = {e.strip().lower() for e in s.mail_allow_only.split(",") if e.strip()}
+        to, cc, bcc = ([e for e in (v or []) if e.strip().lower() in allow] for v in (to, cc, bcc))
+        if not to:
+            raise MailError("이 서버에서는 허용된 주소로만 메일을 보낼 수 있습니다.")
     form = {"to": ",".join(to), "user_id": sender_id, "subject": subject or "(제목 없음)",
             "content": html, "save_sent_mail": "Y"}
     for k, v in (("cc", cc), ("bcc", bcc)):  # 참조·숨은참조(쉼표로 구분, 없으면 안 보냄)

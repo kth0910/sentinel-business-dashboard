@@ -8,7 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.auth.models import AuthSession
 from app.config import get_settings
 
-COOKIE_NAME = "lit_session"
+COOKIE_NAME = get_settings().session_cookie_name
 
 
 def _hash_token(token: str) -> str:
