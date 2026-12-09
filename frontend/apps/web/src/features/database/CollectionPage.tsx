@@ -8,6 +8,7 @@ import { useBlock, useCollection } from '../../lib/hooks.ts';
 import { run, setFormat } from '../../lib/blocks.ts';
 import { Icon } from '../../components/Icon.tsx';
 import { RichTextEditable } from '../editor/RichTextEditable.tsx';
+import { InlineLayer } from '../editor/inline/InlineLayer.tsx';
 import { PageIcon } from '../shell/PageIcon.tsx';
 import { openIconPicker, randomEmoji } from '../page/IconPicker.tsx';
 import { PageCover, randomCover } from '../page/Cover.tsx';
@@ -93,6 +94,8 @@ export function CollectionPage({ block, inPeek }: { block: BlockRecord; inPeek?:
   );
   return (
     <div className={`lit-scroller vertical nc-page-scroller nc-db-page ${inPeek ? 'in-peek' : ''}`} data-page-id={b.id}>
+      {/* the text action menu for cell formatting; pages mount it in EditorSurface */}
+      <InlineLayer readOnly={!access.canEditContent} />
       <DatabaseView block={b} inline={false} readOnly={!access.canEditContent} structureReadOnly={readOnly} canAddRows={access.canCreate} header={header} pad={inPeek ? 76 : 96} documentTitle={!inPeek} />
     </div>
   );

@@ -189,25 +189,7 @@ export function makeTextHandlers(blockId: string, property = 'title') {
         plainPasteUntil = Date.now() + 1000;
         return;
       }
-      const fmt: Record<string, Annotation> = { b: ['b'], i: ['i'], u: ['_'], e: ['c'] };
-      if (!e.shiftKey && fmt[lower] && !isCode) {
-        e.preventDefault();
-        toggleMark(blockId, property, api, fmt[lower]);
-        return;
-      }
-      if (e.shiftKey && (lower === 's' || lower === 'x') && !isCode) {
-        e.preventDefault();
-        toggleMark(blockId, property, api, ['s']);
-        return;
-      }
-      if (e.shiftKey && lower === 'h' && !isCode) {
-        e.preventDefault();
-        void import('./inline/format.ts').then(({ lastUsedColor, setColorRange }) => {
-          const c = lastUsedColor();
-          if (c && !collapsed) setColorRange(range, c);
-        });
-        return;
-      }
+      if (!isCode && markShortcut(e, blockId, property, api)) return;
       if (e.shiftKey && lower === 'e' && !isCode) {
         e.preventDefault();
         void import('./inline/EquationEditor.tsx').then(({ convertSelectionToEquation, insertEquationAt }) => {
@@ -557,6 +539,29 @@ export function insertTextAtSelection(blockId: string, property: string, api: Le
   next = insertText(next, sel.start, s, annotationsAt(value, sel.start));
   commitText(blockId, property, next, sel.start + s.length, opts);
   useEditor.getState().requestFocus(blockId, sel.start + s.length, { property });
+}
+
+/** ⌘B/I/U/E, ⌘⇧S/X (strike), ⌘⇧H (last used color) on any rich-text leaf (blocks, database cells). True when handled. */
+export function markShortcut(e: ReactKeyboardEvent<HTMLElement>, blockId: string, property: string, api: LeafApi): boolean {
+  if (!mod(e) || e.altKey) return false;
+  const lower = e.key.toLowerCase();
+  const fmt: Record<string, Annotation> = { b: ['b'], i: ['i'], u: ['_'], e: ['c'] };
+  const ann = !e.shiftKey ? fmt[lower] : lower === 's' || lower === 'x' ? (['s'] as Annotation) : undefined;
+  if (ann) {
+    e.preventDefault();
+    toggleMark(blockId, property, api, ann);
+    return true;
+  }
+  if (e.shiftKey && lower === 'h') {
+    e.preventDefault();
+    const sel = api.selection();
+    void import('./inline/format.ts').then(({ lastUsedColor, setColorRange }) => {
+      const c = lastUsedColor();
+      if (c && sel && sel.start !== sel.end) setColorRange({ blockId, property, start: sel.start, end: sel.end }, c);
+    });
+    return true;
+  }
+  return false;
 }
 
 export function toggleMark(blockId: string, property: string, api: LeafApi, ann: Annotation) {

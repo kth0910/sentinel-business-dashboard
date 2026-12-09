@@ -40,6 +40,8 @@ interface MenuState {
   mouseDown: boolean;
   /** If a popup below the selection owns that space, the card moves above the selection. */
   above?: boolean;
+  /** The selection is in a database cell: only text formatting applies (no turn into, comments, AI). */
+  cell?: boolean;
 }
 
 export const useTextMenu = create<MenuState>(() => ({ range: null, pos: null, frozen: 0, composing: false, mouseDown: false, above: false }));
@@ -69,16 +71,17 @@ export function leafFor(blockId: string, property = 'title'): HTMLElement | null
 }
 
 /** Single-leaf, non-collapsed selection inside the page body (not the title, not code blocks). */
-export function currentTextSelection(): { range: TextRange; leaf: HTMLElement; backward: boolean } | null {
+export function currentTextSelection(): { range: TextRange; leaf: HTMLElement; backward: boolean; cell: boolean } | null {
   const sel = window.getSelection();
   if (!sel || sel.rangeCount === 0 || sel.isCollapsed) return null;
   const a = leafOf(sel.anchorNode);
   const f = leafOf(sel.focusNode);
   if (!a || a !== f || !a.isContentEditable) return null;
-  if (!a.closest('.lit-page-content') || a.classList.contains('nc-code-leaf')) return null;
+  const cell = !!a.closest('.nc-cell-editor, .nc-title-cell');
+  if ((!cell && !a.closest('.lit-page-content')) || a.classList.contains('nc-code-leaf')) return null;
   const off = getSelectionOffsets(a);
   if (!off || off.start === off.end) return null;
-  return { range: { blockId: a.dataset.blockId!, property: a.dataset.property ?? 'title', start: off.start, end: off.end }, leaf: a, backward: off.backward };
+  return { range: { blockId: a.dataset.blockId!, property: a.dataset.property ?? 'title', start: off.start, end: off.end }, leaf: a, backward: off.backward, cell };
 }
 
 function positionFor(leaf: HTMLElement, r: TextRange, backward: boolean): MenuState['pos'] {
@@ -105,7 +108,7 @@ function evaluate() {
   if (!pos) return;
   const same = st.range && st.range.blockId === cur.range.blockId && st.range.property === cur.range.property && st.range.start === cur.range.start && st.range.end === cur.range.end;
   if (same && st.pos && Math.abs(st.pos.x - pos.x) < 1 && Math.abs(st.pos.y - pos.y) < 1) return;
-  useTextMenu.setState({ range: cur.range, pos });
+  useTextMenu.setState({ range: cur.range, pos, cell: cur.cell });
 }
 
 let raf = 0;
@@ -194,7 +197,8 @@ export function installTextMenuWatcher(): () => void {
     if (!st.mouseDown) schedule();
   };
   const onDown = (e: MouseEvent) => {
-    if ((e.target as HTMLElement).closest?.('.lit-text-action-menu, .lit-overlay-container')) return;
+    const t = e.target as HTMLElement;
+    if (t.closest?.('.lit-text-action-menu') || (t.closest?.('.lit-overlay-container') && !t.closest('.nc-cell-editor'))) return;
     useTextMenu.setState({ mouseDown: true, ...(useTextMenu.getState().frozen ? {} : { range: null, pos: null }) });
   };
   const onUp = () => {
@@ -274,6 +278,9 @@ export function TextActionMenu({ readOnly }: { readOnly: boolean }) {
   const range = useTextMenu((s) => s.range);
   const pos = useTextMenu((s) => s.pos);
   const above = useTextMenu((s) => !!s.above);
+  const cell = useTextMenu((s) => !!s.cell);
+  // above the cell editor overlay (999), but under its own color/link popups once one is open
+  const overCell = useTextMenu((s) => !!s.cell && !s.frozen);
   const block = useBlock(range?.blockId);
   const cardRef = useRef<HTMLDivElement>(null);
   const [size, setSize] = useState({ w: 192, h: 323 });
@@ -301,7 +308,7 @@ export function TextActionMenu({ readOnly }: { readOnly: boolean }) {
   const has = (k: Annotation[0]) => rangeHas(range, k);
   const colors = colorsOf(value, range.start, range.end);
   const isLink = annotationValue(value, range.start, range.end, 'a') !== undefined;
-  const showTurnInto = range.property === 'title';
+  const showTurnInto = range.property === 'title' && !cell;
 
   // place below the selection end; flip above when the card would leave the viewport
   const vh = window.innerHeight;
@@ -329,7 +336,7 @@ export function TextActionMenu({ readOnly }: { readOnly: boolean }) {
     });
   };
   const content = (
-    <div className="lit-text-action-menu" style={{ position: 'fixed', top, left, zIndex: 998, pointerEvents: 'none', transformOrigin: '112px center' }}>
+    <div className="lit-text-action-menu" style={{ position: 'fixed', top, left, zIndex: overCell ? 1000 : 998, pointerEvents: 'none', transformOrigin: '112px center' }}>
       <div style={{ pointerEvents: 'none', padding: 16 }}>
         <div
           ref={cardRef}
@@ -399,17 +406,18 @@ export function TextActionMenu({ readOnly }: { readOnly: boolean }) {
               />
               <TBtn icon="textStrikethrough" tip="취소선" sub={`${mod}${shift}X`} pressed={has('s')} onPress={() => toggleMarkRange(r, ['s'])} />
               <TBtn icon="code" tip="코드 서식" sub={`${mod}E`} pressed={has('c')} onPress={() => toggleMarkRange(r, ['c'])} />
-              <TBtn icon="squareRoot" tip="수식으로 바꾸기" sub={`${mod}${shift}E`} onPress={() => { hideTextMenu(); convertSelectionToEquation(r); }} />
-              <TBtn
+              {!cell && <TBtn icon="squareRoot" tip="수식으로 바꾸기" sub={`${mod}${shift}E`} onPress={() => { hideTextMenu(); convertSelectionToEquation(r); }} />}
+              {!cell && <TBtn
                 icon="ellipsisSmall"
                 className="lit-block-action-menu nc-tam-more"
                 onPress={(el) => {
                   hideTextMenu();
                   openBlockMenu([r.blockId], el.getBoundingClientRect());
                 }}
-              />
+              />}
             </div>
           </div>
+          {!cell && (<>
           <div className="nc-tam-divider" />
           <div className="nc-tam-comment-row">
             <div
@@ -435,7 +443,8 @@ export function TextActionMenu({ readOnly }: { readOnly: boolean }) {
               <TBtn icon="commentPencil" tip="편집 제안" sub={`${mod}${shift}${alt}X`} onPress={() => { hideTextMenu(); void import('../../comments/suggest.ts').then((m) => m.startSuggestingOnRange(r)); }} />
             </div>
           </div>
-          {AI_ENABLED && (<>
+          </>)}
+          {AI_ENABLED && !cell && (<>
           <div className="nc-tam-divider" style={{ marginBlock: '4px 0' }} />
           <div style={{ position: 'relative' }}>
             {/* The list shows a 15px scrollbar and rows 161px wide. */}

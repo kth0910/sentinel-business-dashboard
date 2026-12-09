@@ -19,11 +19,12 @@ import { GroupHeader, HiddenGroups, useCollapsedGroups, groupColorVars } from '.
 import { openMenu } from '../../../../components/Menu.tsx';
 import { Icon } from '../../../../components/Icon.tsx';
 import { RichTextEditable } from '../../../editor/RichTextEditable.tsx';
+import { markShortcut } from '../../../editor/textHandlers.ts';
 import { PageIcon, iconOf } from '../../../shell/PageIcon.tsx';
 import { useLocation } from '../../../../lib/router.ts';
 import type { Tx } from '../../../../lib/store/transactions.ts';
 import { makeQueryContext } from '../../data.ts';
-import { highlightText } from '../highlight.tsx';
+import { TitleText } from '../highlight.tsx';
 import { NewSubitemRow, SubitemCount, SubitemToggle, subitemInfoFor, type SubitemRowInfo } from '../../subitemsUi.tsx';
 import { useIsExpanded } from '../../subitems.ts';
 import { canEditRow } from '../../access.ts';
@@ -576,7 +577,8 @@ function TitleCell({ row, view, collection, readOnly, wrap, showIcon, editing, w
             setEdit(false);
             if (db?.editingTitle === row.id) db.setEditingTitle(null);
           }}
-          onKeyDown={(e) => {
+          onKeyDown={(e, api) => {
+            if (markShortcut(e, row.id, 'title', api)) return;
             if ((e.key === 'Enter' && !e.nativeEvent.isComposing) || e.key === 'Escape') {
               e.preventDefault();
               (e.currentTarget as HTMLElement).blur();
@@ -585,7 +587,7 @@ function TitleCell({ row, view, collection, readOnly, wrap, showIcon, editing, w
         />
       ) : (
         <>
-          <div className="nc-title-cell-text nc-cell-measure" style={subitemCount > 0 ? { flex: '0 1 auto' } : undefined}>{title.length ? highlightText(title.map((d) => d[0]).join(''), db?.search) : <span className="nc-title-cell-untitled" />}</div>
+          <div className="nc-title-cell-text nc-cell-measure" style={subitemCount > 0 ? { flex: '0 1 auto' } : undefined}>{title.length ? <TitleText title={title} search={db?.search} /> : <span className="nc-title-cell-untitled" />}</div>
           {subitemCount > 0 && <SubitemCount count={subitemCount} />}
         </>
       )}
