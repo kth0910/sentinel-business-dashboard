@@ -91,7 +91,7 @@ def _item(marker: str, lines: list[str], size: int) -> str:
             f'<td valign="top" style="{cell}">{text}</td></tr></table>')
 
 
-def hang_lines(inner: str, size: int = 14) -> str | None:
+def hang_lines(inner: str, size: int = 12) -> str | None:
     """메일 본문: 줄마다 문단으로 나누고, "1) " 같은 항목은 머리와 글을 표의 두 칸으로 나눠
     줄이 바뀌어도 글이 같은 위치에서 시작하게 한다. 항목 밑에 들여 쓴 줄은 그 항목의 글 칸으로 들어가고,
     그 안의 항목은 한 단계 안쪽 항목이 된다(마크다운 목록처럼). 항목이 없으면 None."""
@@ -136,8 +136,8 @@ def _mail_li(marker: str, body: str) -> str:
     """목록 항목: 24px 머리 칸 + 글 칸(앱 화면처럼 머리 뒤 6px). 하위 블록도 글 칸 안에 들어가 같은 위치에서 시작한다."""
     return (f'<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"'
             f' style="border-collapse:collapse;border:0;margin:0;width:100%"><tr>'
-            f'<td valign="top" style="{_CELL};width:24px;padding:2px 0;text-align:center;font-size:16px;line-height:24px">{marker}</td>'
-            f'<td valign="top" style="{_CELL};padding:2px 0 2px 6px;font-size:16px;line-height:24px">{body}</td></tr></table>')
+            f'<td valign="top" style="{_CELL};width:24px;padding:2px 0;text-align:center;font-size:14px;line-height:21px">{marker}</td>'
+            f'<td valign="top" style="{_CELL};padding:2px 0 2px 6px;font-size:14px;line-height:21px">{body}</td></tr></table>')
 
 
 def _checkbox(on: bool) -> str:
@@ -624,7 +624,7 @@ class Renderer:
                         marker = _list_marker(btype, n, self.list_level, fmt)
                         if marker_ink:
                             marker = f'<span class="color-{marker_ink}">{marker}</span>'
-                    li = _mail_li(marker, f"{_ln(text, 16)}{self.block_comments(it)}{inner}")
+                    li = _mail_li(marker, f"{_ln(text, 14)}{self.block_comments(it)}{inner}")
                     out.append(_box(li, "padding:0 4px", f"color-{ic}", gap="1px 0") if ic.endswith("_background") else li)
                     i += 1
                 continue
@@ -661,7 +661,7 @@ class Renderer:
             al = (b.get("format") or {}).get("block_text_align")  # 글 정렬(가운데·오른쪽)
             al = f' style="text-align:{al}"' if al in ("center", "right") else ""
             if btype == "text":
-                para = (hang_lines(t, 16) if self.o.mail and not al and not bc else None) or f"<p{bcls}{al}>{t or '<br>'}</p>"
+                para = (hang_lines(t, 14) if self.o.mail and not al and not bc else None) or f"<p{bcls}{al}>{t or '<br>'}</p>"
                 indented = _box(inner, "padding:0 0 0 26px", gap="0") if self.o.mail else f'<div class="indented">{inner}</div>'
                 out.append(para + (indented if kids else ""))
             elif btype in ("header", "sub_header", "sub_sub_header", "header_4"):
@@ -694,7 +694,7 @@ class Renderer:
                     look = "padding:12px 12px 12px 8px" + ("" if cls else ";border:1px solid #e4e4e7" if bc else ";background:#f4f4f5")
                     out.append(_box(
                         f'<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="border-collapse:collapse;border:0;margin:0;width:100%"><tr>'
-                        f'<td valign="top" style="{_CELL};width:32px;padding:0;text-align:center;font-size:20px;line-height:28px">{icon}</td>'
+                        f'<td valign="top" style="{_CELL};width:32px;padding:0;text-align:center;font-size:18px;line-height:25px">{icon}</td>'
                         f'<td valign="top" style="{_CELL};padding:2px 0 2px 4px"><p>{t or "<br>"}</p>{inner}</td></tr></table>',
                         look, cls, gap="6px 0"))
                 else:
@@ -797,7 +797,7 @@ class Renderer:
 
     def table_html(self, b: dict, data, link_of, inline: bool) -> str:
         props, rows, schema = data
-        ln = (lambda x: _ln(x, 14)) if self.o.mail else (lambda x: x)  # 메일 칸 글자는 여백 없는 문단으로(simple_table 참고)
+        ln = (lambda x: _ln(x, 12)) if self.o.mail else (lambda x: x)  # 메일 칸 글자는 여백 없는 문단으로(simple_table 참고)
         head = "".join(f"<th>{ln(esc(schema[p].get('name') or ''))}</th>" for p in props)
         body = []
         for r in rows:
@@ -885,7 +885,7 @@ class Renderer:
                 w = f' style="width:{width(c) / total * 100:.2f}%"' if ri == 0 else ""
                 text = self.inline_html((r.get('properties') or {}).get(c))
                 # 메일: 칸 글자는 여백 없는 문단으로(맨 글자면 Outlook PC가 문단 간격을 붙여 줄이 높아진다)
-                cells += f"<{tag}{cls}{w}>{((hang_lines(text) or _ln(text, 14)) if self.o.mail else None) or text}</{tag}>"
+                cells += f"<{tag}{cls}{w}>{((hang_lines(text) or _ln(text, 12)) if self.o.mail else None) or text}</{tag}>"
             body += f"<tr>{cells}</tr>"
         # 좁은 화면(휴대폰 메일)에서는 줄어들도록 화면 너비까지만, 칸은 비율로
         cols = "".join(f'<col style="width:{width(c) / total * 100:.2f}%">' for c in order)
@@ -1002,23 +1002,24 @@ details summary{cursor:pointer}
 # 웹메일은 <body> 스타일을 버리고 칸에 자기 글꼴(굴림 등)을 씌워서, 글꼴·색을 요소마다 직접 준다.
 MAIL_FONT = '"맑은 고딕","Malgun Gothic","Apple SD Gothic Neo",sans-serif'
 # 메일 글꼴은 맑은 고딕으로 고정: Outlook PC는 웹 글꼴(Pretendard)을 쓰지 않는다. Apple SD Gothic Neo는 맑은 고딕이 없는 Mac·iPhone용
-# 색·크기는 앱 화면(editor.css, tokens.css)에 맞춘다: 글 #09090b 16px/24px, 테두리 #e4e4e7, 회색 상자 #f4f4f5
+# 크기: 맑은 고딕은 같은 px에서 Pretendard보다 약 16% 넓어(실측) 앱 16/14px 글을 메일에선 14/12px로, 제목도 같은 비율로 줄인다.
+# 색은 앱 화면(editor.css, tokens.css)에 맞춘다: 글 #09090b, 테두리 #e4e4e7, 회색 상자 #f4f4f5
 MAIL_CSS = """
-article.page{max-width:none;margin:0;padding:0;font-size:16px;line-height:1.5;color:rgb(9,9,11)}
+article.page{max-width:none;margin:0;padding:0;font-size:14px;line-height:1.5;color:rgb(9,9,11)}
 article.page *{font-family:%(font)s}
 article.page code,article.page pre{font-family:Consolas,"SFMono-Regular",Menlo,monospace}
-p,li{font-size:16px;line-height:1.5;color:rgb(9,9,11)}
+p,li{font-size:14px;line-height:1.5;color:rgb(9,9,11)}
 p{margin:4px 0;min-height:0}
 h1,h2,h3,h4{font-weight:600;color:rgb(9,9,11)}
-h1{font-size:30px;line-height:39px;margin:28px 0 4px}
-h2{font-size:24px;line-height:31px;margin:22px 0 2px}
-h3{font-size:20px;line-height:26px;margin:16px 0 2px}
-h4{font-size:18px;line-height:23px;margin:12px 0 2px}
+h1{font-size:26px;line-height:34px;margin:28px 0 4px}
+h2{font-size:21px;line-height:27px;margin:22px 0 2px}
+h3{font-size:18px;line-height:23px;margin:16px 0 2px}
+h4{font-size:16px;line-height:20px;margin:12px 0 2px}
 table.simple-table,table.collection-content{margin:8px 0 12px;border:1px solid rgb(228,228,231)}
-td,th{padding:8px 12px;border:1px solid rgb(228,228,231);font-size:14px;line-height:1.5;color:rgb(9,9,11)}
+td,th{padding:8px 12px;border:1px solid rgb(228,228,231);font-size:12px;line-height:1.5;color:rgb(9,9,11)}
 th{background:rgb(244,244,245);font-weight:600;vertical-align:middle}
 .ln{margin:0;min-height:0}
-td .ln,th .ln{font-size:14px}
+td .ln,th .ln{font-size:12px}
 code{background:rgb(244,244,245);color:rgb(225,29,72)}
 pre.code{margin:0;padding:0;border-radius:0;background:rgb(244,244,245);font-size:14px;line-height:1.5;color:rgb(9,9,11)}
 pre code{background:rgb(244,244,245);color:rgb(9,9,11)}

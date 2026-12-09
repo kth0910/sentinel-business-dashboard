@@ -14,7 +14,6 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.auth.models import User
 from app.auth.users import COMPANY_SOURCE
 from app.automations.handlers import _mail_document, _page_html
-from app.automations.planner import Planner
 from app.databases.templates import _time_zone_of
 from app.mail import send_mail
 
@@ -43,7 +42,7 @@ async def recent_mention(db: AsyncSession, target: str, block_id: str, actor_id:
 
 async def mail_mentions(db: AsyncSession, lookup: Lookup, uid: str, block: dict, page_id: str | None,
                         space_id: str | None, targets: list[str]) -> int:
-    """멘션 메일: 멘션한 사람(A)의 하이웍스 아이디로 멘션된 사람(B)에게 "A 님이 (페이지)에서 B 님을 멘션했습니다"와
+    """멘션 메일: 멘션한 사람(A)의 하이웍스 아이디로 멘션된 사람(B)에게 페이지 제목을 제목으로 하는 메일과
     B가 읽을 수 있는 페이지 내용을 보낸다. A가 사내 계정이 아니면 보내지 않는다.
     메일이 실패해도 알림과 저장은 그대로 둔다(로그만). 보낸 수를 돌려준다."""
     if not targets or not page_id:
@@ -52,20 +51,17 @@ async def mail_mentions(db: AsyncSession, lookup: Lookup, uid: str, block: dict,
     me = users.get(uid)
     if not me or me.auth_source != COMPANY_SOURCE or not me.external_id:
         return 0
-    planner = Planner(lookup, run_as=uid, actor_id=uid, page=None, now=now_ms(), time_zone=None, space_id=space_id or "")
     page = await lookup.block(page_id) or {}
     title = (await readable(lookup, (page.get("properties") or {}).get("title"), 200, space_id=space_id)).strip() or "제목 없음"
-    actor = await planner.mail_name(uid) or me.email
     sent = 0
     for t in targets:
         u = users.get(t)
         if not u or not u.email:
             continue
-        subject = f"{actor} 님이 {title}에서 {await planner.mail_name(t) or u.email} 님을 멘션했습니다"
         try:
             doc = await _page_html(lookup, t, page_id, await _time_zone_of(lookup, t))
-            await send_mail(sender_id=me.external_id, to=[u.email], subject=subject[:200],
-                            html=_mail_document(title, "", doc))  # 본문 머리는 페이지 제목만(누가 누구를은 메일 제목에)
+            await send_mail(sender_id=me.external_id, to=[u.email], subject=title[:200],
+                            html=_mail_document(title, "", doc))  # 메일 제목·본문 머리 모두 페이지 제목만
             sent += 1
         except Exception:  # 메일 서버·페이지 크기 문제로 알림까지 실패하지 않게
             log.warning("mention mail failed: block=%s target=%s", block.get("id"), t, exc_info=True)

@@ -334,8 +334,8 @@ def test_hang_lines_aligns_list_items_like_markdown():
     items = re.findall(r'<table role="presentation" class="li".*?<td[^>]*>(.*?)</td><td[^>]*>(.*?)</td></tr></table>', got)
     assert [m for m, _ in items] == ["1)", "10)"]
     assert "첫째 일" in items[0][1] and "<b>12:00</b> 완료" in items[0][1]
-    assert got.startswith('<p class="ln" style="margin:0;font-size:14px"><b>[완료]</b></p>')
-    assert got.endswith('<p class="ln" style="margin:0;font-size:14px">끝</p>') and "&nbsp;" in got
+    assert got.startswith('<p class="ln" style="margin:0;font-size:12px"><b>[완료]</b></p>')
+    assert got.endswith('<p class="ln" style="margin:0;font-size:12px">끝</p>') and "&nbsp;" in got
     # 둘레 표의 테두리·여백이 안쪽 칸에 번지지 않게 0으로 준다
     assert "padding:0;border:0;height:auto" in got
     # 항목이 없거나, 태그가 줄을 넘나들면 그대로 둔다
