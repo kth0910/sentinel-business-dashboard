@@ -438,7 +438,7 @@ def _mail_document(subject: str, message: str, page_doc: str) -> str:
     body = m[1] if m else ""
     title = (f'<div style="font-family:{font};font-size:22px;line-height:1.45;font-weight:700;color:#09090b">'
              f"{html.escape(subject)}</div>") if subject else ""
-    note = (f'<div style="font-family:{font};font-size:16px;line-height:1.5;color:#09090b;white-space:pre-wrap;'
+    note = (f'<div style="font-family:{font};font-size:14px;line-height:1.5;color:#09090b;white-space:pre-wrap;'
             f'margin:0 0 20px">{html.escape(message)}</div>'
             if message.strip() else "")
     return (
