@@ -8,14 +8,16 @@ import { records } from '../../../../lib/store/records.ts';
 import { getBlock } from '../../../../lib/blocks.ts';
 import { openOverlay } from '../../../../components/overlay.tsx';
 import { RichTextEditable } from '../../../editor/RichTextEditable.tsx';
+import { insertTextAtSelection, markShortcut } from '../../../editor/textHandlers.ts';
+import { useBlock } from '../../../../lib/hooks.ts';
 import { Icon } from '../../../../components/Icon.tsx';
 import { setValue, setValues } from '../../actions.ts';
 import { makeQueryContext } from '../../data.ts';
 import type { CellEditorOptions } from '../editorRegistry.ts';
 
 function RichCellEditor({ rowId, propId, close, minWidth, minHeight, allRows }: { rowId: string; propId: string; close: () => void; minWidth: number; minHeight: number; allRows: string[] }) {
-  const row = getBlock(rowId);
-  const [value, setVal] = useState<RichText>(((propId === 'title' ? row?.properties?.title : row?.properties?.[propId]) as RichText | undefined) ?? []);
+  // read from the store, not local state: the text action menu and ⌘B write the cell directly
+  const value = (useBlock(rowId)?.properties?.[propId] as RichText | undefined) ?? [];
   const ref = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     const el = ref.current?.querySelector<HTMLElement>('[contenteditable]');
@@ -37,11 +39,17 @@ function RichCellEditor({ rowId, propId, close, minWidth, minHeight, allRows }: 
         className="nc-cell-editor-leaf"
         placeholder=""
         onChange={(next) => {
-          setVal(next);
           if (allRows.length > 1) setValues(allRows, propId, next.length ? next : undefined);
           else setValue(rowId, propId, next.length ? next : propId === 'title' ? [] : undefined, { coalesce: `cell:${rowId}:${propId}` });
         }}
-        onKeyDown={(e) => {
+        onKeyDown={(e, api) => {
+          if (markShortcut(e, rowId, propId, api)) return;
+          if (e.key === 'Enter' && e.shiftKey && !e.nativeEvent.isComposing && propId !== 'title') {
+            e.preventDefault();
+            insertTextAtSelection(rowId, propId, api, '\n');
+            if (allRows.length > 1) setValues(allRows, propId, getBlock(rowId)?.properties?.[propId] as RichText | undefined);
+            return;
+          }
           if ((e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) || e.key === 'Escape') {
             e.preventDefault();
             close();

@@ -1,6 +1,6 @@
 .nc-tooltip {
   position: fixed;
-  z-index: 1000;
+  z-index: 1001; /* above the text action menu over a database cell editor (1000) */
   pointer-events: none;
   background: var(--lp-bg-accent, #818cf8);
   color: var(--lp-text-inverse-primary, #d4d4d8);
