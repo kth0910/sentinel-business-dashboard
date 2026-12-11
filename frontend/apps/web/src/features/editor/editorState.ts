@@ -2,6 +2,7 @@
 // hovered block (for the gutter handle) and active text menus (slash, mention, inline toolbar).
 import { create } from 'zustand';
 import type { Annotation } from '@nc/shared/richtext.ts';
+import type { TextPoint } from './textSpan.ts';
 
 export interface FocusRequest {
   blockId: string;
@@ -38,6 +39,10 @@ interface EditorState {
   editingEquation: { blockId: string; property: string; offset: number } | null;
   /** block whose action menu (⋮⋮ click / ⌘/) is open: its gutter stays visible with the handle pressed */
   blockMenuFor?: string | null;
+  /** text selection across blocks (Shift+click from a caret, dragging text out of its block): offsets in block titles */
+  textRange: { anchor: TextPoint; focus: TextPoint } | null;
+  /** non-text blocks inside the text range (painted like selected blocks) */
+  textRangeBlocks: string[];
   set: (p: Partial<EditorState>) => void;
   requestFocus: (blockId: string, offset: FocusRequest['offset'], opts?: Partial<FocusRequest>) => void;
   selectBlocks: (ids: string[], anchor?: string | null) => void;
@@ -58,12 +63,14 @@ export const useEditor = create<EditorState>((set) => ({
   readOnlyPages: {},
   editingEquation: null,
   blockMenuFor: null,
+  textRange: null,
+  textRangeBlocks: [],
   set: (p) => set(p),
-  requestFocus: (blockId, offset, opts) => set({ focusRequest: { blockId, offset, property: 'title', ...opts, seq: seq++ }, selectedBlocks: [] }),
+  requestFocus: (blockId, offset, opts) => set({ focusRequest: { blockId, offset, property: 'title', ...opts, seq: seq++ }, selectedBlocks: [], textRange: null, textRangeBlocks: [] }),
   selectBlocks: (ids, anchor) => {
     (document.activeElement as HTMLElement | null)?.blur?.();
     window.getSelection()?.removeAllRanges();
-    set({ selectedBlocks: ids, selectionAnchor: anchor ?? ids[0] ?? null, focused: null });
+    set({ selectedBlocks: ids, selectionAnchor: anchor ?? ids[0] ?? null, focused: null, textRange: null, textRangeBlocks: [] });
   },
   clearBlockSelection: () => set({ selectedBlocks: [], selectionAnchor: null }),
 }));
