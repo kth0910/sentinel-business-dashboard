@@ -19,7 +19,7 @@ import {
 } from './commands.ts';
 import { applyAutoReplace, applyInlineEquation, applyInlineMarkdown, matchBlockShortcut, matchInstantShortcut, AUTOREPLACE_LAST } from './markdown.ts';
 import { openSlashMenu, updateSlashQuery, closeSlashMenu } from './SlashMenu.tsx';
-import { pasteIntoBlock } from './clipboard.ts';
+import { pasteFailed, pasteIntoBlock } from './clipboard.ts';
 import { openBlockMenuFor } from './BlockMenu.tsx';
 import { stickyFormat } from './prefs.ts';
 import { applySuggestedEdit, suggestFormatRange, suggestingIn, suggestReplace } from '../comments/suggestEdits.ts';
@@ -484,7 +484,11 @@ export function makeTextHandlers(blockId: string, property = 'title') {
       if (text) suggestReplace(blockId, api.value(), sel.start, sel.end, text);
       return;
     }
-    pasteIntoBlock(blockId, property, api, e.clipboardData, { plain: plainOnly });
+    try {
+      pasteIntoBlock(blockId, property, api, e.clipboardData, { plain: plainOnly });
+    } catch (err) {
+      pasteFailed(err);
+    }
   };
 
   return { onChange, onKeyDown, onPaste };
