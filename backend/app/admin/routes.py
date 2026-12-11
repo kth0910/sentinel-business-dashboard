@@ -55,7 +55,7 @@ async def admin_stats(db: Annotated[AsyncSession, Depends(get_db)]) -> dict[str,
     total = func.sum(usage_daily.c.count)
     events = (await db.execute(
         select(usage_daily.c.event, total.label("n"), func.count(func.distinct(usage_daily.c.user_id)).label("u"))
-        .where(recent).group_by(usage_daily.c.event).order_by(total.desc(), usage_daily.c.event).limit(20)
+        .where(recent).group_by(usage_daily.c.event).order_by(total.desc(), usage_daily.c.event)
     )).all()
     file_count, file_bytes = (await db.execute(select(func.count(), func.coalesce(func.sum(files.c.size), 0)))).one()
     try:
