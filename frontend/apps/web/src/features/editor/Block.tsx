@@ -29,7 +29,7 @@ function UnknownBlock({ block }: BlockProps) {
 
 export const Block = memo(function Block({ id, depth, readOnly, index, siblings, prevId, nextId }: { id: string; depth: number; readOnly: boolean; index: number; siblings: string[]; prevId?: string; nextId?: string }) {
   const block = useBlock(id);
-  const selected = useEditor((s) => s.selectedBlocks.includes(id));
+  const selected = useEditor((s) => s.selectedBlocks.includes(id) || s.textRangeBlocks.includes(id));
   if (!block || !block.alive) return null;
   const prev = prevId ? records.get<BlockRecord>('block', prevId) : undefined;
   const next = nextId ? records.get<BlockRecord>('block', nextId) : undefined;

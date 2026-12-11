@@ -22,15 +22,19 @@ import { openBlockMenu } from './BlockMenu.tsx';
 import { deleteBlocks, duplicateBlocks, insertAfter, moveBlockUpDown, pageIdOfBlock, setOpen } from './commands.ts';
 import { modifyBlock } from './modify.ts';
 import { suggestingIn, suggestReplace } from '../comments/suggestEdits.ts';
-import { copyBlocks, copyTextRange, insertFiles, pasteAfterBlocks, pasteFailed } from './clipboard.ts';
+import { copyBlocks, copyTextRange, copyTextSpan, insertFiles, pasteAfterBlocks, pasteFailed } from './clipboard.ts';
 import { openSlashMenu } from './SlashMenu.tsx';
 import { commitText } from './textHandlers.ts';
 import { getSelectionOffsets } from './richTextDom.ts';
+import type { Annotation } from '@nc/shared/richtext.ts';
 import { overlayCount } from '../../components/overlay.tsx';
 import { InlineLayer } from './inline/InlineLayer.tsx';
 import { openTextMenuAtPoint } from './inline/TextActionMenu.tsx';
 import { valueOf } from './inline/format.ts';
 import { useBlockLinkScroll } from './blockLinks.ts';
+import { clearTextRange, currentSpan, deleteForInput, deleteTextSpan, isTextEnd, paintTextRange, pointAt, pointInLeaf, setTextRange, titleLeaf, toggleTextSpanMark } from './textRange.ts';
+import { spanOf } from './textSpan.ts';
+import { titleOf } from './commands.ts';
 import { clearSidebarDrop, externalBlockDropTargets, moveBlocksToPage, sidebarPageAt, type ExternalBlockDrop } from './dragToSidebar.ts';
 
 interface Gutter {
@@ -288,6 +292,11 @@ export function EditorSurface({ pageId, readOnly, children, scroller }: { pageId
       return !!root && ids.length > 0 && ids.every((id) => root.querySelector(`[data-block-id="${id}"]`));
     };
     const onCopy = (e: ClipboardEvent) => {
+      const span = rootRef.current ? currentSpan(selectableIds(rootRef.current)) : null;
+      if (span) {
+        copyTextSpan(span, e);
+        return;
+      }
       const active = document.activeElement as HTMLElement | null;
       if (useEditor.getState().selectedBlocks.length && !active?.isContentEditable) {
         if (inThisSurface()) copyBlocks(useEditor.getState().selectedBlocks, e);
@@ -303,6 +312,14 @@ export function EditorSurface({ pageId, readOnly, children, scroller }: { pageId
       copyTextRange(leaf.dataset.blockId!, leaf.dataset.property ?? 'title', off.start, off.end, e);
     };
     const onCut = (e: ClipboardEvent) => {
+      const span = rootRef.current ? currentSpan(selectableIds(rootRef.current)) : null;
+      if (span) {
+        copyTextSpan(span, e);
+        if (readOnly || suggestingIn(span.start.blockId)) return;
+        deleteTextSpan(span);
+        useEditor.getState().requestFocus(span.start.blockId, span.start.offset);
+        return;
+      }
       const active = document.activeElement as HTMLElement | null;
       if (useEditor.getState().selectedBlocks.length && !active?.isContentEditable) {
         if (!inThisSurface() || readOnly) return;
@@ -350,7 +367,24 @@ export function EditorSurface({ pageId, readOnly, children, scroller }: { pageId
       const root = rootRef.current;
       const blockEl = root && root.contains(t) ? (t.closest('.lit-selectable[data-block-id]') as HTMLElement | null) : null;
       const clickedId = blockEl?.dataset.blockId;
-      // Shift+click: select every block current block (caret or selection anchor) to the clicked one 
+      if (!e.shiftKey) clearTextRange();
+      // Shift+click from text (a caret, a text selection or a text range) extends the text into the clicked block
+      if (e.shiftKey && !e.metaKey && !e.altKey && root && clickedId && !readOnly && !s.selectedBlocks.length) {
+        const order = selectableIds(root);
+        let anchor = s.textRange?.anchor ?? null;
+        if (!anchor && s.focused?.property === 'title' && isTextEnd(root, s.focused.blockId)) {
+          const off = getSelectionOffsets(titleLeaf(root, s.focused.blockId)!);
+          if (off) anchor = { blockId: s.focused.blockId, offset: off.backward ? off.end : off.start };
+        }
+        const focus = anchor ? pointAt(root, order, e.clientX, e.clientY, anchor.blockId) : null;
+        if (anchor && focus && (focus.blockId !== anchor.blockId || s.textRange)) {
+          e.preventDefault();
+          setTextRange(root, order, anchor, focus, { hold: true });
+          return;
+        }
+        if (anchor && focus) return; // same leaf: the browser extends its own selection
+      }
+      // Shift+click: select every block current block (caret or selection anchor) to the clicked one
       if (e.shiftKey && root && clickedId && !readOnly) {
         const from = s.selectedBlocks.length ? (s.selectionAnchor ?? s.selectedBlocks[0]) : s.focused?.blockId;
         if (from && from !== clickedId && root.querySelector(`[data-block-id="${from}"]`) && getBlock(from)?.type !== 'page') {
@@ -373,12 +407,122 @@ export function EditorSurface({ pageId, readOnly, children, scroller }: { pageId
       if (!s.selectedBlocks.length) return;
       s.clearBlockSelection();
     };
+    // keys over a text range (capture: before the start leaf, which holds the hidden caret, sees them)
+    const onRangeKey = (e: KeyboardEvent) => {
+      const root = rootRef.current;
+      const tr = useEditor.getState().textRange;
+      if (!root || !tr || readOnly || overlayCount() > 0) return;
+      const order = selectableIds(root);
+      const span = spanOf(order, tr.anchor, tr.focus);
+      if (!span) return clearTextRange();
+      const k = e.key;
+      if (k === 'Shift' || k === 'Control' || k === 'Alt' || k === 'Meta' || k === 'CapsLock') return;
+      const mod = e.metaKey || e.ctrlKey;
+      const stop = () => {
+        e.preventDefault();
+        e.stopPropagation();
+      };
+      const locked = span.ids.some((id) => suggestingIn(id));
+      if (k === 'Escape') {
+        stop();
+        useEditor.getState().selectBlocks(topMost(span.ids), span.ids[0]);
+        return;
+      }
+      if (mod && !e.altKey) {
+        const lower = k.toLowerCase();
+        const fmt: Record<string, Annotation> = { b: ['b'], i: ['i'], u: ['_'], e: ['c'] };
+        const ann = !e.shiftKey ? fmt[lower] : lower === 's' || lower === 'x' ? (['s'] as Annotation) : undefined;
+        if (ann) {
+          stop();
+          if (!locked) toggleTextSpanMark(root, span, ann);
+          return;
+        }
+        if (lower === 'c' || lower === 'x' || lower === 'v') return; // copy / cut / paste events
+        return clearTextRange(); // undo, select all…: the leaf handles them
+      }
+      if (k === 'Backspace' || k === 'Delete') {
+        stop();
+        if (locked) return;
+        deleteTextSpan(span);
+        useEditor.getState().requestFocus(span.start.blockId, span.start.offset);
+        return;
+      }
+      if (k === 'ArrowLeft' || k === 'ArrowRight' || k === 'ArrowUp' || k === 'ArrowDown') {
+        stop();
+        const back = k === 'ArrowLeft' || k === 'ArrowUp';
+        if (!e.shiftKey) {
+          const p = back ? span.start : span.end;
+          useEditor.getState().requestFocus(p.blockId, p.offset);
+          return;
+        }
+        // Shift+←/→ moves the focus end by a character, Shift+↑/↓ to the previous / next text block
+        const texts = order.filter((id) => isTextEnd(root, id));
+        const f = tr.focus;
+        const i = texts.indexOf(f.blockId);
+        const len = (id: string) => length(titleOf(id));
+        let next = f;
+        if (k === 'ArrowLeft') next = f.offset > 0 ? { ...f, offset: f.offset - 1 } : i > 0 ? { blockId: texts[i - 1], offset: len(texts[i - 1]) } : f;
+        else if (k === 'ArrowRight') next = f.offset < len(f.blockId) ? { ...f, offset: f.offset + 1 } : i >= 0 && i < texts.length - 1 ? { blockId: texts[i + 1], offset: 0 } : f;
+        else if (k === 'ArrowUp') next = i > 0 ? { blockId: texts[i - 1], offset: Math.min(f.offset, len(texts[i - 1])) } : { ...f, offset: 0 };
+        else next = i >= 0 && i < texts.length - 1 ? { blockId: texts[i + 1], offset: Math.min(f.offset, len(texts[i + 1])) } : { ...f, offset: len(f.blockId) };
+        setTextRange(root, order, tr.anchor, next, { hold: true });
+        return;
+      }
+      if (k === 'Tab') {
+        stop();
+        if (locked) return;
+        const ids = topMost(span.ids);
+        run(e.shiftKey ? 'Text.handleUntab' : 'Text.handleTab', (tx) => {
+          for (const id of e.shiftKey ? [...ids].reverse() : ids) (e.shiftKey ? outdentIn : indentIn)(tx, id);
+        });
+        return;
+      }
+      if (k === 'Enter' || k.length === 1 || k === 'Process' || k === 'Dead' || e.isComposing || e.keyCode === 229) {
+        if (locked) return stop();
+        deleteForInput(root, span); // the key itself goes on to the start leaf
+        return;
+      }
+      clearTextRange(); // Home, End, Page Up…
+    };
+    const onRangePaste = (e: ClipboardEvent) => {
+      const root = rootRef.current;
+      const span = root && !readOnly ? currentSpan(selectableIds(root)) : null;
+      if (!root || !span) return;
+      if (span.ids.some((id) => suggestingIn(id))) {
+        e.preventDefault();
+        e.stopPropagation();
+        return;
+      }
+      deleteForInput(root, span); // the paste goes on to the start leaf, at the caret
+    };
+    // input with no keydown first (dictation, autocorrect, IME commit): same as typing over the range
+    const onRangeInput = (e: InputEvent) => {
+      const root = rootRef.current;
+      const span = root && !readOnly && !e.isComposing ? currentSpan(selectableIds(root)) : null;
+      if (!root || !span) return;
+      if (span.ids.some((id) => suggestingIn(id))) return e.preventDefault();
+      deleteForInput(root, span);
+    };
+    // the start leaf holds only a collapsed caret: Chrome enables ⌘C/⌘X then only when beforecopy/beforecut is cancelled
+    const onRangeBeforeCopy = (e: Event) => {
+      if (useEditor.getState().textRange) e.preventDefault();
+    };
+    window.addEventListener('keydown', onRangeKey, true);
+    window.addEventListener('paste', onRangePaste, true);
+    window.addEventListener('beforeinput', onRangeInput, true);
+    window.addEventListener('beforecopy', onRangeBeforeCopy, true);
+    window.addEventListener('beforecut', onRangeBeforeCopy, true);
     window.addEventListener('keydown', onKey);
     window.addEventListener('copy', onCopy);
     window.addEventListener('cut', onCut);
     window.addEventListener('paste', onPaste);
     window.addEventListener('mousedown', onDown, true);
     return () => {
+      window.removeEventListener('keydown', onRangeKey, true);
+      window.removeEventListener('paste', onRangePaste, true);
+      window.removeEventListener('beforeinput', onRangeInput, true);
+      window.removeEventListener('beforecopy', onRangeBeforeCopy, true);
+      window.removeEventListener('beforecut', onRangeBeforeCopy, true);
       window.removeEventListener('keydown', onKey);
       window.removeEventListener('copy', onCopy);
       window.removeEventListener('cut', onCut);
@@ -401,7 +545,27 @@ export function EditorSurface({ pageId, readOnly, children, scroller }: { pageId
     return () => root.removeEventListener('focusin', onFocusIn);
   }, []);
 
-  // dragging a text selection out of its block switches to block selection
+  // paint the text range; leaves re-render on edits (a mark, an indent), so repaint after DOM changes
+  const textRange = useEditor((s) => s.textRange);
+  useEffect(() => {
+    const root = rootRef.current;
+    if (!root || !textRange) return;
+    let raf = 0;
+    const paint = () => paintTextRange(root, spanOf(selectableIds(root), textRange.anchor, textRange.focus));
+    paint();
+    const mo = new MutationObserver(() => {
+      cancelAnimationFrame(raf);
+      raf = requestAnimationFrame(paint);
+    });
+    mo.observe(root, { childList: true, subtree: true, characterData: true });
+    return () => {
+      mo.disconnect();
+      cancelAnimationFrame(raf);
+      paintTextRange(null, null);
+    };
+  }, [textRange]);
+
+  // dragging text out of its block: a text range (Notion); from other leaves (table cells, captions): block selection
   const onMouseDownCapture = (e: React.MouseEvent) => {
     if (readOnly || e.button !== 0 || e.shiftKey || e.metaKey || e.ctrlKey) return;
     const t = e.target as HTMLElement;
@@ -416,8 +580,28 @@ export function EditorSurface({ pageId, readOnly, children, scroller }: { pageId
     const y0 = e.clientY - r0.top;
     let active = false;
     let last: MouseEvent | null = null;
+    // from a block's text: the drag stays a text selection, across blocks a text range (otherwise: block selection)
+    const textStart = leaf.dataset.property === 'title' && leaf.dataset.blockId === startId && isTextEnd(root, startId) ? pointInLeaf(leaf, startId, e.clientX, e.clientY) : null;
+    let ranging = false;
     const onMove = (ev: MouseEvent) => {
       last = ev;
+      if (textStart) {
+        const lr = leaf.getBoundingClientRect();
+        if (ev.clientY >= lr.top - 2 && ev.clientY <= lr.bottom + 2) {
+          // back over the start leaf: the browser's own selection, still running, takes over again
+          if (ranging) clearTextRange();
+          ranging = false;
+          return;
+        }
+        const order = selectableIds(root);
+        const p = pointAt(root, order, ev.clientX, ev.clientY, startId);
+        if (!p || p.blockId === startId) return;
+        ranging = true;
+        // no hold: moving the focus now would end the browser's drag
+        const span = spanOf(order, textStart, p);
+        if (span) useEditor.setState({ textRange: { anchor: textStart, focus: p }, textRangeBlocks: span.ids.filter((id) => !isTextEnd(root, id)), selectedBlocks: [] });
+        return;
+      }
       const rr = root.getBoundingClientRect();
       const r = startRect();
       const outside = ev.clientY < r.top - 2 || ev.clientY > r.bottom + 2;
@@ -463,6 +647,11 @@ export function EditorSurface({ pageId, readOnly, children, scroller }: { pageId
         setBlockSelecting(false);
         setMarquee(null);
       }
+      // after the browser settles its drag selection: the start leaf takes the hidden caret
+      if (ranging) setTimeout(() => {
+        const tr = useEditor.getState().textRange;
+        if (tr) setTextRange(root, selectableIds(root), tr.anchor, tr.focus, { hold: true });
+      });
     };
     window.addEventListener('mousemove', onMove);
     window.addEventListener('mouseup', onUp);
@@ -753,7 +942,7 @@ export function EditorSurface({ pageId, readOnly, children, scroller }: { pageId
   return (
     <div
       ref={rootRef}
-      className={`whenContentEditable nc-editor-surface ${blockSelecting ? 'nc-block-selecting' : ''}`}
+      className={`whenContentEditable nc-editor-surface ${blockSelecting ? 'nc-block-selecting' : ''} ${textRange ? 'nc-text-range-active' : ''}`}
       role="group"
       onMouseMove={onMouseMove}
       onMouseLeave={() => {
