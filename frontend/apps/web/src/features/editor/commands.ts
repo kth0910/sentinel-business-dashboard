@@ -81,14 +81,14 @@ export function splitBlock(blockId: string, start: number, end: number) {
 
   const [before, afterRaw] = splitAt(title, start);
   const after = slice(afterRaw, end - start);
-  const open = isToggleBlock(b) && isOpen(blockId);
   const hasKids = (b.content?.length ?? 0) > 0;
   let where: 'child' | 'sibling' = 'sibling';
   let type = next.type;
   let props = next.properties;
   if (isToggleBlock(b)) {
-    // open toggle (list or heading) → first child text; closed → sibling (toggle list keeps its type)
-    if (open) { where = 'child'; type = 'text'; props = undefined; }
+    // toggle (list or heading) → first child text inside it; a closed toggle opens first
+    where = 'child'; type = 'text'; props = undefined;
+    if (!isOpen(blockId)) setOpen(blockId, true);
   } else if (b.type === 'callout') {
     where = 'child';
   } else if (b.type === 'quote') {
