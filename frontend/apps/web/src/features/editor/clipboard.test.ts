@@ -15,7 +15,7 @@ vi.mock('./inline/dates.ts', () => ({}));
 let col = 0;
 vi.mock('./blocks/factories.ts', () => ({ columnId: () => `c${col++}` }));
 
-import { externalBlocks, htmlToBlocks, looksLikeMarkdown, markdownToBlocks, type ParsedBlock } from './clipboard.ts';
+import { blocksToHtml, blocksToMarkdown, externalBlocks, htmlToBlocks, looksLikeMarkdown, markdownToBlocks, type ParsedBlock } from './clipboard.ts';
 
 const clip = (items: Record<string, string>) => ({ getData: (t: string) => items[t] ?? '' }) as unknown as DataTransfer;
 const text = (b: ParsedBlock) => b.title.map((d) => d[0]).join('');
@@ -96,6 +96,33 @@ describe('plain text: Markdown only when it was Markdown', () => {
 
   it('links bare URLs in plain text', () => {
     expect(externalBlocks(clip({ 'text/plain': '참고 https://x.dev 확인' }))[0].title).toEqual([['참고 '], ['https://x.dev', [['a', 'https://x.dev']]], [' 확인']]);
+  });
+});
+
+describe('copying a table block out', () => {
+  const table: ParsedBlock = {
+    type: 'table', title: [], format: { table_block_column_order: ['x', 'y'], table_block_column_header: true },
+    children: [
+      { type: 'table_row', title: [], props: { x: [['이름']], y: [['값']] } },
+      { type: 'table_row', title: [], props: { x: [['a|b']], y: [['굵게', [['b']]], ['\n둘째 줄']] } },
+      { type: 'table_row', title: [], props: { x: [['빈칸']] } },
+    ],
+  };
+
+  it('writes an HTML table with the header row in <thead>', () => {
+    expect(blocksToHtml([table])).toBe('<table><thead><tr><th>이름</th><th>값</th></tr></thead><tbody><tr><td>a|b</td><td><strong>굵게</strong><br>둘째 줄</td></tr><tr><td>빈칸</td><td></td></tr></tbody></table>');
+  });
+
+  it('writes a GFM table with | and line breaks escaped', () => {
+    expect(blocksToMarkdown([table])).toBe('| 이름 | 값 |\n| --- | --- |\n| a\\|b | **굵게**<br>둘째 줄 |\n| 빈칸 |  |');
+  });
+
+  it('pastes back as the same table', () => {
+    const [t] = htmlToBlocks(blocksToHtml([table]));
+    expect(t.type).toBe('table');
+    expect(t.format!.table_block_column_header).toBe(true);
+    expect(t.children).toHaveLength(3);
+    expect(looksLikeMarkdown(blocksToMarkdown([table]))).toBe(true);
   });
 });
 

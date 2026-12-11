@@ -93,6 +93,13 @@ export function updateViewProperty(view: CollectionViewRecord, schema: Record<st
   });
 }
 
+/** Same width on every visible column, one undo step. */
+export function setVisibleColumnsWidth(view: CollectionViewRecord, schema: Record<string, PropertySchema>, width: number) {
+  run('fitColumns', (tx) => {
+    setViewProperties(tx, view, viewProperties(view, schema).map((e) => (e.visible ? { ...e, width } : e)));
+  });
+}
+
 export function setPropertyVisible(view: CollectionViewRecord, schema: Record<string, PropertySchema>, propId: string, visible: boolean) {
   updateViewProperty(view, schema, propId, { visible }, visible ? 'showProperty' : 'hideProperty');
 }
