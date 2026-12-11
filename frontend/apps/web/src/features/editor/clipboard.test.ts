@@ -5,7 +5,8 @@ vi.mock('../../lib/blocks.ts', () => ({}));
 vi.mock('../../lib/api.ts', () => ({}));
 vi.mock('../../lib/store/records.ts', () => ({ records: {} }));
 vi.mock('../../lib/store/session.ts', () => ({}));
-vi.mock('../../lib/store/ui.ts', () => ({}));
+const toast = vi.fn();
+vi.mock('../../lib/store/ui.ts', () => ({ useUI: { getState: () => ({ toast }) } }));
 vi.mock('../../lib/router.ts', () => ({}));
 vi.mock('./editorState.ts', () => ({}));
 vi.mock('./commands.ts', () => ({}));
@@ -95,6 +96,23 @@ describe('plain text: Markdown only when it was Markdown', () => {
 
   it('links bare URLs in plain text', () => {
     expect(externalBlocks(clip({ 'text/plain': '참고 https://x.dev 확인' }))[0].title).toEqual([['참고 '], ['https://x.dev', [['a', 'https://x.dev']]], [' 확인']]);
+  });
+});
+
+describe('HTML the parser cannot read', () => {
+  it('falls back to the plain text and says so', () => {
+    const parse = vi.spyOn(DOMParser.prototype, 'parseFromString').mockImplementation(() => { throw new Error('깨진 HTML'); });
+    const err = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    toast.mockClear();
+    try {
+      expect(externalBlocks(clip({ 'text/html': '<p>x</p>', 'text/plain': '첫 줄\n둘째 줄' })).map(text)).toEqual(['첫 줄', '둘째 줄']);
+      expect(toast).toHaveBeenCalledWith('서식을 읽지 못해 일반 텍스트로 붙여 넣었습니다');
+      // nothing to fall back to: the error goes up to the paste handler, which reports it
+      expect(() => externalBlocks(clip({ 'text/html': '<p>x</p>' }))).toThrow('깨진 HTML');
+    } finally {
+      parse.mockRestore();
+      err.mockRestore();
+    }
   });
 });
 

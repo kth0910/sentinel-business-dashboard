@@ -22,7 +22,7 @@ import { openBlockMenu } from './BlockMenu.tsx';
 import { deleteBlocks, duplicateBlocks, insertAfter, moveBlockUpDown, pageIdOfBlock, setOpen } from './commands.ts';
 import { modifyBlock } from './modify.ts';
 import { suggestingIn, suggestReplace } from '../comments/suggestEdits.ts';
-import { copyBlocks, copyTextRange, insertFiles, pasteAfterBlocks } from './clipboard.ts';
+import { copyBlocks, copyTextRange, insertFiles, pasteAfterBlocks, pasteFailed } from './clipboard.ts';
 import { openSlashMenu } from './SlashMenu.tsx';
 import { commitText } from './textHandlers.ts';
 import { getSelectionOffsets } from './richTextDom.ts';
@@ -335,7 +335,11 @@ export function EditorSurface({ pageId, readOnly, children, scroller }: { pageId
       if (!useEditor.getState().selectedBlocks.length || active?.isContentEditable || ['INPUT', 'TEXTAREA'].includes(active?.tagName ?? '')) return;
       if (!inThisSurface() || readOnly || !e.clipboardData) return;
       e.preventDefault();
-      pasteAfterBlocks(useEditor.getState().selectedBlocks, e.clipboardData);
+      try {
+        pasteAfterBlocks(useEditor.getState().selectedBlocks, e.clipboardData);
+      } catch (err) {
+        pasteFailed(err);
+      }
     };
     const onDown = (e: MouseEvent) => {
       const s = useEditor.getState();

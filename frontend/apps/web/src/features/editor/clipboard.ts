@@ -684,11 +684,24 @@ export function externalBlocks(data: DataTransfer): ParsedBlock[] {
     return [{ type: 'code', title: [[text]], props: { language: [[codeLanguage(mode)]] } }];
   }
   if (html && HTML_CONTENT_RE.test(html)) {
-    const blocks = htmlToBlocks(html);
-    if (blocks.length || !plain) return blocks;
+    try {
+      const blocks = htmlToBlocks(html);
+      if (blocks.length || !plain) return blocks;
+    } catch (err) {
+      // HTML this parser cannot read must not lose the paste: say so and fall back to the plain text
+      console.error('붙여넣기: HTML을 읽지 못했습니다', err, html.slice(0, 2000));
+      if (!plain) throw err;
+      useUI.getState().toast('서식을 읽지 못해 일반 텍스트로 붙여 넣었습니다');
+    }
   }
   if (!plain) return [];
   return looksLikeMarkdown(plain) ? markdownToBlocks(plain) : plainToBlocks(plain);
+}
+
+/** A paste that failed after the browser's own paste was cancelled: nothing went in, so tell the user. */
+export function pasteFailed(err: unknown) {
+  console.error('붙여넣기 실패', err);
+  useUI.getState().toast(`붙여 넣지 못했습니다: ${(err as Error)?.message ?? err}`);
 }
 
 /** A block as text, for pasting into a single-text field (a property, a caption). */
