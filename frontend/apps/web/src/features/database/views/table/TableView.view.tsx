@@ -12,7 +12,7 @@ import { conditionalBg, useConditionalColors, useViewQuery } from '../../data.ts
 import { useDatabaseContext } from '../../DatabaseContext.tsx';
 import { PropertyCell, PropertyIcon } from '../../properties/PropertyCell.tsx';
 import { calculateMenuDef, openAddPropertyMenu, openPropertyHeaderMenu } from '../../properties/PropertyMenus.tsx';
-import { encodeAssignment, moveRow, moveViewProperty, setAggregation, setSavedGroups, updateViewProperty, viewProperties, setValue, type ViewPropEntry } from '../../actions.ts';
+import { encodeAssignment, moveRow, moveViewProperty, setAggregation, setSavedGroups, setVisibleColumnsWidth, updateViewProperty, viewProperties, setValue, type ViewPropEntry } from '../../actions.ts';
 import { openPropertyVisibility } from '../../chrome/ViewSettings.tsx';
 import { openRowMenu } from '../../chrome/RowMenu.tsx';
 import { GroupHeader, HiddenGroups, useCollapsedGroups, groupColorVars } from '../../chrome/Groups.tsx';
@@ -128,6 +128,15 @@ function TableView({ block, view, collection, readOnly }: ViewProps) {
     updateViewProperty(view, collection.schema, col.property, { width: Math.min(800, Math.ceil(max)) }, 'autofitColumn');
   };
 
+  // Shift+double-click: every column the same width, filling the visible area without horizontal scroll
+  const fitAll = () => {
+    const scroller = tableRef.current?.closest<HTMLElement>('.nc-db-body');
+    if (!scroller || !columns.length) return;
+    const add = tableRef.current?.querySelector<HTMLElement>('.nc-th-add')?.offsetWidth ?? 0;
+    const avail = scroller.clientWidth - bleed.left - bleed.right - GUTTER - add;
+    setVisibleColumnsWidth(view, collection.schema, Math.max(40, Math.floor(avail / columns.length)));
+  };
+
   const startColumnDrag = (e: React.MouseEvent, col: Column, headerEl: HTMLElement) => {
     if (structureRO || e.button !== 0) return;
     const startX = e.clientX;
@@ -239,7 +248,7 @@ function TableView({ block, view, collection, readOnly }: ViewProps) {
           </div>
           {!structureRO && (
             <div className="nc-th-resize-wrap">
-              <div className="nc-th-resize" onMouseDown={(e) => startResize(e, col)} onDoubleClick={() => autofit(col)} />
+              <div className="nc-th-resize" onMouseDown={(e) => startResize(e, col)} onDoubleClick={(e) => (e.shiftKey ? fitAll() : autofit(col))} />
             </div>
           )}
         </div>
