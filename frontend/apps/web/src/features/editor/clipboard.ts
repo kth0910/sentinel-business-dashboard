@@ -21,6 +21,7 @@ import { useEditor } from './editorState.ts';
 import { titleOf } from './commands.ts';
 import { commitText } from './textHandlers.ts';
 import { formatDateValue } from './inline/dates.ts';
+import { columnId } from './blocks/factories.ts';
 
 export const BLOCKS_MIME = 'application/x-nc-blocks';
 
@@ -30,15 +31,18 @@ export interface ParsedBlock {
   props?: Record<string, any>;
   format?: Record<string, any>;
   children?: ParsedBlock[];
+  /** data: image to upload once the block exists (never stored in the block itself) */
+  upload?: string;
 }
 
 // ------------------------------------------------------------------------------------------------
 // Markdown → blocks
 
 function inlineMarkdown(s: string): RichText {
- // **bold**, __bold__, *italic*, _italic_, `code`, ~~strike~~, ~strike~, [text](url), $$tex$$, bare URLs
+ // **bold**, __bold__, *italic*, _italic_, `code`, ~~strike~~, [text](url), $$tex$$, bare URLs.
+ // `_` never works inside a word (user_name_field) and a single `~` is not strikethrough (10~20명), as in CommonMark/GFM.
   const out: RichText = [];
-  const re = /(\*\*[^*]+\*\*|__[^_]+__|`[^`]+`|~~[^~]+~~|\$\$[^$]+\$\$|\*[^*\s][^*]*\*|_[^_\s][^_]*_|~[^~\s][^~]*~|\[[^\]]+\]\([^)\s]+\)|https?:\/\/[^\s<>()]+)/g;
+  const re = /(\*\*[^*]+\*\*|(?<![\p{L}\p{N}_])__[^_]+__(?![\p{L}\p{N}_])|`[^`]+`|~~[^~]+~~|\$\$[^$]+\$\$|\*[^*\s][^*]*\*|(?<![\p{L}\p{N}_])_[^_\s][^_]*_(?![\p{L}\p{N}_])|\[[^\]]+\]\([^)\s]+\)|https?:\/\/[^\s<>()]+)/gu;
   let last = 0;
   for (const m of s.matchAll(re)) {
     if (m.index! > last) out.push([s.slice(last, m.index)]);
@@ -47,16 +51,80 @@ function inlineMarkdown(s: string): RichText {
     else if (tok.startsWith('`')) out.push([tok.slice(1, -1), [['c']]]);
     else if (tok.startsWith('~~')) out.push([tok.slice(2, -2), [['s']]]);
     else if (tok.startsWith('$$')) out.push([EQUATION_CHAR, [['e', tok.slice(2, -2)]]]);
-    else if (tok.startsWith('~')) out.push([tok.slice(1, -1), [['s']]]);
     else if (tok.startsWith('[')) {
       const mm = /^\[([^\]]+)\]\(([^)\s]+)\)$/.exec(tok)!;
-      out.push([mm[1], [['a', mm[2]]]]);
+      const href = safeHref(mm[2]);
+      out.push(href ? [mm[1], [['a', href]]] : [mm[1]]);
     } else if (/^https?:/.test(tok)) out.push([tok, [['a', tok]]]);
     else out.push([tok.slice(1, -1), [['i']]]);
     last = m.index! + tok.length;
   }
   if (last < s.length) out.push([s.slice(last)]);
   return out.filter((d) => d[0]);
+}
+
+/** Bare URLs become links; nothing else in plain text is interpreted. */
+function linkUrls(s: string): RichText {
+  const out: RichText = [];
+  let last = 0;
+  for (const m of s.matchAll(/https?:\/\/[^\s<>()]+/g)) {
+    if (m.index! > last) out.push([s.slice(last, m.index)]);
+    out.push([m[0], [['a', m[0]]]]);
+    last = m.index! + m[0].length;
+  }
+  if (last < s.length) out.push([s.slice(last)]);
+  return out.filter((d) => d[0]);
+}
+
+/** Link targets kept from pasted content: absolute web/mail/phone links only. A relative link has no page to resolve
+ * against (the clipboard does not say where it was copied from), and javascript:/data: links are unsafe. */
+export function safeHref(href: string | null | undefined): string | null {
+  const h = (href ?? '').trim();
+  if (h.startsWith('//')) return `https:${h}`;
+  return /^(https?:|mailto:|tel:)/i.test(h) ? h : null;
+}
+
+/** Image block for a pasted image source: web images stay linked, data: images are uploaded after the paste, and
+ * sources nothing else can open (file:///, blob:, relative paths) are dropped. */
+function imageBlock(src: string | null | undefined): ParsedBlock | null {
+  const s = (src ?? '').trim();
+  if (/^data:image\//i.test(s)) return { type: 'image', title: [], upload: s };
+  const url = s.startsWith('//') ? `https:${s}` : s;
+  if (!/^https?:\/\//i.test(url)) return null;
+  return { type: 'image', title: [], props: { source: [[url]] }, format: { display_source: url } };
+}
+
+const MD_TABLE_SEP = /^\s*\|?\s*:?-{3,}:?\s*(\|\s*:?-{3,}:?\s*)+\|?\s*$/;
+
+/** Whether plain text was written as Markdown (a .md file, a chat answer's copy button) rather than ordinary text
+ * that happens to contain `-`, `*`, `_` or `~`. One block-level mark or unambiguous inline mark is enough; list or
+ * quote lines need at least two, so a single "- 문장" or "2024. 12월" stays as typed. */
+export function looksLikeMarkdown(text: string): boolean {
+  const lines = text.replace(/\r\n?/g, '\n').split('\n');
+  if (lines.some((l) => /^\s{0,3}(#{1,6}\s+\S|```)/.test(l) || /^\s*[-*+]\s+\[[ xX]\]\s/.test(l) || MD_TABLE_SEP.test(l))) return true;
+  if (/!?\[[^\]\n]+\]\((https?:\/\/|mailto:)[^)\s]+\)|\*\*[^*\n]+\*\*|`[^`\n]+`|~~[^~\n]+~~/.test(text)) return true;
+  return lines.filter((l) => /^\s*([-*+•]|\d{1,3}[.)]|>)\s+\S/.test(l)).length >= 2;
+}
+
+/** Plain text that is not Markdown: one text block per line, as typed (blank lines dropped), bare URLs linked. */
+export function plainToBlocks(text: string): ParsedBlock[] {
+  return text.replace(/\r\n?/g, '\n').split('\n').filter((l) => l.trim()).map((l) => ({ type: 'text' as BlockType, title: linkUrls(l) }));
+}
+
+function splitRow(line: string): string[] {
+  return line.trim().replace(/^\|/, '').replace(/\|$/, '').split('|').map((c) => c.trim());
+}
+
+/** A table block (table > table_row, cells keyed by 4-char column ids) from rows of cell rich text. */
+function tableBlock(grid: RichText[][], header: boolean): ParsedBlock | null {
+  const n = Math.max(0, ...grid.map((r) => r.length));
+  if (!n || !grid.length) return null;
+  const cols = Array.from({ length: n }, () => columnId());
+  return {
+    type: 'table', title: [],
+    format: { table_block_column_order: cols, table_block_column_header: header, table_block_row_header: false },
+    children: grid.map((r) => ({ type: 'table_row', title: [], props: Object.fromEntries(r.map((rt, i) => [cols[i], rt] as const).filter(([, rt]) => rt.length)) })),
+  };
 }
 
 export function markdownToBlocks(text: string): ParsedBlock[] {
@@ -74,7 +142,8 @@ export function markdownToBlocks(text: string): ParsedBlock[] {
     else out.push(b);
     stack.push({ block: b, indent });
   };
-  for (const raw of lines) {
+  for (let li = 0; li < lines.length; li++) {
+    const raw = lines[li];
     if (code) {
       if (/^\s*```/.test(raw)) {
         push({ type: 'code', title: [[code.lines.join('\n')]], props: { language: [[codeLanguage(code.lang)]] } }, code.indent);
@@ -94,6 +163,16 @@ export function markdownToBlocks(text: string): ParsedBlock[] {
       stack.length = 0;
       continue;
     }
+    // GFM table: a "| a | b |" row followed by a "|---|---|" separator, then rows until a line without "|"
+    if (line.includes('|') && MD_TABLE_SEP.test(lines[li + 1] ?? '')) {
+      const grid = [splitRow(line).map(inlineMarkdown)];
+      li += 2;
+      while (li < lines.length && lines[li].includes('|') && lines[li].trim()) grid.push(splitRow(lines[li++]).map(inlineMarkdown));
+      li--;
+      const t = tableBlock(grid, true);
+      if (t) push(t, indent);
+      continue;
+    }
     let b: ParsedBlock;
     let m: RegExpExecArray | null;
     if ((m = /^(#{1,6})\s+(.*)$/.exec(line))) {
@@ -102,11 +181,11 @@ export function markdownToBlocks(text: string): ParsedBlock[] {
     } else if ((m = /^[-*+•]\s+\[([ xX])\]\s+(.*)$/.exec(line))) b = { type: 'to_do', title: inlineMarkdown(m[2]), props: { checked: [[m[1].toLowerCase() === 'x' ? 'Yes' : 'No']] } };
     else if ((m = /^\[([ xX]?)\]\s+(.*)$/.exec(line))) b = { type: 'to_do', title: inlineMarkdown(m[2]), props: { checked: [[m[1].toLowerCase() === 'x' ? 'Yes' : 'No']] } };
     else if ((m = /^[-*+•]\s+(.*)$/.exec(line))) b = { type: 'bulleted_list', title: inlineMarkdown(m[1]) };
-    else if ((m = /^(\d+)[.)]\s+(.*)$/.exec(line))) b = { type: 'numbered_list', title: inlineMarkdown(m[2]), ...(m[1] !== '1' ? { format: { list_start_index: Number(m[1]) } } : {}) };
+    else if ((m = /^(\d{1,3})[.)]\s+(.*)$/.exec(line))) b = { type: 'numbered_list', title: inlineMarkdown(m[2]), ...(m[1] !== '1' ? { format: { list_start_index: Number(m[1]) } } : {}) };
     else if ((m = /^>\s?(.*)$/.exec(line))) b = { type: 'quote', title: inlineMarkdown(m[1]) };
     else if (/^(-{3,}|\*{3,}|_{3,})$/.test(line)) b = { type: 'divider', title: [] };
     else if ((m = /^\$\$(.+)\$\$$/.exec(line))) b = { type: 'equation', title: [[m[1]]] };
-    else if ((m = /^!\[[^\]]*\]\((\S+)\)$/.exec(line))) b = { type: 'image', title: [], props: { source: [[m[1]]] }, format: { display_source: m[1] } };
+    else if ((m = /^!\[[^\]]*\]\((\S+)\)$/.exec(line)) && imageBlock(m[1])) b = imageBlock(m[1])!;
     else b = { type: 'text', title: inlineMarkdown(line) };
     push(b, indent);
   }
@@ -122,17 +201,49 @@ function codeLanguage(lang: string): string {
     rb: 'Ruby', ruby: 'Ruby', php: 'PHP', swift: 'Swift', kotlin: 'Kotlin', yaml: 'YAML', yml: 'YAML', md: 'Markdown', markdown: 'Markdown', mermaid: 'Mermaid',
     jsx: 'JavaScript', tsx: 'TypeScript', xml: 'XML', diff: 'Diff', docker: 'Docker', dockerfile: 'Docker', graphql: 'GraphQL', scala: 'Scala',
   };
-  return map[l] ?? (lang ? lang : 'Plain Text');
+  // VS Code language ids (vscode-editor-data "mode") as well as Markdown fence names
+  const vscode: Record<string, string> = {
+    typescriptreact: 'TypeScript', javascriptreact: 'JavaScript', shellscript: 'Shell', powershell: 'PowerShell', csharp: 'C#', plaintext: 'Plain Text', jsonc: 'JSON',
+  };
+  return map[l] ?? vscode[l] ?? (lang ? lang : 'Plain Text');
 }
 
 // ------------------------------------------------------------------------------------------------
 // HTML → blocks
 
-function inlineFromHtml(el: Node, anns: Annotation[] = []): RichText {
+/** Whether an element keeps its whitespace as typed (CSS white-space: pre / pre-wrap / break-spaces). */
+function keepsSpace(e: Element, inherited: boolean): boolean {
+  const ws = (e as HTMLElement).style?.whiteSpace ?? '';
+  if (ws) return /^(pre|break-spaces)/.test(ws);
+  return inherited || e.tagName.toLowerCase() === 'pre';
+}
+
+/** Text of a code element line by line: <br> and line <div>s (VS Code's HTML) become newlines. */
+function codeText(el: Element): string {
+  const kids = Array.from(el.children);
+  let text: string;
+  // one <div> per line, <div><br></div> for a blank one
+  if (kids.length && kids.every((k) => /^(div|p)$/i.test(k.tagName))) text = kids.map((k) => k.textContent ?? '').join('\n');
+  else {
+    const c = el.cloneNode(true) as HTMLElement;
+    c.querySelectorAll('br').forEach((br) => br.replaceWith('\n'));
+    text = c.textContent ?? '';
+  }
+  return text.replace(/\r\n?/g, '\n').replace(/\n$/, '');
+}
+
+/** A code editor's HTML (VS Code, other Monaco editors): a monospace block that keeps whitespace exactly. */
+function isCodeContainer(e: HTMLElement): boolean {
+  return e.style.whiteSpace === 'pre' && /mono|consolas|courier|menlo|monaco/i.test(e.style.fontFamily);
+}
+
+function inlineFromHtml(el: Node, anns: Annotation[] = [], pre = false): RichText {
   const rt: RichText = [];
   el.childNodes.forEach((n) => {
     if (n.nodeType === 3) {
-      const t = (n.nodeValue ?? '').replace(/[\t\n\r ]+/g, ' ');
+      const v = n.nodeValue ?? '';
+      // collapse whitespace as the browser displayed it, unless the source kept it (pre / pre-wrap)
+      const t = pre ? v.replace(/\r\n?/g, '\n') : v.replace(/[\t\n\r ]+/g, ' ');
       if (t) rt.push(anns.length ? [t, anns] : [t]);
       return;
     }
@@ -154,7 +265,8 @@ function inlineFromHtml(el: Node, anns: Annotation[] = []): RichText {
     if (tag === 'u' || /underline/.test(e.style.textDecoration)) next.push(['_']);
     if (tag === 's' || tag === 'del' || tag === 'strike' || /line-through/.test(e.style.textDecoration)) next.push(['s']);
     if (tag === 'code' || tag === 'kbd' || tag === 'samp') next.push(['c']);
-    if (tag === 'a' && e.getAttribute('href') && !e.getAttribute('href')!.startsWith('javascript:')) next.push(['a', e.getAttribute('href')!]);
+    const href = tag === 'a' ? safeHref(e.getAttribute('href')) : null;
+    if (href) next.push(['a', href]);
     const eq = e.getAttribute('data-nc-equation');
     if (eq !== null) {
       rt.push([EQUATION_CHAR, [['e', eq]]]);
@@ -170,7 +282,7 @@ function inlineFromHtml(el: Node, anns: Annotation[] = []): RichText {
  /* fall through */
       }
     }
-    rt.push(...inlineFromHtml(e, dedupe(next)));
+    rt.push(...inlineFromHtml(e, dedupe(next), keepsSpace(e, pre)));
   });
   return rt;
 }
@@ -185,14 +297,20 @@ function dedupe(anns: Annotation[]): Annotation[] {
   });
 }
 
-function trimRt(rt: RichText): RichText {
+/** Trim the HTML source's formatting whitespace from both ends. &nbsp; is typed space and stays (indentation), except
+ * that a block of nothing but whitespace is empty (Word's <p>&nbsp;</p>). Kept-whitespace text loses only newlines. */
+function trimRt(rt: RichText, pre = false): RichText {
+  if (rt.every((d) => !isAtomDeco(d) && /^\s*$/.test(d[0]))) return [];
+  const edge = pre ? /^[\r\n]+$/ : /^[ \t\r\n]*$/;
+  const head = pre ? /^[\r\n]+/ : /^[ \t\r\n]+/;
+  const tail = pre ? /[\r\n]+$/ : /[ \t\r\n]+$/;
   const v = rt.slice();
-  while (v.length && /^\s*$/.test(v[0][0]) && !annotationsOf(v[0]).length) v.shift();
-  if (v.length && !isAtomDeco(v[0])) v[0] = [v[0][0].replace(/^\s+/, ''), ...(v[0][1] ? [v[0][1]] : [])] as any;
-  while (v.length && /^\s*$/.test(v[v.length - 1][0]) && !annotationsOf(v[v.length - 1]).length) v.pop();
+  while (v.length && edge.test(v[0][0]) && !annotationsOf(v[0]).length) v.shift();
+  if (v.length && !isAtomDeco(v[0])) v[0] = [v[0][0].replace(head, ''), ...(v[0][1] ? [v[0][1]] : [])] as any;
+  while (v.length && edge.test(v[v.length - 1][0]) && !annotationsOf(v[v.length - 1]).length) v.pop();
   if (v.length && !isAtomDeco(v[v.length - 1])) {
     const l = v[v.length - 1];
-    v[v.length - 1] = [l[0].replace(/\s+$/, ''), ...(l[1] ? [l[1]] : [])] as any;
+    v[v.length - 1] = [l[0].replace(tail, ''), ...(l[1] ? [l[1]] : [])] as any;
   }
   return v.filter((d) => d[0]);
 }
@@ -205,18 +323,21 @@ const BLOCK_TAGS = /^(p|div|h[1-6]|ul|ol|li|pre|blockquote|hr|table|img|figure|d
 
 export function htmlToBlocks(html: string): ParsedBlock[] {
   const doc = new DOMParser().parseFromString(html, 'text/html');
-  const walk = (el: Element, listType?: BlockType): ParsedBlock[] => {
+  const walk = (el: Element, listType?: BlockType, pre = false): ParsedBlock[] => {
     const out: ParsedBlock[] = [];
     let inlineBuf: Node[] = [];
+    const inline = (e: Node, p = pre) => trimRt(inlineFromHtml(e, [], p), p);
     const flushInline = () => {
       if (!inlineBuf.length) return;
       const wrap = document.createElement('div');
       for (const n of inlineBuf) wrap.appendChild(n.cloneNode(true));
       inlineBuf = [];
-      const t = trimRt(inlineFromHtml(wrap));
+      const t = inline(wrap);
       if (length(t)) out.push({ type: 'text', title: t });
     };
     for (const node of Array.from(el.childNodes)) {
+      // comments (Windows clipboard <!--StartFragment-->, Word <!--[if …]-->) and other non-element nodes carry no content
+      if (node.nodeType !== 1 && node.nodeType !== 3) continue;
       if (node.nodeType === 3 || (node.nodeType === 1 && !BLOCK_TAGS.test((node as Element).tagName.toLowerCase()))) {
         if (node.nodeType === 1 && (node as Element).tagName.toLowerCase() === 'br') {
           flushInline();
@@ -225,7 +346,7 @@ export function htmlToBlocks(html: string): ParsedBlock[] {
         if (node.nodeType === 1 && (node as HTMLElement).querySelector?.('p,div,ul,ol,h1,h2,h3,h4,pre,blockquote,li,table')) {
  // inline wrapper around block content (e.g. Google Docs <b id="docs-internal-guid">)
           flushInline();
-          out.push(...walk(node as Element, listType));
+          out.push(...walk(node as Element, listType, keepsSpace(node as Element, pre)));
           continue;
         }
         inlineBuf.push(node);
@@ -234,52 +355,68 @@ export function htmlToBlocks(html: string): ParsedBlock[] {
       flushInline();
       const child = node as HTMLElement;
       const tag = child.tagName.toLowerCase();
+      const p = keepsSpace(child, pre);
       if (/^h[1-6]$/.test(tag)) {
         const lvl = Number(tag[1]);
-        out.push({ type: lvl === 1 ? 'header' : lvl === 2 ? 'sub_header' : lvl === 3 ? 'sub_sub_header' : 'header_4', title: trimRt(inlineFromHtml(child)) });
+        out.push({ type: lvl === 1 ? 'header' : lvl === 2 ? 'sub_header' : lvl === 3 ? 'sub_sub_header' : 'header_4', title: inline(child, p) });
       } else if (tag === 'ul' || tag === 'ol') {
-        out.push(...walk(child, tag === 'ul' ? 'bulleted_list' : 'numbered_list'));
+        out.push(...walk(child, tag === 'ul' ? 'bulleted_list' : 'numbered_list', p));
       } else if (tag === 'li') {
         const cb = child.querySelector(':scope > input[type=checkbox], :scope > p > input[type=checkbox], :scope > label > input[type=checkbox]') as HTMLInputElement | null;
         const textPart = child.cloneNode(true) as HTMLElement;
         textPart.querySelectorAll(':scope > ul, :scope > ol').forEach((x) => x.remove());
         const nested = Array.from(child.querySelectorAll(':scope > ul, :scope > ol'));
         const isTodo = !!cb || child.classList.contains('task-list-item') || listType === 'to_do' || child.closest('.to-do-list') !== null;
-        const b: ParsedBlock = isTodo
-          ? { type: 'to_do', title: trimRt(inlineFromHtml(textPart)), props: { checked: [[cb?.checked || child.querySelector('.checkbox-on') ? 'Yes' : 'No']] } }
-          : { type: listType ?? 'bulleted_list', title: trimRt(inlineFromHtml(textPart)) };
+        // an item made of paragraphs (<li><p>a</p><p>b</p></li>): the first is the item's text, the rest its children
+        let title: RichText;
         const kids: ParsedBlock[] = [];
-        for (const n of nested) kids.push(...walk(n, n.tagName.toLowerCase() === 'ul' ? 'bulleted_list' : 'numbered_list'));
+        if (textPart.querySelector(':scope > :is(p, div, pre, blockquote, h1, h2, h3, h4, h5, h6, table, figure)')) {
+          const inner = walk(textPart, undefined, p);
+          const head = inner[0] && TEXT_BLOCKS.has(inner[0].type) && inner[0].type !== 'code' ? inner.shift()! : null;
+          title = head?.title ?? [];
+          if (head?.children) kids.push(...head.children);
+          kids.push(...inner);
+        } else title = inline(textPart, p);
+        const b: ParsedBlock = isTodo
+          ? { type: 'to_do', title, props: { checked: [[cb?.checked || child.querySelector('.checkbox-on') ? 'Yes' : 'No']] } }
+          : { type: listType ?? 'bulleted_list', title };
+        for (const n of nested) kids.push(...walk(n, n.tagName.toLowerCase() === 'ul' ? 'bulleted_list' : 'numbered_list', p));
         if (kids.length) b.children = kids;
         out.push(b);
       } else if (tag === 'blockquote') {
-        const inner = walk(child);
-        if (inner.length <= 1) out.push({ type: 'quote', title: inner[0]?.title ?? trimRt(inlineFromHtml(child)) });
+        const inner = walk(child, undefined, p);
+        if (inner.length <= 1) out.push({ type: 'quote', title: inner[0]?.title ?? inline(child, p) });
         else out.push({ type: 'quote', title: inner[0].title, children: inner.slice(1) });
-      } else if (tag === 'pre') {
+      } else if (tag === 'pre' || isCodeContainer(child)) {
         const codeEl = child.querySelector('code');
         const lang = /language-([\w+#-]+)/.exec(codeEl?.className ?? child.className)?.[1] ?? '';
-        out.push({ type: 'code', title: [[(child.textContent ?? '').replace(/\n$/, '')]], props: { language: [[codeLanguage(lang)]] } });
+        out.push({ type: 'code', title: [[codeText(child)]], props: { language: [[codeLanguage(lang)]] } });
       } else if (tag === 'hr') out.push({ type: 'divider', title: [] });
-      else if (tag === 'img' && child.getAttribute('src')) out.push({ type: 'image', title: [], props: { source: [[child.getAttribute('src')!]] }, format: { display_source: child.getAttribute('src')! } });
-      else if (tag === 'figure') {
-        const img = child.querySelector('img');
-        if (img?.getAttribute('src')) out.push({ type: 'image', title: [], props: { source: [[img.getAttribute('src')!]] }, format: { display_source: img.getAttribute('src')! } });
-        else out.push(...walk(child, listType));
+      else if (tag === 'img') {
+        const img = imageBlock(child.getAttribute('src'));
+        if (img) out.push(img);
+      } else if (tag === 'figure') {
+        const img = imageBlock(child.querySelector('img')?.getAttribute('src'));
+        if (img) out.push(img);
+        else out.push(...walk(child, listType, p));
       } else if (tag === 'details') {
         const summary = child.querySelector(':scope > summary');
         const rest = child.cloneNode(true) as HTMLElement;
         rest.querySelector(':scope > summary')?.remove();
-        out.push({ type: 'toggle', title: summary ? trimRt(inlineFromHtml(summary)) : [], children: walk(rest) });
+        out.push({ type: 'toggle', title: summary ? inline(summary, p) : [], children: walk(rest, undefined, p) });
       } else if (tag === 'table') {
-        for (const tr of Array.from(child.querySelectorAll('tr'))) {
-          const cells = Array.from(tr.children).map((c) => (c.textContent ?? '').trim());
-          if (cells.some(Boolean)) out.push({ type: 'text', title: [[cells.join('\t')]] });
-        }
+        // rows of this table only (not of a table nested in a cell); empty rows (Excel's blank lines) are left out
+        const rows = Array.from(child.querySelectorAll('tr')).filter((tr) => tr.closest('table') === child);
+        const cellsOf = (tr: Element) => Array.from(tr.children).filter((c) => /^t[dh]$/i.test(c.tagName));
+        const grid = rows.map((tr) => cellsOf(tr).map((c) => inline(c, keepsSpace(c, p)))).filter((r) => r.some((rt) => rt.length));
+        const first = rows.find((tr) => cellsOf(tr).length);
+        const header = !!first && (first.closest('thead') !== null || cellsOf(first).every((c) => c.tagName.toLowerCase() === 'th'));
+        const t = tableBlock(grid, header);
+        if (t) out.push(t);
       } else if (tag === 'p' || !child.querySelector('p,div,ul,ol,h1,h2,h3,h4,h5,h6,pre,blockquote,hr,table,img,li')) {
-        const t = trimRt(inlineFromHtml(child));
+        const t = inline(child, p);
         if (length(t) || tag === 'p') out.push({ type: 'text', title: t });
-      } else out.push(...walk(child, listType));
+      } else out.push(...walk(child, listType, p));
     }
     flushInline();
     return out;
@@ -493,11 +630,72 @@ function createTree(tx: any, blocks: ParsedBlock[], parentId: string, parentTabl
     const id = newId();
     const props = b.type === 'to_do' && !b.props?.checked ? { ...(b.props ?? {}), checked: [['No']] } : b.props;
     createBlockIn(tx, { id, type: b.type, parentId, parentTable, after: prev, title: b.title, properties: props, format: b.format });
+    // after this transaction: the image block exists to receive the upload
+    if (b.upload) { const src = b.upload; setTimeout(() => void uploadDataImage(id, src, parentTable === 'block' ? parentId : undefined), 0); }
     if (b.children?.length) createTree(tx, b.children, id, 'block');
     ids.push(id);
     prev = id;
   }
   return ids;
+}
+
+/** Upload a pasted data: image (Word, web pages) into its image block, so the block holds a file URL and not the bytes. */
+async function uploadDataImage(id: string, dataUrl: string, parentBlockId?: string) {
+  try {
+    const m = /^data:([^;,]+)((?:;[^;,]*)*),(.*)$/s.exec(dataUrl);
+    if (!m) throw new Error('이미지 형식을 읽을 수 없습니다');
+    const bytes = /;base64/i.test(m[2]) ? Uint8Array.from(atob(m[3]), (c) => c.charCodeAt(0)) : new TextEncoder().encode(decodeURIComponent(m[3]));
+    const ext = (m[1].split('/')[1] ?? 'png').replace('jpeg', 'jpg').replace(/\+xml$/, '');
+    const res = await uploadFile(new Blob([bytes], { type: m[1] }), `image.${ext}`, useSession.getState().spaceId ?? undefined, parentBlockId);
+    if (getBlock(id)?.alive === false) return;
+    run('paste.uploadFile', (tx) => {
+      tx.set('block', id, ['properties', 'source'], [[res.url]]);
+      tx.update('block', id, ['format'], { display_source: res.url, file_name: res.name, file_size: res.size });
+    });
+  } catch (err) {
+    useUI.getState().toast(`이미지 업로드 실패: ${(err as Error).message}`);
+  }
+}
+
+/** VS Code (and its forks) put the editor language on the clipboard: `{"mode":"typescript"}`. */
+function vscodeMode(data: DataTransfer): string | null {
+  try {
+    const mode = JSON.parse(data.getData('vscode-editor-data') || 'null')?.mode;
+    return typeof mode === 'string' ? mode : null;
+  } catch {
+    return null;
+  }
+}
+
+const HTML_CONTENT_RE = /<(p|h[1-6]|ul|ol|li|pre|blockquote|div|br|table|tr|td|strong|b|em|i|u|s|a|span|code|img|font)[\s>/]/i;
+
+/** Blocks from what another app put on the clipboard (no internal block JSON):
+ * code copied in VS Code → a code block (Markdown files → Markdown), HTML → its structure, plain text → Markdown only
+ * when it was written as Markdown, otherwise line by line as typed. */
+export function externalBlocks(data: DataTransfer): ParsedBlock[] {
+  const plain = data.getData('text/plain');
+  const html = data.getData('text/html');
+  const mode = vscodeMode(data);
+  if (mode && plain) {
+    if (mode === 'markdown') return markdownToBlocks(plain);
+    const text = plain.replace(/\r\n?/g, '\n').replace(/\n+$/, '');
+    // part of one line is a word or a name, not a snippet: it goes in as text
+    if (!text.includes('\n')) return plainToBlocks(text.trim());
+    return [{ type: 'code', title: [[text]], props: { language: [[codeLanguage(mode)]] } }];
+  }
+  if (html && HTML_CONTENT_RE.test(html)) {
+    const blocks = htmlToBlocks(html);
+    if (blocks.length || !plain) return blocks;
+  }
+  if (!plain) return [];
+  return looksLikeMarkdown(plain) ? markdownToBlocks(plain) : plainToBlocks(plain);
+}
+
+/** A block as text, for pasting into a single-text field (a property, a caption). */
+function flatTitle(b: ParsedBlock): RichText {
+  if (b.type !== 'table') return b.title;
+  const cols = (b.format?.table_block_column_order as string[] | undefined) ?? [];
+  return [[(b.children ?? []).map((r) => cols.map((c) => toPlainText(r.props?.[c] as RichText | undefined)).join('\t')).join('\n')]];
 }
 
 /** Copied blocks that still exist (same workspace, alive): what "Paste and mirror" can sync to. */
@@ -660,16 +858,15 @@ export function pasteIntoBlock(blockId: string, property: string, api: LeafApi, 
   let single: RichText | null = null;
   if (internal?.text) single = internal.text;
   else if (internal?.blocks) blocks = internal.blocks;
-  else if (html && /<(p|h[1-6]|ul|ol|li|pre|blockquote|div|br|table|strong|b|em|i|a|span|code)[\s>]/i.test(html)) blocks = htmlToBlocks(html);
   else if (plain && plainOnly) blocks = plain.replace(/\r\n?/g, '\n').split('\n').map((line) => ({ type: 'text' as BlockType, title: line ? [[line]] as RichText : [] }));
-  else if (plain) blocks = markdownToBlocks(plain);
+  else if (!plainOnly) blocks = externalBlocks(data);
 
  // copied blocks pasted into an empty text block: they replace it as standalone blocks, with "Paste and mirror"
  // (also for a single copied paragraph — a block copy, not a text copy)
   const sources = internal?.blocks ? syncSources(internal) : [];
   const syncPaste = sources.length > 0 && property === 'title' && b.type === 'text' && length(value) === 0 && !(b.content?.length) && !!blocks?.length;
   if (!syncPaste && blocks && blocks.length === 1 && TEXT_BLOCKS.has(blocks[0].type) && !blocks[0].children?.length && blocks[0].type === 'text') single = blocks[0].title;
-  if (property !== 'title' && blocks) single = blocks.flatMap((x, i) => (i ? [['\n'] as [string], ...x.title] : x.title));
+  if (property !== 'title' && blocks) single = blocks.flatMap((x, i) => (i ? [['\n'] as [string], ...flatTitle(x)] : flatTitle(x)));
 
   if (single || !blocks || !blocks.length) {
     const ins: RichText = single ?? [[plain.replace(/\r?\n/g, property === 'title' ? '\n' : '\n')]];
@@ -749,9 +946,7 @@ export function pasteAfterBlocks(ids: string[], data: DataTransfer) {
     void insertFiles(files, last.id, { id: last.parent_id, table: last.parent_table });
     return;
   }
-  const html = data.getData('text/html');
-  const plain = data.getData('text/plain');
-  const blocks = internal?.blocks ?? (internal?.text ? [{ type: 'text' as BlockType, title: internal.text }] : html ? htmlToBlocks(html) : plain ? markdownToBlocks(plain) : []);
+  const blocks = internal?.blocks ?? (internal?.text ? [{ type: 'text' as BlockType, title: internal.text }] : externalBlocks(data));
   if (!blocks.length) return;
   let ids2: string[] = [];
   run('paste', (tx) => { ids2 = createTree(tx, blocks, last.parent_id, last.parent_table, last.id); });
