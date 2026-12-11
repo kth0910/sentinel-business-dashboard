@@ -60,6 +60,8 @@ class Settings(BaseSettings):
     mail_allow_only: str | None = None
     # 로그인 쿠키 이름. 같은 주소의 다른 포트(운영 80, dev 8080)는 쿠키를 같이 써서 dev는 이름을 바꾼다
     session_cookie_name: str = "lit_session"
+    # 운영 대시보드(/admin)를 열 수 있는 클라이언트 IP(쉼표로 구분). 목록에 없으면 404
+    admin_allow_ips: str = "115.144.217.117"
 
     def local_login_email_set(self) -> frozenset[str]:
         raw = self.local_login_emails

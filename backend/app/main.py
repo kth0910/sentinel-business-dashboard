@@ -49,6 +49,7 @@ import app.wiki.verify  # noqa: F401  (페이지 검증 RPC와 검증 만료 작
 import app.automations.handlers  # noqa: F401  (자동화·반복 템플릿·버튼 서버 단계 RPC, 자동화 작업 처리기와 automation_runs 테이블 등록)
 import app.forms.handlers  # noqa: F401  (양식 응답 RPC 등록)
 import app.library  # noqa: F401  (라이브러리 페이지 정보 RPC 등록)
+from app.admin.routes import router as admin_router
 from app.auth.providers import get_auth_provider
 from app.config import get_settings
 from app.db import SessionLocal, get_db
@@ -85,6 +86,7 @@ def create_app() -> FastAPI:
     app.include_router(rpc_router)
     app.include_router(files_router)
     app.include_router(ws_router)
+    app.include_router(admin_router)
     global _hooked
     if not _hooked:  # create_app이 여러 번 불려도 방송 훅은 한 번만 등록한다
         on_commit(hub.broadcast)
@@ -103,8 +105,8 @@ def mount_web(app: FastAPI, dist: Path) -> None:
 
     @app.get("/{path:path}", include_in_schema=False)
     async def web(path: str) -> FileResponse:
-        # /files 아래 주소는 내려받기 경로가 받는다(모양이 틀린 주소도 화면 대신 404)
-        if path.split("/", 1)[0] in ("api", "ws", "files"):
+        # /files 아래 주소는 내려받기 경로가 받는다(모양이 틀린 주소도 화면 대신 404). /admin 아래도 화면으로 넘기지 않는다
+        if path.split("/", 1)[0] in ("api", "ws", "files", "admin"):
             raise HTTPException(status_code=404)
         file = (root / path).resolve()
         if path and file.is_file() and file.is_relative_to(root):
