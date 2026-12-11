@@ -79,8 +79,9 @@
   th, td { padding: 8px 10px; text-align: left; border-bottom: 1px solid var(--border); vertical-align: middle; }
   th { color: var(--text-2); font-weight: 500; font-size: 13px; }
   td.num, th.num { text-align: right; white-space: nowrap; }
-  td code { font: 13px var(--mono); word-break: break-all; }
   tr:last-child td { border-bottom: 0; }
+  .scroll { max-height: 420px; overflow-y: auto; }
+  .scroll thead th { position: sticky; top: 0; background: var(--surface); z-index: 1; }
   .meter { height: 6px; background: var(--track); border-radius: 3px; overflow: hidden; min-width: 60px; }
   .meter > span { display: block; height: 100%; background: var(--accent); border-radius: 3px; }
   .meter.lg { height: 10px; border-radius: 5px; margin: 8px 0 6px; }
@@ -128,10 +129,12 @@
     <div class="grid2">
       <section class="card" aria-labelledby="ev-title">
         <h2 id="ev-title">기능 사용 순위</h2>
+        <div class="scroll" tabindex="0" role="region" aria-labelledby="ev-title">
         <table>
-          <thead><tr><th scope="col">이벤트</th><th scope="col" class="num">횟수</th><th scope="col" style="width:22%"><span class="sr">비율</span></th><th scope="col" class="num">사용자</th></tr></thead>
+          <thead><tr><th scope="col">기능</th><th scope="col" class="num">횟수</th><th scope="col" style="width:22%"><span class="sr">비율</span></th><th scope="col" class="num">사용자</th></tr></thead>
           <tbody id="events"></tbody>
         </table>
+        </div>
       </section>
 
       <section class="card sys" aria-labelledby="sys-title">
@@ -234,6 +237,67 @@
     box.appendChild(svg);
   }
 
+  // 사용 통계 이벤트(rpc:·write:·create:)를 사람이 읽을 기능명으로. 모르는 이름은 원문 그대로 보인다
+  var RPC_NAMES = {
+    addCustomEmoji: '사용자 이모지 추가', aiStatus: 'AI 상태 확인', applyChanges: '편집 저장', applyChangesFanout: '편집 저장(여러 곳)',
+    applyDatabaseTemplate: '데이터베이스 템플릿 적용', applyTemplateToDatabase: '템플릿을 데이터베이스에 적용',
+    archiveAllNotifications: '알림 모두 보관', archiveReadNotifications: '읽은 알림 보관', bookmarkVersion: '버전 이름 붙이기',
+    changePassword: '비밀번호 바꾸기', checkSignInMethods: '로그인 방법 확인', countUnreadInbox: '안 읽은 알림 수 확인',
+    createGroup: '권한 그룹 만들기', createTeamFromPage: '페이지를 팀스페이스로', createWorkspace: '워크스페이스 만들기',
+    decideAccessRequest: '접근 요청 승인·거절', deleteAccount: '계정 삭제', deleteAutomation: '자동화 삭제',
+    deleteBlocksPermanently: '휴지통 영구 삭제', deleteGroup: '권한 그룹 삭제', deleteWorkspace: '워크스페이스 삭제',
+    duplicateAutomation: '자동화 복제', duplicateBlock: '블록 복제', duplicateDatabase: '데이터베이스 복제',
+    duplicateDatabaseRows: '데이터베이스 행 복제', duplicateToSpace: '다른 워크스페이스로 복제', editCustomEmoji: '사용자 이모지 수정',
+    emailFormResponse: '양식 응답 메일 보내기', exportWorkspace: '워크스페이스 내보내기', fetchRecords: '데이터 불러오기',
+    getAccountDeletionPreview: '계정 삭제 미리 보기', getAccountSecurity: '계정 보안 보기', getAccounts: '계정 정보 보기',
+    getAddedTemplates: '추가한 템플릿 보기', getAutomationRuns: '자동화 실행 기록 보기', getAutomations: '자동화 목록 보기',
+    getChangesSince: '재접속 후 변경 받기', getFeedViews: '피드 보기', getInbox: '받은 알림함 보기',
+    getJoinableWorkspaces: '참여 가능한 워크스페이스 보기', getLibraryMeetingNotes: '라이브러리 회의록 보기',
+    getLibraryPageMeta: '라이브러리 페이지 정보 보기', getLinkMetadata: '링크 미리보기 가져오기',
+    getMembershipRequestState: '멤버 요청 상태 보기', getMoveTargets: '옮길 위치 목록 보기', getMyAccessRequests: '내 접근 요청 보기',
+    getMySessions: '로그인 기기 목록 보기', getMyTasks: '내 작업 보기', getPageAccessState: '페이지 접근 상태 확인',
+    getPageNotifySettings: '페이지 알림 설정 보기', getPageSharing: '공유 메뉴 열기', getPageStats: '페이지 분석 보기',
+    getPageUpdates: '페이지 업데이트 보기', getPasskeys: '패스키 보기', getPeopleDirectory: '사람 목록 보기',
+    getPersonProfile: '프로필 보기', getPublicForm: '양식 열기(응답자)', getSharedWithMe: '나와 공유된 페이지 보기',
+    getSidebarChildren: '사이드바 하위 페이지 펼치기', getTeamInvite: '팀스페이스 초대 확인', getTeamInviteLink: '팀스페이스 초대 링크 보기',
+    getTemplate: '템플릿 보기', getTemplatePreview: '템플릿 미리 보기', getTemplateReviews: '템플릿 평가 보기',
+    getTransclusionReferences: '동기화 블록 참조 보기', getTrashFiltered: '휴지통 보기', getUsageStats: '사용 통계 보기',
+    getVerifiedPages: '검증된 페이지 보기', getVersionHistory: '버전 기록 보기', getVersionPreview: '버전 미리 보기',
+    getWorkspaceGuests: '게스트 목록 보기', importCsvToCollection: 'CSV를 데이터베이스로 가져오기', importFiles: '파일 가져오기',
+    inviteMembers: '멤버 초대', invitePagePermissions: '페이지에 사람 초대', joinSpaceByInviteLink: '초대 링크로 워크스페이스 참여',
+    joinTeamByInviteLink: '초대 링크로 팀스페이스 참여', joinWorkspace: '워크스페이스 참여', leaveSpace: '워크스페이스 나가기',
+    listBacklinks: '백링크 보기', listRecentPages: '최근 페이지 보기', listTemplates: '템플릿 갤러리 보기',
+    loadAccountData: '앱 시작(계정 데이터 불러오기)', loadCollectionRows: '데이터베이스 행 불러오기', loadPage: '페이지 열기',
+    loadPageCached: '페이지 열기(캐시)', logoutOtherSessions: '다른 기기 모두 로그아웃', lookupInvitees: '초대할 사람 찾기',
+    markAllNotificationsReadInSpace: '알림 모두 읽음', markPageVisited: '페이지 방문 기록', mergeCsv: 'CSV를 기존 데이터베이스에 합치기',
+    noteSessionDevice: '로그인 기기 기록', notifyComment: '댓글 알림 보내기', notifyMentions: '멘션 알림 보내기',
+    notifyReaction: '반응 알림 보내기', previewButtonMail: '버튼 메일 미리 보기', previewCsv: 'CSV 가져오기 미리 보기',
+    recordPageView: '페이지 조회 기록', removeCustomEmoji: '사용자 이모지 삭제', removeGuest: '게스트 빼기', removeMember: '멤버 빼기',
+    requestJoinTeam: '팀스페이스 참여 요청', requestMembers: '멤버 추가 요청', requestMembershipByTeamInvite: '팀 초대로 멤버 요청',
+    requestPageAccess: '페이지 접근 요청', requestWorkspaceMembership: '워크스페이스 멤버 요청', resetInviteLink: '초대 링크 새로 만들기',
+    resetTeamInviteLink: '팀스페이스 초대 링크 새로 만들기', resolveEmbedLink: '임베드 링크 확인', resolveMemberRequest: '멤버 요청 처리',
+    resolveUniqueId: '고유 ID로 페이지 찾기', restoreInheritedAccess: '상위 페이지 권한 되돌리기', restoreVersion: '버전 복원',
+    restrictPageAccess: '페이지 권한 상속 끊기', reviewTemplate: '템플릿 평가하기', revokeSession: '기기 로그아웃',
+    runButtonServerSteps: '버튼 실행(알림)', saveAutomation: '자동화 저장', saveBookmarkPreview: '북마크 미리보기 저장',
+    searchDataSources: '데이터 소스 찾기', searchPeople: '사람 검색', searchWorkspace: '검색', setAutomationStatus: '자동화 켜기·멈추기',
+    setDefaultTeams: '기본 팀스페이스 설정', setInviteLinkEnabled: '초대 링크 켜기·끄기', setMemberRole: '멤버 역할 바꾸기',
+    setPageNotifySettings: '페이지 알림 설정', setPageOwners: '페이지 소유자 설정', setPageVerification: '페이지 검증',
+    setTemplateRecurrence: '반복 템플릿 설정', signInWithEmail: '로그인', signOut: '로그아웃', startPageExport: '페이지 내보내기',
+    submitFormResponse: '양식 응답 제출', turnIntoWiki: '위키로 바꾸기', undoWiki: '위키 되돌리기', updateGroup: '권한 그룹 수정',
+    upgradeGuests: '게스트를 멤버로'
+  };
+  // 테이블: backend/app/records/store.py TABLES, 블록: frontend/packages/shared/src/blocks.ts BLOCK_LABELS
+  var TABLE_NAMES = { block: '블록', space: '워크스페이스', space_view: '워크스페이스 사이드바(개인)', team: '팀', lit_user: '사용자 프로필', user_root: '사용자 루트', user_settings: '사용자 설정', collection: '데이터베이스', collection_view: '데이터베이스 보기', discussion: '토론', comment: '댓글', notification: '알림', page_visit: '페이지 방문', follow: '팔로우', automation: '데이터베이스 자동화', workflow: '사용자 지정 에이전트' };
+  var BLOCK_NAMES = { page: '페이지', text: '텍스트', header: '제목 1', sub_header: '제목 2', sub_sub_header: '제목 3', header_4: '제목 4', bulleted_list: '글머리 기호 목록', numbered_list: '번호 매기기 목록', to_do: '할 일 목록', toggle: '토글 목록', quote: '인용', callout: '콜아웃', divider: '구분선', code: '코드', equation: '수학 공식 블록', table: '표', table_row: '표 행', column_list: '열', column: '열(개별 열)', image: '이미지', video: '동영상', audio: '오디오', file: '파일', pdf: 'PDF', bookmark: '웹 북마크', embed: '임베드', html: 'HTML', table_of_contents: '목차', breadcrumb: '이동 경로', button: '버튼', tabs: '탭', tab: '탭(개별 탭)', transclusion_container: '동기화 블록', transclusion_reference: '동기화 블록(사본)', alias: '페이지 링크', link_to_page: '페이지 링크', collection_view: '데이터베이스 - 인라인', collection_view_page: '데이터베이스 - 전체 페이지', ai_block: 'AI 블록', meeting_notes: 'AI 회의록', transcription: 'AI 회의록(받아쓰기)', factory: '템플릿 버튼', external_object_instance: '외부 콘텐츠 임베드', agent_chat: '에이전트 채팅', abstract: 'Abstract', codepen: 'CodePen', deepnote: 'Deepnote', drive: 'Google Drive', excalidraw: 'Excalidraw', figma: 'Figma', framer: 'Framer', gist: 'GitHub Gist', hex: 'Hex', invision: 'Invision', loom: 'Loom', maps: 'Google Maps', miro: 'Miro', mixpanel: 'Mixpanel', replit: 'Replit', sketch: 'Sketch', tweet: 'X(트윗)', typeform: 'Typeform', whimsical: 'Whimsical' };
+
+  function eventName(ev) {
+    var i = ev.indexOf(':'), kind = ev.slice(0, i), key = ev.slice(i + 1);
+    if (kind === 'rpc' && RPC_NAMES[key]) return RPC_NAMES[key];
+    if (kind === 'write' && TABLE_NAMES[key]) return TABLE_NAMES[key] + ' 수정';
+    if (kind === 'create' && BLOCK_NAMES[key]) return BLOCK_NAMES[key] + ' 만들기';
+    return ev;
+  }
+
   function renderEvents(list) {
     var body = $('events');
     body.replaceChildren();
@@ -247,8 +311,7 @@
     var max = Math.max.apply(null, list.map(function (r) { return Number(r.count) || 0; })) || 1;
     list.forEach(function (r) {
       var tr = el('tr');
-      var tdName = el('td');
-      tdName.appendChild(el('code', {}, String(r.event)));
+      var tdName = el('td', { title: String(r.event) }, eventName(String(r.event)));
       tr.appendChild(tdName);
       tr.appendChild(el('td', { 'class': 'num' }, num(r.count)));
       var tdBar = el('td', { 'aria-hidden': 'true' });
