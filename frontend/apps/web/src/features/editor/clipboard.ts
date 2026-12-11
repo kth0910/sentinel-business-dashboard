@@ -505,8 +505,36 @@ function rtToMarkdown(rt: RichText): string {
   }).join('');
 }
 
+/** A table block's cells, row by row (rows are its table_row children, cells keyed by column id). */
+function tableCells(b: ParsedBlock): RichText[][] {
+  const cols = (b.format?.table_block_column_order as string[] | undefined) ?? [];
+  return (b.children ?? []).filter((r) => r.type === 'table_row').map((r) => cols.map((c) => (r.props?.[c] as RichText | undefined) ?? []));
+}
+
+/** GFM table. Markdown tables always have a header row, so the first row is it; `|` and line breaks are escaped. */
+function tableToMarkdown(b: ParsedBlock): string {
+  const cells = tableCells(b);
+  if (!cells.length) return '';
+  const rows = cells.map((r) => `| ${r.map((rt) => rtToMarkdown(rt).replace(/\|/g, '\\|').replace(/\n/g, '<br>')).join(' | ')} |`);
+  return [rows[0], `|${' --- |'.repeat(cells[0].length)}`, ...rows.slice(1)].join('\n');
+}
+
+function tableToHtml(b: ParsedBlock): string {
+  const rows = tableCells(b);
+  if (!rows.length) return '';
+  const colHeader = !!b.format?.table_block_column_header;
+  const rowHeader = !!b.format?.table_block_row_header;
+  const tr = (r: RichText[], head: boolean) => `<tr>${r.map((rt, i) => {
+    const tag = head || (rowHeader && i === 0) ? 'th' : 'td';
+    return `<${tag}>${richTextToHtml(rt)}</${tag}>`;
+  }).join('')}</tr>`;
+  const head = colHeader ? `<thead>${tr(rows[0], true)}</thead>` : '';
+  return `<table>${head}<tbody>${rows.slice(colHeader ? 1 : 0).map((r) => tr(r, false)).join('')}</tbody></table>`;
+}
+
 export function blockToMarkdown(b: ParsedBlock, depth: number, index = 1): string {
   const pad = '    '.repeat(depth);
+  if (b.type === 'table') return pad + tableToMarkdown(b).replace(/\n/g, `\n${pad}`);
   const t = rtToMarkdown(b.title);
   let line: string;
   switch (b.type) {
@@ -562,6 +590,7 @@ export function blocksToHtml(blocks: ParsedBlock[]): string {
       case 'header_4': out.push(`<h4>${inner}</h4>${kids}`); break;
       case 'quote': case 'callout': out.push(`<blockquote>${inner}${kids}</blockquote>`); break;
       case 'divider': out.push('<hr>'); break;
+      case 'table': out.push(tableToHtml(b)); break;
       case 'code': out.push(`<pre><code class="language-${escapeHtml(((b.props?.language as any)?.[0]?.[0] ?? '').toLowerCase())}">${escapeHtml(toPlainText(b.title))}</code></pre>`); break;
       case 'image': out.push(`<img src="${escapeHtml((b.props?.source as any)?.[0]?.[0] ?? b.format?.display_source ?? '')}">`); break;
       case 'equation': out.push(`<p><span data-nc-equation="${escapeHtml(toPlainText(b.title))}">${escapeHtml(toPlainText(b.title))}</span></p>`); break;
