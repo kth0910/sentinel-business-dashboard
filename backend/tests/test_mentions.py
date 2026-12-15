@@ -90,6 +90,8 @@ async def test_mention_mail(client, db, mb, monkeypatch):
         sent.append(kw)
         return kw["to"]
     monkeypatch.setattr(mentions_mod, "send_mail", fake_send)
+    from app.config import get_settings
+    monkeypatch.setattr(get_settings(), "public_url", "http://ws.test:8080/")
     s, b, u2 = mb["space"], mb["B"], mb["u2"]
     await save_title(client, b, s, [["확인 부탁 "], ["‣", [["u", u2]]]])
     # 사내 계정이 아니면 알림만 가고 메일은 없다
@@ -113,6 +115,9 @@ async def test_mention_mail(client, db, mb, monkeypatch):
     assert "#e03e3e" not in html and "멘션한 곳" not in html
     # 본문 머리도 페이지 제목만
     assert "멘션했습니다" not in html
+    # 멘션한 줄로 바로 가는 링크(페이지 ID#블록 ID)
+    link = f'href="http://ws.test:8080/{mb["team_home"].replace("-", "")}#{other.replace("-", "")}"'
+    assert link in html and "클릭하여 페이지로 바로 가기" in html
     # 메일이 실패해도 알림은 간다
     async def broken(**kw):
         raise RuntimeError("메일 서버 없음")

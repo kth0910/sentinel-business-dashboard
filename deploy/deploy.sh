@@ -50,6 +50,8 @@ DB_URL="postgresql+psycopg://$(val DB_USER):$DB_PW_URL@127.0.0.1:5432/$(val DB_N
   echo "WEB_DIST=/opt/sentinel/app/web/dist"
   # 업로드 파일은 코드 디렉터리(배포 때 지우고 다시 푸는 곳) 밖에 둔다
   echo "UPLOAD_DIR=/opt/sentinel/files"
+  # 멘션 메일의 페이지 링크 주소(배포 완료 때 알려 주는 주소와 같게, 80번이면 포트 생략)
+  echo "PUBLIC_URL=http://$(val VM_HOST)$([ "$(val APP_PORT)" = 80 ] || echo ":$(val APP_PORT)")"
   if grep -q '^LOCAL_LOGIN_EMAILS=' "$ENV_FILE"; then echo "LOCAL_LOGIN_EMAILS=$(val LOCAL_LOGIN_EMAILS)"; fi
   if [ -n "$(val DEFAULT_SPACE_ID)" ]; then echo "DEFAULT_SPACE_ID=$(val DEFAULT_SPACE_ID)"; fi
   if [ -n "$(val HIWORKS_OFFICE_TOKEN)" ]; then echo "HIWORKS_OFFICE_TOKEN=$(val HIWORKS_OFFICE_TOKEN)"; fi
