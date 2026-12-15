@@ -253,3 +253,9 @@
   display: inline-flex; align-items: center; justify-content: center; width: 26px; height: 26px; padding: 8px; margin: 0; flex-shrink: 0;
   text-align: center; font-size: 16px; line-height: 1.2; border-radius: 6px; font-weight: 500;
 }
+
+/* text selection across blocks (textRange.ts): painted like the native selection, the start leaf's caret hidden */
+::highlight(nc-text-range) { background-color: rgba(129, 140, 248, 0.28); }
+.nc-text-range-active [data-content-editable-leaf] { caret-color: transparent; }
+/* while dragging, the browser's own selection stays clamped to the start leaf: the painted range replaces it */
+.nc-text-range-active [data-content-editable-leaf]::selection, .nc-text-range-active [data-content-editable-leaf] *::selection { background: transparent; }

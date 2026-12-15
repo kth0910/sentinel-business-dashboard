@@ -43,6 +43,7 @@ DB_URL="postgresql+psycopg://$(val DB_USER):$DB_PW_URL@127.0.0.1:5432/$DEV_DB"
   echo "COMPANY_LOGIN_URL=$(val COMPANY_LOGIN_URL)"
   echo "WEB_DIST=/opt/sentinel/dev/web/dist"
   echo "UPLOAD_DIR=/opt/sentinel/dev/files"
+  echo "PUBLIC_URL=http://$(val VM_HOST):$DEV_PORT"  # 멘션 메일의 페이지 링크 주소
   echo "SESSION_COOKIE_NAME=lit_session_dev"
   echo "MAIL_ALLOW_ONLY=$(val DEV_MAIL_ALLOW_ONLY)"
   if grep -q '^LOCAL_LOGIN_EMAILS=' "$ENV_FILE"; then echo "LOCAL_LOGIN_EMAILS=$(val LOCAL_LOGIN_EMAILS)"; fi

@@ -636,6 +636,31 @@ export function copyBlocks(ids: string[], e: ClipboardEvent | null) {
   writeClipboard(e, { plain: blocksToMarkdown(parsed), html: blocksToHtml(parsed), json: JSON.stringify({ v: 1, blocks: parsed, src: ids }) });
 }
 
+/**
+ * Copy of a text selection across blocks: the covered blocks as a tree, the first and last cut to the selected
+ * text. Blocks wholly inside keep all their children (a closed toggle's too); the first block and the last block's
+ * ancestors keep only the covered ones.
+ */
+export function copyTextSpan(span: { start: { blockId: string; offset: number }; end: { blockId: string; offset: number }; ids: string[] }, e: ClipboardEvent) {
+  const inSpan = new Set(span.ids);
+  const partial = new Set([span.start.blockId]);
+  for (let b = getBlock(span.end.blockId); b && inSpan.has(b.id); b = b.parent_table === 'block' ? getBlock(b.parent_id) : undefined) partial.add(b.id);
+  const build = (id: string): ParsedBlock | null => {
+    const p = toParsed(id);
+    if (!p) return null;
+    if (id === span.end.blockId) p.title = slice(p.title, 0, span.end.offset);
+    if (id === span.start.blockId) p.title = slice(p.title, span.start.offset);
+    if (partial.has(id)) p.children = (getBlock(id)?.content ?? []).filter((k) => inSpan.has(k)).map(build).filter(Boolean) as ParsedBlock[];
+    return p;
+  };
+  const roots = span.ids.filter((id) => {
+    const b = getBlock(id);
+    return !(b?.parent_table === 'block' && inSpan.has(b.parent_id));
+  });
+  const parsed = roots.map(build).filter(Boolean) as ParsedBlock[];
+  writeClipboard(e, { plain: blocksToMarkdown(parsed), html: blocksToHtml(parsed), json: JSON.stringify({ v: 1, blocks: parsed }) });
+}
+
 /** Copy of a text selection inside one leaf: the partial rich text as a single block. */
 export function copyTextRange(blockId: string, property: string, start: number, end: number, e: ClipboardEvent) {
   const b = getBlock(blockId);

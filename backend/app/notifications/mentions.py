@@ -14,6 +14,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.auth.models import User
 from app.auth.users import COMPANY_SOURCE
 from app.automations.handlers import _mail_document, _page_html
+from app.config import get_settings
 from app.databases.templates import _time_zone_of
 from app.mail import send_mail
 
@@ -53,6 +54,10 @@ async def mail_mentions(db: AsyncSession, lookup: Lookup, uid: str, block: dict,
         return 0
     page = await lookup.block(page_id) or {}
     title = (await readable(lookup, (page.get("properties") or {}).get("title"), 200, space_id=space_id)).strip() or "제목 없음"
+    base = (get_settings().public_url or "").rstrip("/")
+    # 화면 라우터는 /<32자리 페이지 ID>를 페이지로, #<블록 ID>를 그 블록으로 스크롤로 읽는다(lib/router.ts)
+    anchor = f"#{block['id'].replace('-', '')}" if block.get("id") and block["id"] != page_id else ""
+    link = f"{base}/{page_id.replace('-', '')}{anchor}" if base else ""
     sent = 0
     for t in targets:
         u = users.get(t)
@@ -61,7 +66,7 @@ async def mail_mentions(db: AsyncSession, lookup: Lookup, uid: str, block: dict,
         try:
             doc = await _page_html(lookup, t, page_id, await _time_zone_of(lookup, t))
             await send_mail(sender_id=me.external_id, to=[u.email], subject=title[:200],
-                            html=_mail_document(title, "", doc))  # 메일 제목·본문 머리 모두 페이지 제목만
+                            html=_mail_document(title, "", doc, link))  # 메일 제목·본문 머리 모두 페이지 제목만
             sent += 1
         except Exception:  # 메일 서버·페이지 크기 문제로 알림까지 실패하지 않게
             log.warning("mention mail failed: block=%s target=%s", block.get("id"), t, exc_info=True)

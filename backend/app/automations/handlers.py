@@ -430,8 +430,8 @@ async def _page_html(lookup: Lookup, uid: str, page_id: str, time_zone: str | No
     return data.decode("utf-8") if isinstance(data, bytes) else ""
 
 
-def _mail_document(subject: str, message: str, page_doc: str) -> str:
-    """연회색 바탕 가운데 흰 카드: 위에 제목(파란 띠), 메시지(꾸밈 없는 글), 페이지 내용, 바닥글.
+def _mail_document(subject: str, message: str, page_doc: str, link: str = "") -> str:
+    """연회색 바탕 가운데 흰 카드: 위에 제목(파란 띠), 메시지(꾸밈 없는 글), 페이지로 가는 링크, 페이지 내용, 바닥글.
     Outlook(워드 엔진)은 div 여백·max-width를 무시해서 틀은 표와 width·bgcolor 속성으로 짠다."""
     font = html.escape(MAIL_FONT)
     m = re.search(r"<body[^>]*>(.*)</body>", page_doc, re.S)
@@ -441,6 +441,10 @@ def _mail_document(subject: str, message: str, page_doc: str) -> str:
     note = (f'<div style="font-family:{font};font-size:14px;line-height:1.5;color:#09090b;white-space:pre-wrap;'
             f'margin:0 0 20px">{html.escape(message)}</div>'
             if message.strip() else "")
+    if link:
+        note += (f'<div style="font-family:{font};font-size:14px;line-height:1.5;margin:0 0 20px">'
+                 f'<a href="{html.escape(link)}" style="color:#4f46e5;font-weight:700;text-decoration:underline">'
+                 "클릭하여 페이지로 바로 가기</a></div>")
     return (
         '<!doctype html>\n<html lang="ko"><head><meta charset="utf-8">'
         '<meta name="viewport" content="width=device-width, initial-scale=1">'
