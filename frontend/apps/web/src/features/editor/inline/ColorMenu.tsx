@@ -4,13 +4,14 @@
 import { useEffect, useState } from 'react';
 import { COLOR_NAMES } from '@nc/shared/colors.ts';
 import { openOverlay } from '../../../components/overlay.tsx';
-import { colorsOf, recentColors, setColorRange, valueOf, type TextRange } from './format.ts';
+import { colorsOf, pushRecentColor, recentColors, setColorRange, valueOf, type TextRange } from './format.ts';
 import { colorToken } from '../../../lib/colorToken.ts';
 
 const TOK: Record<string, string> = { default: 'gra', gray: 'gra', brown: 'bro', orange: 'ora', yellow: 'yel', green: 'gre', blue: 'blu', purple: 'pur', pink: 'pin', red: 'red' };
 
-export function openColorMenu(anchor: HTMLElement, r: TextRange, onClose?: () => void) {
-  return openOverlay((close) => <ColorMenu r={r} close={close} />, { anchor, placement: 'bottom-start', offset: 4, onClose });
+/** `onPick` replaces applying the color to `r` (a text range across blocks applies it to every part). */
+export function openColorMenu(anchor: HTMLElement, r: TextRange, onClose?: () => void, onPick?: (color: string) => void) {
+  return openOverlay((close) => <ColorMenu r={r} close={close} onPick={onPick} />, { anchor, placement: 'bottom-start', offset: 4, onClose });
 }
 
 export function Swatch({ color, selected }: { color: string; selected?: boolean }) {
@@ -23,7 +24,7 @@ export function Swatch({ color, selected }: { color: string; selected?: boolean 
   return <div aria-hidden className="nc-color-cell-swatch" style={style}>{bg ? '' : 'A'}</div>;
 }
 
-function ColorMenu({ r, close }: { r: TextRange; close: () => void }) {
+function ColorMenu({ r, close, onPick }: { r: TextRange; close: () => void; onPick?: (color: string) => void }) {
   const cur = colorsOf(valueOf(r.blockId, r.property), r.start, r.end);
   const recent = recentColors();
   const textColors = COLOR_NAMES.map((c) => c);
@@ -32,7 +33,9 @@ function ColorMenu({ r, close }: { r: TextRange; close: () => void }) {
   const [active, setActive] = useState(-1);
   const pick = (c: string) => {
     close();
-    setColorRange(r, c);
+    if (!onPick) return setColorRange(r, c);
+    pushRecentColor(c);
+    onPick(c);
   };
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {

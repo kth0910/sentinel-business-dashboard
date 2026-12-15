@@ -251,7 +251,7 @@ export function askAI(r: TextRange, extra?: { prompt?: string; skill?: string; s
   window.dispatchEvent(new CustomEvent('nc:ask-ai', { detail: { blockId: r.blockId, property: r.property, start: r.start, end: r.end, ...extra } }));
 }
 
-function TBtn({ icon, tip, sub, pressed, onPress, width = 32, label, children, className, haspopup, expanded }: {
+export function TBtn({ icon, tip, sub, pressed, onPress, width = 32, label, children, className, haspopup, expanded }: {
   icon?: string; tip?: string; sub?: string; pressed?: boolean; onPress: (el: HTMLElement) => void; width?: number; label?: string; children?: ReactNode; className?: string; haspopup?: boolean; expanded?: boolean;
 }) {
   return (
@@ -512,7 +512,7 @@ export function TextActionMenu({ readOnly }: { readOnly: boolean }) {
   return createPortal(content, document.body);
 }
 
-function tok(c: string): string {
+export function tok(c: string): string {
   const map: Record<string, string> = { gray: 'gra', brown: 'bro', orange: 'ora', yellow: 'yel', green: 'gre', blue: 'blu', purple: 'pur', pink: 'pin', red: 'red', default: 'gra' };
   return map[c] ?? 'gra';
 }
@@ -527,7 +527,7 @@ function turnIntoDescription(t: BlockType): string | undefined {
   return DESCRIPTIONS[t];
 }
 
-function turnIntoIcon(t: BlockType, toggleable: boolean): string {
+export function turnIntoIcon(t: BlockType, toggleable: boolean): string {
   const it = turnIntoItems().find((x) => x.type === t && !!x.format?.toggleable === toggleable);
   return it?.icon ?? 'textNormal';
 }
