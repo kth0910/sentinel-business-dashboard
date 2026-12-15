@@ -5,6 +5,7 @@ import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { create } from 'zustand';
 import { installTextMenuWatcher, TextActionMenu, hideTextMenu } from './TextActionMenu.tsx';
+import { TextRangeMenu } from './TextRangeMenu.tsx';
 import { installLinkHover, LinkHoverPill } from './LinkPopups.tsx';
 import { GroupMentionCard, installAtomInteractions, LinkMentionCard, PageMentionCard } from './HoverCards.tsx';
 import { TriggerDecor } from './TriggerDecor.tsx';
@@ -42,6 +43,7 @@ export function InlineLayer({ readOnly }: { readOnly: boolean }) {
   return (
     <>
       <TextActionMenu readOnly={readOnly} />
+      <TextRangeMenu readOnly={readOnly} />
       <TriggerDecor />
       <FindBar />
       {createPortal(

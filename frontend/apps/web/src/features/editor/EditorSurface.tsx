@@ -32,7 +32,7 @@ import { InlineLayer } from './inline/InlineLayer.tsx';
 import { openTextMenuAtPoint } from './inline/TextActionMenu.tsx';
 import { valueOf } from './inline/format.ts';
 import { useBlockLinkScroll } from './blockLinks.ts';
-import { clearTextRange, currentSpan, deleteForInput, deleteTextSpan, isTextEnd, paintTextRange, pointAt, pointInLeaf, setTextRange, titleLeaf, toggleTextSpanMark } from './textRange.ts';
+import { blockEls, selectableIds, clearTextRange, currentSpan, deleteForInput, deleteTextSpan, isTextEnd, paintTextRange, pointAt, pointInLeaf, setTextRange, titleLeaf, toggleTextSpanMark } from './textRange.ts';
 import { spanOf } from './textSpan.ts';
 import { titleOf } from './commands.ts';
 import { clearSidebarDrop, externalBlockDropTargets, moveBlocksToPage, sidebarPageAt, type ExternalBlockDrop } from './dragToSidebar.ts';
@@ -42,21 +42,6 @@ interface Gutter {
   top: number;
   left: number;
   height: number;
-}
-
-function blockEls(root: ParentNode): HTMLElement[] {
-  // database rows / cards (inside a collection view body) are records of the data source, not page blocks
-  return Array.from(root.querySelectorAll<HTMLElement>('.lit-page-content .lit-selectable[data-block-id]')).filter((el) => !el.parentElement?.closest('.lit-collection-view-body'));
-}
-
-/** Selectable blocks in document order (columns are containers, not selectable). */
-function selectableIds(root: ParentNode): string[] {
-  return blockEls(root)
-    .map((el) => el.dataset.blockId!)
-    .filter((id) => {
-      const t = getBlock(id)?.type;
-      return t && t !== 'column' && t !== 'column_list';
-    });
 }
 
 /** Keep only top-most ids (children of a selected block are implied). */
