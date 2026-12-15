@@ -425,3 +425,17 @@ async def test_mail_rejected_in_automation(client, dbws):
                                                   "subject": [{"type": "text", "text": "a"}], "message": []}]}
     res = await _save(client, d["collection"], rule)
     assert res.status_code == 400 and "버튼에서만" in res.text
+
+
+def test_tab_align_only_text_colons():
+    from app.automations.handlers import tab_align
+    doc = ('<html><head><style>p{margin:0}</style></head><body>'
+           '<p style="margin:0"><b>■ 구인 사이트</b>    : <a href="https://x.kr">https://x.kr</a></p>'
+           '<p>엔지니어&nbsp;&nbsp; :  해당자 없음</p><p>시각:10</p></body></html>')
+    out = tab_align(doc)
+    tab = '<span style="white-space:pre;mso-tab-count:1">\t</span>:'
+    assert out.count(tab) == 2  # 공백 뒤 콜론만, 붙은 콜론("시각:10")·태그 속 콜론(style, href)은 그대로
+    assert '<b>■ 구인 사이트</b>' + tab + ' <a href="https://x.kr">' in out and "엔지니어" + tab in out
+    assert "<p>시각:10</p>" in out and "<style>p{margin:0}</style>" in out
+    assert '<body><div style="tab-size:7em;' in out and out.endswith("</div></body></html>")
+    assert tab_align("<p>a : b</p>") == "<p>a : b</p>"  # body 없으면 손대지 않음
