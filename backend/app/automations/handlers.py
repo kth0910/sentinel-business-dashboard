@@ -449,7 +449,7 @@ def tab_align(doc: str) -> str:
 
 
 def _mail_document(subject: str, message: str, page_doc: str, link: str = "") -> str:
-    """연회색 바탕 가운데 흰 카드: 위에 제목(파란 띠), 메시지(꾸밈 없는 글), 페이지로 가는 링크, 페이지 내용, 바닥글.
+    """연회색 바탕 가운데 흰 카드: 위에 제목(파란 띠, 시스템으로 가는 링크는 같은 줄 오른쪽), 메시지(꾸밈 없는 글), 페이지 내용, 바닥글.
     Outlook(워드 엔진)은 div 여백·max-width를 무시해서 틀은 표와 width·bgcolor 속성으로 짠다."""
     font = html.escape(MAIL_FONT)
     m = re.search(r"<body[^>]*>(.*)</body>", page_doc, re.S)
@@ -460,9 +460,11 @@ def _mail_document(subject: str, message: str, page_doc: str, link: str = "") ->
             f'margin:0 0 20px">{html.escape(message)}</div>'
             if message.strip() else "")
     if link:
-        note += (f'<div style="font-family:{font};font-size:14px;line-height:1.5;margin:0 0 20px">'
+        title = ('<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr>'
+                 f'<td valign="middle">{title}</td>'
+                 f'<td align="right" valign="middle" style="padding-left:16px;white-space:nowrap;font-family:{font};font-size:14px;line-height:1.5">'
                  f'<a href="{html.escape(link)}" style="color:#4f46e5;font-weight:700;text-decoration:underline">'
-                 "클릭하여 페이지로 바로 가기</a></div>")
+                 "클릭하여 시스템으로 바로가기</a></td></tr></table>")
     return (
         '<!doctype html>\n<html lang="ko"><head><meta charset="utf-8">'
         '<meta name="viewport" content="width=device-width, initial-scale=1">'
