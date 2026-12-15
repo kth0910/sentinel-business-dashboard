@@ -427,7 +427,25 @@ async def _page_html(lookup: Lookup, uid: str, page_id: str, time_zone: str | No
         raise AutomationError("페이지가 너무 커서 메일에 담을 수 없습니다.") from None
     got = await run_heavy(export_tree, snap, page_id, Options(format="html", time_zone=time_zone, mail=True))
     data = dict(got[0]).get(got[1]) if got else None
-    return data.decode("utf-8") if isinstance(data, bytes) else ""
+    doc = data.decode("utf-8") if isinstance(data, bytes) else ""
+    return tab_align(doc) if page_id in TAB_ALIGN_PAGES else doc
+
+
+# 메일에서 "공백+:"을 탭으로 바꿔 콜론을 세로로 맞출 페이지(사용자 요청: 이 페이지만, 다른 페이지는 원문 그대로).
+# shortcut: 페이지 ID를 직접 적음, 이런 페이지가 늘면 페이지 설정으로 옮길 것
+TAB_ALIGN_PAGES = {"a6f42fa0-a4a8-484b-b641-31d2d543b916"}  # 운영: 유현욱 실장 업무보고 - 2026년 12월15일(화)
+# Outlook PC(워드 엔진)는 mso-tab-count만 탭으로 그린다(2026-12-15 실제 메일로 확인). 브라우저 메일은 white-space:pre + tab-size
+_TAB = '<span style="white-space:pre;mso-tab-count:1">\t</span>:'
+_TAB_BOX = '<div style="tab-size:7em;-moz-tab-size:7em;mso-tab-stops:7em">'
+
+
+def tab_align(doc: str) -> str:
+    """본문 글(태그 밖)의 "공백·&nbsp; 1개 이상 + :"을 탭 + ":"으로 바꾸고, 탭 간격 7em 상자로 본문을 감싼다."""
+    m = re.search(r"(<body[^>]*>)(.*)(</body>)", doc, re.S)
+    if not m:
+        return doc
+    body = re.sub(r">([^<]*)<", lambda t: ">" + re.sub(r"(?:[  ]|&nbsp;)+:", _TAB, t[1]) + "<", f">{m[2]}<")[1:-1]
+    return doc[:m.start()] + m[1] + _TAB_BOX + body + "</div>" + m[3] + doc[m.end():]
 
 
 def _mail_document(subject: str, message: str, page_doc: str, link: str = "") -> str:
