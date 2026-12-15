@@ -5,12 +5,27 @@
 // lands at that caret through the leaf's own handling.
 import { flushSync } from 'react-dom';
 import { TEXT_BLOCKS } from '@nc/shared/blocks.ts';
-import { length, type Annotation } from '@nc/shared/richtext.ts';
+import { addAnnotation, hasAnnotation, length, removeAnnotation, type Annotation, type RichText } from '@nc/shared/richtext.ts';
 import { deleteBlocksIn, getBlock, moveBlocksIn, run, setTitle } from '../../lib/blocks.ts';
 import { useEditor } from './editorState.ts';
 import { titleOf } from './commands.ts';
 import { offsetOf, positionAt } from './richTextDom.ts';
 import { deletionPlan, joinedTitle, spanOf, spanParts, toggledTitles, type TextPoint, type TextSpan } from './textSpan.ts';
+
+export function blockEls(root: ParentNode): HTMLElement[] {
+  // database rows / cards (inside a collection view body) are records of the data source, not page blocks
+  return Array.from(root.querySelectorAll<HTMLElement>('.lit-page-content .lit-selectable[data-block-id]')).filter((el) => !el.parentElement?.closest('.lit-collection-view-body'));
+}
+
+/** Selectable blocks in document order (columns are containers, not selectable). */
+export function selectableIds(root: ParentNode): string[] {
+  return blockEls(root)
+    .map((el) => el.dataset.blockId!)
+    .filter((id) => {
+      const t = getBlock(id)?.type;
+      return t && t !== 'column' && t !== 'column_list';
+    });
+}
 
 const HIGHLIGHT = 'nc-text-range';
 
@@ -185,10 +200,41 @@ export function deleteForInput(root: HTMLElement, span: TextSpan) {
 }
 
 /** ⌘B/I/U/E… over the range: removed when all of it has the mark, otherwise added. */
-export function toggleTextSpanMark(root: HTMLElement, span: TextSpan, ann: Annotation) {
+export function toggleTextSpanMark(root: ParentNode, span: TextSpan, ann: Annotation) {
   const next = toggledTitles(spanParts(span, lenOf, (id) => isTextEnd(root, id)), titleOf, ann);
   if (!next.size) return;
   run('textAnnotationActions.annotateSelection', (tx) => {
     for (const [id, t] of next) setTitle(tx, id, t);
   });
+}
+
+/** Text parts of the span as single-leaf ranges (title property), in document order. */
+export function spanTextRanges(root: ParentNode, span: TextSpan): { blockId: string; property: string; start: number; end: number }[] {
+  return spanParts(span, lenOf, (id) => isTextEnd(root, id)).map((p) => ({ blockId: p.id, property: 'title', start: p.start, end: p.end }));
+}
+
+/** Every selected part has the mark (pressed state of B / I / U … in the range menu). */
+export function spanHasMark(root: ParentNode, span: TextSpan, key: Annotation[0]): boolean {
+  const parts = spanTextRanges(root, span);
+  return parts.length > 0 && parts.every((p) => hasAnnotation(titleOf(p.blockId), p.start, p.end, key));
+}
+
+function editSpanTitles(root: ParentNode, span: TextSpan, action: string, edit: (t: RichText, start: number, end: number) => RichText) {
+  const parts = spanTextRanges(root, span);
+  if (!parts.length) return;
+  run(action, (tx) => {
+    for (const p of parts) setTitle(tx, p.blockId, edit(titleOf(p.blockId), p.start, p.end));
+  });
+}
+
+/** Clear format over the range: bold, italic, underline, strike, code and colors (links and mentions stay). */
+export function clearTextSpanFormat(root: ParentNode, span: TextSpan) {
+  editSpanTitles(root, span, 'textAnnotationActions.clearFormat', (t, s, e) => {
+    for (const k of ['b', 'i', '_', 's', 'c', 'h'] as const) t = removeAnnotation(t, s, e, k);
+    return t;
+  });
+}
+
+export function setTextSpanColor(root: ParentNode, span: TextSpan, color: string) {
+  editSpanTitles(root, span, 'textAnnotationActions.annotateSelection', (t, s, e) => addAnnotation(t, s, e, ['h', color]));
 }
