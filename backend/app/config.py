@@ -58,7 +58,7 @@ class Settings(BaseSettings):
     hiworks_api_url: str = "https://api.hiworks.com"
     # 메일 받는 사람 제한(쉼표로 구분한 주소). 비우면 제한 없음. 운영 DB 복사본을 쓰는 dev 서버에서 실제 직원에게 메일이 가지 않게
     mail_allow_only: str | None = None
-    # 브라우저가 이 서비스를 여는 주소(예: http://host:8080). 멘션 메일의 "시스템으로 바로가기" 링크에 쓴다. 비우면 링크 없음
+    # 브라우저가 이 서비스를 여는 주소(예: http://host:8080). 멘션 메일의 "상세보기" 링크에 쓴다. 비우면 링크 없음
     public_url: str | None = None
     # 로그인 쿠키 이름. 같은 주소의 다른 포트(운영 80, dev 8080)는 쿠키를 같이 써서 dev는 이름을 바꾼다
     session_cookie_name: str = "lit_session"
