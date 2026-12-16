@@ -466,7 +466,7 @@ def _mail_document(subject: str, message: str, page_doc: str, link: str = "") ->
                  f'<td valign="middle">{title}</td>'
                  f'<td align="right" valign="middle" style="padding-left:16px;white-space:nowrap;font-family:{font};font-size:14px;line-height:1.5">'
                  f'<a href="{html.escape(link)}" style="color:#4f46e5;font-weight:700;text-decoration:underline">'
-                 "클릭하여 시스템으로 바로가기</a></td></tr></table>")
+                 "상세보기</a></td></tr></table>")
     return (
         '<!doctype html>\n<html lang="ko"><head><meta charset="utf-8">'
         '<meta name="viewport" content="width=device-width, initial-scale=1">'

@@ -117,9 +117,9 @@ async def test_mention_mail(client, db, mb, monkeypatch):
     assert "멘션했습니다" not in html
     # 멘션한 줄로 바로 가는 링크(페이지 ID#블록 ID)
     link = f'href="http://ws.test:8080/{mb["team_home"].replace("-", "")}#{other.replace("-", "")}"'
-    assert link in html and "클릭하여 시스템으로 바로가기" in html
+    assert link in html and "상세보기" in html
     # 링크는 제목 줄 오른쪽(본문 위 따로 한 줄이 아님)
-    assert html.index("클릭하여 시스템으로 바로가기") < html.index("확인 부탁") and 'align="right"' in html
+    assert html.index("상세보기") < html.index("확인 부탁") and 'align="right"' in html
     # 메일이 실패해도 알림은 간다
     async def broken(**kw):
         raise RuntimeError("메일 서버 없음")
