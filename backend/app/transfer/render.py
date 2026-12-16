@@ -28,6 +28,7 @@ MAX_NESTING = 60
 DATABASE_TYPES = ("collection_view", "collection_view_page")
 PAGE_LIKE = ("page", "collection_view_page", "collection_view")
 ROWLESS_VIEWS = ("form", "dashboard")
+_HEADINGS = ("header", "sub_header", "sub_sub_header", "header_4")
 ATOMS = ("p", "u", "d", "e", "lm", "g")
 _BAD_NAME = re.compile(r'[\\/:*?"<>|#%\x00-\x1f]+')
 _MD_ESC = re.compile(r"([*_`~\\])")
@@ -44,6 +45,7 @@ class Options:
     current_views: dict[str, str] = field(default_factory=dict)
     time_zone: str | None = None
     mail: bool = False  # 메일 본문: 아이콘·제목·커버 없이, 스타일은 태그마다(웹메일이 <style>을 지운다)
+    open_toggles: frozenset[str] | None = None  # 메일: 펼친 토글 ID(멘션한 사람 화면 기준). None이면 모두 펼침
 
 
 def safe_name(title: str) -> str:
@@ -654,7 +656,9 @@ class Renderer:
             outer = self.ink
             self.ink = bc if bc and not bc.endswith("_background") else outer
             t = self.tint(self.inline_html(props.get("title")))
-            kids = self.s.children(b)
+            toggle = btype == "toggle" or (btype in _HEADINGS and (b.get("format") or {}).get("toggleable"))
+            opened = not toggle or self.o.open_toggles is None or b["id"] in self.o.open_toggles
+            kids = self.s.children(b) if opened or not self.o.mail else []
             inner = self.html(kids, child_dir, depth + 1) if kids else ""
             self.ink = outer
             start = len(out)
@@ -674,9 +678,11 @@ class Renderer:
                     out.append(_box(f'<h{n} style="{style}">{t}</h{n}>', "padding:4px 8px", f"color-{bc}", gap=gap))
                 else:
                     out.append(f"<h{n}{bcls}{al}>{t}</h{n}>")
+                if self.o.mail and kids:  # 토글 제목의 하위 블록(펼친 것만 kids가 있다)
+                    out.append(_box(inner, "padding:0 0 0 26px", gap="0"))
             elif btype == "toggle" and self.o.mail:
-                # 메일은 늘 펼친 채로: 앱의 ▶ 대신 펼친 모양 ▼, 하위 블록은 26px 들여서
-                caret = '<span style="font-size:11px;color:#3f3f46">▼</span>&nbsp;&nbsp;'
+                # 펼친 토글은 ▼와 26px 들인 하위 블록, 접힌 토글은 ▶와 제목만(화면 그대로)
+                caret = f'<span style="font-size:11px;color:#3f3f46">{"▼" if opened else "▶"}</span>&nbsp;&nbsp;'
                 out.append(f"<p{al}>{caret}{t or '<br>'}</p>" + (_box(inner, "padding:0 0 0 26px", gap="0") if kids else ""))
             elif btype == "toggle":
                 out.append(f"<details open><summary>{t}</summary>{inner}</details>")

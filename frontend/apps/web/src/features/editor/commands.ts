@@ -140,6 +140,27 @@ export function toggleAllToggles(pageId: string) {
   for (const id of ids) setOpen(id, anyClosed);
 }
 
+/** Toggles open in this browser on the page holding `blockId` (mention mail hides the content of the rest). */
+export function openTogglesOf(blockId: string): string[] {
+  let page = getBlock(blockId);
+  while (page && !PAGE_LIKE.has(page.type) && page.parent_table === 'block') page = getBlock(page.parent_id);
+  if (!page) return [];
+  const ids: string[] = [];
+  const walk = (id: string) => {
+    const b = getBlock(id);
+    if (!b || b.alive === false) return;
+    if (id !== page.id && isToggleBlock(b)) {
+      if (!isOpen(id)) return; // closed: nothing inside is shown, so no need to look further
+      ids.push(id);
+    }
+    const synced = b.type === 'transclusion_reference' ? (b.format as any)?.transclusion_reference_pointer?.id : null;
+    if (synced) walk(synced);
+    if (id === page.id || !PAGE_LIKE.has(b.type)) for (const c of b.content ?? []) walk(c);
+  };
+  walk(page.id);
+  return ids;
+}
+
 /** Previous/next editable leaf in document order (for merges and arrow navigation). */
 export function neighborLeaf(blockId: string, dir: -1 | 1, property = 'title'): HTMLElement | null {
   const leaves = leavesInOrder();

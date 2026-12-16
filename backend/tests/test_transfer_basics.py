@@ -435,3 +435,32 @@ def test_mail_block_color_on_every_block():
     green = "background:rgb(220,251,236)"  # rgba(209,250,229,.75)
     assert green in doc and doc.index(green) < doc.index("초록토글") < doc.index("토글안")
     assert "color:rgb(124,58,237)" in doc  # 보라 글자
+
+
+def test_mail_collapsed_toggles_hide_content():
+    """멘션 메일: open_toggles에 없는 토글·토글 제목은 제목만, 있는 것은 내용까지. None이면 모두 펼침."""
+    from app.transfer.render import Options, export_tree
+    from app.transfer.snapshot import Snapshot
+
+    recs = [
+        {"id": "p1", "type": "page", "properties": {"title": [["보고"]]}, "content": ["a", "b", "h"]},
+        {"id": "a", "type": "toggle", "properties": {"title": [["펼친토글"]]}, "content": ["ac"]},
+        {"id": "ac", "type": "text", "parent_id": "a", "properties": {"title": [["보이는내용"]]}},
+        {"id": "b", "type": "toggle", "properties": {"title": [["접힌토글"]]}, "content": ["bc"]},
+        {"id": "bc", "type": "text", "parent_id": "b", "properties": {"title": [["숨은내용"]]}},
+        {"id": "h", "type": "sub_header", "properties": {"title": [["토글제목"]]}, "format": {"toggleable": True}, "content": ["hc"]},
+        {"id": "hc", "type": "text", "parent_id": "h", "properties": {"title": [["제목안내용"]]}},
+    ]
+    snap = Snapshot(user_id="u", records={"block": {x["id"]: {"alive": True, "parent_id": "p1", "parent_table": "block", **x} for x in recs}})
+    snap.index()
+
+    def mail(open_toggles):
+        files, root = export_tree(snap, "p1", Options(format="html", mail=True, open_toggles=open_toggles))
+        return dict(files)[root].decode()
+
+    doc = mail(frozenset({"a"}))
+    assert "보이는내용" in doc and "접힌토글" in doc and "토글제목" in doc
+    assert "숨은내용" not in doc and "제목안내용" not in doc
+    assert doc.index("▼") < doc.index("펼친토글") < doc.index("▶") < doc.index("접힌토글")
+    every = mail(None)
+    assert "숨은내용" in every and "제목안내용" in every and "▶" not in every
