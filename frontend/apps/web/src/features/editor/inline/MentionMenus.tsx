@@ -21,6 +21,7 @@ import { useUI } from '../../../lib/store/ui.ts';
 import { PageIcon } from '../../shell/PageIcon.tsx';
 import { pageTitle } from '../../page/pageActions.ts';
 import { useEditor } from '../editorState.ts';
+import { openTogglesOf } from '../commands.ts';
 import { addDays, formatDateValue, isoDate, parseNaturalDate, timeCaption, parseIso } from './dates.ts';
 import { breadcrumbOf, pageOrNull, usePageSearch } from './pageSearch.ts';
 import { closeTrigger, insertAtomForTrigger, useTriggerUI } from './trigger.ts';
@@ -184,7 +185,7 @@ function dateItems(q: string): MenuItemDef[] {
 /** Inbox "mentioned you in": the server checks the saved block text, so wait for the transaction. */
 function notifyMentionAfterSave(blockId: string, userIds: string[], groupIds: string[] = []) {
   if (!blockId) return;
-  const send = () => void api('notifyMentions', { blockId, userIds, ...(groupIds.length ? { groupIds } : {}) }).catch(() => {});
+  const send = () => void api('notifyMentions', { blockId, userIds, openToggles: openTogglesOf(blockId), ...(groupIds.length ? { groupIds } : {}) }).catch(() => {});
   if (transactions.pendingCount() === 0) return send();
   const off = transactions.onSaveState((st) => {
     if (st.pending > 0) return;

@@ -42,9 +42,10 @@ async def recent_mention(db: AsyncSession, target: str, block_id: str, actor_id:
 
 
 async def mail_mentions(db: AsyncSession, lookup: Lookup, uid: str, block: dict, page_id: str | None,
-                        space_id: str | None, targets: list[str]) -> int:
+                        space_id: str | None, targets: list[str], open_toggles: frozenset[str] | None = None) -> int:
     """멘션 메일: 멘션한 사람(A)의 하이웍스 아이디로 멘션된 사람(B)에게 페이지 제목을 제목으로 하는 메일과
     B가 읽을 수 있는 페이지 내용을 보낸다. A가 사내 계정이 아니면 보내지 않는다.
+    A 화면에서 접힌 토글(open_toggles에 없는 것)은 제목만 담는다.
     메일이 실패해도 알림과 저장은 그대로 둔다(로그만). 보낸 수를 돌려준다."""
     if not targets or not page_id:
         return 0
@@ -64,7 +65,7 @@ async def mail_mentions(db: AsyncSession, lookup: Lookup, uid: str, block: dict,
         if not u or not u.email:
             continue
         try:
-            doc = await _page_html(lookup, t, page_id, await _time_zone_of(lookup, t))
+            doc = await _page_html(lookup, t, page_id, await _time_zone_of(lookup, t), open_toggles)
             await send_mail(sender_id=me.external_id, to=[u.email], subject=title[:200],
                             html=_mail_document(title, "", doc, link))  # 메일 제목·본문 머리 모두 페이지 제목만
             sent += 1
@@ -131,5 +132,8 @@ async def notify_mentions(ctx: RpcContext, body: dict[str, Any]) -> dict[str, An
                               "group_name": g.get("name") or ""},
                 )
                 notified += 1
-    await mail_mentions(ctx.db, lookup, uid, block, page_id, space_id, mail_to)  # 알림을 저장한 뒤에
+    # 펼침 상태는 브라우저에만 있어 화면이 보낸다. 안 보낸 예전 화면이면 None(모두 펼침)
+    raw_open = body.get("openToggles")
+    open_toggles = frozenset(_ids(raw_open, 5000)) if isinstance(raw_open, list) else None
+    await mail_mentions(ctx.db, lookup, uid, block, page_id, space_id, mail_to, open_toggles)  # 알림을 저장한 뒤에
     return {"notified": notified}
